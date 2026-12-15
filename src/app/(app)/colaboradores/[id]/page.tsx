@@ -10,10 +10,11 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
   const { id } = await params;
   await exigirAdmin();
   const supabase = await createClient();
-  const [{ data: c }, { data: ferramentas }, { data: colaboradores }] = await Promise.all([
+  const [{ data: c }, { data: ferramentas }, { data: colaboradores }, { data: viaturas }] = await Promise.all([
     supabase.from("colaboradores").select("*").eq("id", id).maybeSingle(),
     supabase.from("ferramentas").select("id, n_inventario, marca, nome, categoria, n_serie, atribuida_em").eq("colaborador_id", id).order("n_inventario"),
     supabase.rpc("lista_colaboradores"),
+    supabase.from("viaturas").select("id, matricula, marca, modelo").eq("colaborador_id", id),
   ]);
   if (!c) notFound();
 
@@ -21,6 +22,19 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
     <div className="space-y-4">
       <Link href="/colaboradores" className="text-sm text-marca hover:underline">← Colaboradores</Link>
       <h1 className="text-2xl font-bold">{c.nome}</h1>
+
+      {!!viaturas?.length && (
+        <div className="cartao">
+          <h2 className="mb-2 font-semibold">Viatura</h2>
+          <ul className="text-sm">
+            {viaturas.map((v) => (
+              <li key={v.id}>
+                <Link href={`/viaturas/${v.id}`} className="font-mono text-marca hover:underline">{v.matricula}</Link> · {v.marca} {v.modelo}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="cartao">
         <h2 className="mb-3 font-semibold">Ferramentas consigo ({ferramentas?.length ?? 0})</h2>

@@ -4,8 +4,8 @@ Plataforma interna da H2Plus Energy para gestão de ferramentas e máquinas, req
 
 ## Estado
 
-**Passo 1 (este):** login (administrador / colaborador), ferramentas atribuídas a colaboradores, transferências e histórico.
-Próximos: requisições pelo telemóvel (catálogo + texto livre), frota (viaturas, eventos, trocas), integração com o Portal H2P.
+**Feito:** login (administrador / colaborador); ferramentas atribuídas a colaboradores com transferências e histórico; frota (viaturas, alertas de revisão/IPO/IUC/seguro, eventos e trocas enviados pelo colaborador).
+Próximos: requisições pelo telemóvel (catálogo + texto livre), integração com o Portal H2P.
 
 ## Stack
 
@@ -38,3 +38,4 @@ Só entra quem estiver registado em **Colaboradores** com email. Duas formas:
 ## Importar ferramentas
 
 `scripts/importar_ferramentas.py <assetListExport.xlsx>` gera o SQL de importação a partir do export Excel.
+`scripts/extrair_viaturas.py <ControloViaturas.xlsx>` extrai as viaturas, condutores e km do Excel para JSON (importado com SQL).

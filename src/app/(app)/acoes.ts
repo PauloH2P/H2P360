@@ -99,3 +99,85 @@ export async function criarAcesso(_: Resultado, formData: FormData): Promise<Res
   revalidatePath("/colaboradores");
   return { ok: "Acesso criado. Envie a password ao colaborador." };
 }
+
+// ---------- Frota ----------
+
+/** Inteiro (km): aceita "123 456" ou "123.456". */
+const num = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? "").replace(/[\s.]/g, "");
+  return s && !Number.isNaN(Number(s)) ? Math.round(Number(s)) : null;
+};
+/** Valor em euros: aceita "12,50" ou "12.50". */
+const dec = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? "").replace(/\s/g, "").replace(",", ".");
+  return s && !Number.isNaN(Number(s)) ? Number(s) : null;
+};
+
+export async function registarEventoViatura(_: Resultado, formData: FormData): Promise<Resultado> {
+  await getSessao();
+  const supabase = await createClient();
+  const id = String(formData.get("viatura_id"));
+  const { error } = await supabase.rpc("registar_evento_viatura", {
+    p_viatura: id,
+    p_tipo: String(formData.get("tipo") || "km"),
+    p_data: String(formData.get("data") || "") || null,
+    p_km: num(formData.get("km")),
+    p_custo: dec(formData.get("custo")),
+    p_descricao: String(formData.get("descricao") ?? ""),
+  });
+  if (error) return { erro: error.message };
+  revalidatePath("/viaturas");
+  revalidatePath(`/viaturas/${id}`);
+  return { ok: "Registado. Obrigado!" };
+}
+
+export async function trocarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
+  await getSessao();
+  const supabase = await createClient();
+  const id = String(formData.get("viatura_id"));
+  const destino = String(formData.get("destino") ?? "");
+  const local = destino.startsWith("local:") ? destino.slice(6) : null;
+  const { error } = await supabase.rpc("trocar_viatura", {
+    p_viatura: id,
+    p_para: local || !destino ? null : destino,
+    p_local: local,
+    p_km: num(formData.get("km")),
+    p_notas: String(formData.get("notas") ?? ""),
+  });
+  if (error) return { erro: error.message };
+  revalidatePath("/viaturas");
+  revalidatePath(`/viaturas/${id}`);
+  return { ok: "Troca registada." };
+}
+
+export async function guardarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
+  await exigirAdmin();
+  const supabase = await createClient();
+  const id = formData.get("id") ? String(formData.get("id")) : null;
+  const txt = (k: string) => String(formData.get(k) ?? "").trim() || null;
+  const dados = {
+    matricula: txt("matricula")?.toUpperCase() ?? null,
+    marca: txt("marca"),
+    modelo: txt("modelo"),
+    data_matricula: txt("data_matricula"),
+    mes_iuc: num(formData.get("mes_iuc")),
+    data_aquisicao: txt("data_aquisicao"),
+    km_aquisicao: num(formData.get("km_aquisicao")),
+    km_atual: num(formData.get("km_atual")),
+    km_proxima_revisao: num(formData.get("km_proxima_revisao")),
+    data_proxima_ipo: txt("data_proxima_ipo"),
+    data_seguro: txt("data_seguro"),
+    estado: txt("estado") ?? "ativa",
+    notas: txt("notas"),
+  };
+  if (!dados.matricula) return { erro: "A matrícula é obrigatória." };
+  if (id) {
+    const { error } = await supabase.from("viaturas").update(dados).eq("id", id);
+    if (error) return { erro: error.message };
+    revalidatePath(`/viaturas/${id}`);
+    return { ok: "Viatura atualizada." };
+  }
+  const { data, error } = await supabase.from("viaturas").insert({ ...dados, localizacao: "Escritório" }).select("id").single();
+  if (error) return { erro: error.message.includes("duplicate") ? "Já existe uma viatura com essa matrícula." : error.message };
+  redirect(`/viaturas/${data.id}`);
+}

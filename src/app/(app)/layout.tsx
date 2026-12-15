@@ -13,6 +13,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Link href="/ferramentas" className="hover:underline">
               {s.admin ? "Ferramentas" : "As minhas ferramentas"}
             </Link>
+            <Link href="/viaturas" className="hover:underline">
+              {s.admin ? "Viaturas" : "A minha viatura"}
+            </Link>
             {s.admin && <Link href="/colaboradores" className="hover:underline">Colaboradores</Link>}
           </nav>
           <div className="flex items-center gap-3 text-sm">
