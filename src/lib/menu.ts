@@ -23,7 +23,7 @@ export type DadosMenu = { areas: AreaDados[]; itens: ItemDados[] };
 /** Menus de origem, usados enquanto a base de dados não tem as tabelas de menus (igual à migração 0008). */
 export const MENU_PADRAO: DadosMenu = (() => {
   const areas: [string, string, string][] = [
-    ["comercial", "COMERCIAL", "Comercial"], ["producao", "PRODUÇÃO", "Produção"],
+    ["dashboard", "DASHBOARD", "Dashboard"], ["comercial", "COMERCIAL", "Comercial"], ["producao", "PRODUÇÃO", "Produção"],
     ["qas", "QAS", "Qualidade, Ambiente e Segurança"], ["financeiro", "FINANCEIRO", "Financeiro"], ["backoffice", "BACKOFFICE", "Backoffice"],
   ];
   const itens: [string, string, string | null, string][] = [
@@ -44,6 +44,8 @@ export const MENU_PADRAO: DadosMenu = (() => {
   };
 })();
 
+export const AREA_DASHBOARD = "dashboard";
+
 export type ItemMenu = { rotulo: string; href: string | null };
 export type AreaMenu = { id: string; titulo: string; rotulo: string; href: string; itens: ItemMenu[] };
 
@@ -60,6 +62,11 @@ export function podeVerPagina(q: Quem, p: Pagina): boolean {
 export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
   const res: AreaMenu[] = [];
   for (const a of [...dados.areas].filter((x) => x.visivel).sort(porOrdem)) {
+    // O DASHBOARD não tem submenus: abre direto a página de indicadores (todos os que entram podem ver).
+    if (a.codigo === AREA_DASHBOARD) {
+      res.push({ id: a.codigo, titulo: a.titulo, rotulo: a.rotulo, href: "/dashboard", itens: [] });
+      continue;
+    }
     const itens: ItemMenu[] = [];
     for (const i of dados.itens.filter((x) => x.area_codigo === a.codigo && x.visivel).sort(porOrdem)) {
       if (i.pagina !== null) {
@@ -81,6 +88,7 @@ export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
 
 /** Área ativa para um caminho: a que tem o item cujo href é prefixo do caminho. */
 export function areaAtiva(menu: AreaMenu[], caminho: string): AreaMenu | undefined {
+  if (caminho === "/dashboard") return menu.find((a) => a.id === AREA_DASHBOARD);
   const m = caminho.match(/^\/modulo\/([a-z0-9-]+)/);
   if (m) return menu.find((a) => a.id === m[1]);
   return menu.find((a) => a.itens.some((i) => i.href && (caminho === i.href || caminho.startsWith(i.href + "/"))));

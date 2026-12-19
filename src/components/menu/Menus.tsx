@@ -25,7 +25,7 @@ export function MenuTopo({ menu }: { menu: AreaMenu[] }) {
 export function MenuLateral({ menu }: { menu: AreaMenu[] }) {
   const caminho = usePathname();
   const ativa = areaAtiva(menu, caminho);
-  if (!ativa) return null;
+  if (!ativa || !ativa.itens.length) return null;
   return (
     <aside className="border-b border-line bg-surface-200 md:w-64 md:shrink-0 md:border-b-0 md:border-r">
       <div className="hidden px-4 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted md:block">{ativa.rotulo}</div>

@@ -15,6 +15,8 @@ import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } fro
 import { ESTADOS } from "@/lib/tipos";
 import { PAGINAS, eModulo, ePagina, type Pagina } from "@/lib/menu";
 import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
+import { guardarEscolhaBD } from "@/lib/dados/dashboard";
+import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
 import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
@@ -280,4 +282,20 @@ export async function guardarItem(_: Resultado, formData: FormData): Promise<Res
   await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { item: id ?? "novo", rotulo: i.rotulo } });
   revalidatePath("/", "layout");
   return { ok: id ? "Submenu guardado." : "Submenu acrescentado." };
+}
+
+export async function guardarIndicadores(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await getSessao();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const perm = indicadoresPermitidos(s);
+  const escolhidos = formData.getAll("indicador").filter(eIndicador).filter((i) => perm.includes(i));
+  try {
+    await guardarEscolhaBD(s.colaborador.id, [...new Set(escolhidos)]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return { erro: "Ainda não é possível guardar a escolha (falta atualizar a base de dados)." };
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/dashboard");
+  return { ok: "Indicadores guardados." };
 }

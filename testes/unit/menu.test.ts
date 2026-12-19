@@ -4,21 +4,24 @@ import type { Permissoes } from "@/lib/permissoes";
 
 const quem = (permissoes: Permissoes) => ({ colaborador: { id: "x" }, permissoes });
 
+// O DASHBOARD aparece a todos; os testes das outras áreas ignoram-no.
+const menu = (...a: Parameters<typeof menuPara>) => menuPara(...a).filter((x) => x.id !== "dashboard");
+
 describe("menu", () => {
   it("colaborador só vê as suas ferramentas e viatura, em QAS", () => {
-    const m = menuPara(quem({ "equipamentos.ver": "proprio", "frota.ver": "proprio", "utilizadores.ver": "proprio" }));
+    const m = menu(quem({ "equipamentos.ver": "proprio", "frota.ver": "proprio", "utilizadores.ver": "proprio" }));
     expect(m.map((a) => a.id)).toEqual(["qas"]);
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["As minhas ferramentas", "A minha viatura"]);
   });
   it("área sem páginas prontas aponta para /modulo/<id>", () => {
-    const m = menuPara(quem({ "qas.ver": "todos" }));
+    const m = menu(quem({ "qas.ver": "todos" }));
     expect(m[0]).toMatchObject({ id: "qas", href: "/modulo/qas" });
     expect(m[0].itens.every((i) => i.href === null)).toBe(true);
   });
   it("Utilizadores e Menus exigem gerir com âmbito todos", () => {
-    const m = menuPara(quem({ "utilizadores.ver": "todos" }));
+    const m = menu(quem({ "utilizadores.ver": "todos" }));
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores"]);
-    const admin = menuPara(quem({ "utilizadores.ver": "todos", "utilizadores.gerir": "todos" }));
+    const admin = menu(quem({ "utilizadores.ver": "todos", "utilizadores.gerir": "todos" }));
     expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores", "Utilizadores", "Menus"]);
   });
   it("respeita nomes, ordem, área e visível vindos da base de dados", () => {
@@ -30,16 +33,21 @@ describe("menu", () => {
         { id: "3", area_codigo: "frota", rotulo: "Combustível", pagina: null, modulo: "frota", ordem: 1, visivel: true },
       ],
     };
-    const m = menuPara(quem({ "frota.ver": "todos", "equipamentos.ver": "todos" }), d);
+    const m = menu(quem({ "frota.ver": "todos", "equipamentos.ver": "todos" }), d);
     expect(m.map((a) => a.id)).toEqual(["frota"]);
     expect(m[0].itens).toEqual([{ rotulo: "Combustível", href: null }, { rotulo: "Carros", href: "/viaturas" }]);
     expect(m[0].href).toBe("/viaturas");
   });
   it("área ativa pelo caminho", () => {
-    const m = menuPara(quem({ "equipamentos.ver": "todos", "utilizadores.ver": "todos", "qas.ver": "todos" }));
+    const m = menu(quem({ "equipamentos.ver": "todos", "utilizadores.ver": "todos", "qas.ver": "todos" }));
     expect(areaAtiva(m, "/ferramentas/abc")?.id).toBe("qas");
     expect(areaAtiva(m, "/colaboradores")?.id).toBe("backoffice");
     expect(areaAtiva(m, "/modulo/qas")?.id).toBe("qas");
     expect(areaAtiva(m, "/conta")).toBeUndefined();
+  });
+  it("DASHBOARD aparece a todos, sem submenus, e abre /dashboard", () => {
+    const m = menuPara(quem({}));
+    expect(m).toEqual([{ id: "dashboard", titulo: "Dashboard", rotulo: "DASHBOARD", href: "/dashboard", itens: [] }]);
+    expect(areaAtiva(m, "/dashboard")?.id).toBe("dashboard");
   });
 });
