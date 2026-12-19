@@ -42,8 +42,8 @@ export function FormMovimento({
       <button className={compacto ? "btn-sec py-1.5" : "btn"} disabled={pendente}>
         {pendente ? "A guardar…" : "Transferir"}
       </button>
-      {estado.erro && <p className="text-sm text-red-600">{estado.erro}</p>}
-      {estado.ok && <p className="text-sm text-green-700">{estado.ok}</p>}
+      {estado.erro && <p className="text-sm text-negative">{estado.erro}</p>}
+      {estado.ok && <p className="text-sm text-positive">{estado.ok}</p>}
     </form>
   );
 }

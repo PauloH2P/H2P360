@@ -31,10 +31,10 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
 
   return (
     <div className="space-y-4">
-      <Link href="/ferramentas" className="text-sm text-marca hover:underline">← Ferramentas</Link>
+      <Link href="/ferramentas" className="text-sm text-brand-ink hover:underline">← Ferramentas</Link>
       <div>
         <h1 className="text-2xl font-bold">{f.marca} {f.nome}</h1>
-        <p className="text-slate-600">
+        <p className="text-muted">
           {f.colaborador ? <>Com <strong>{f.colaborador.nome}</strong> desde {dataPt(f.atribuida_em)}</> : "Em armazém"}
         </p>
       </div>
@@ -43,7 +43,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         <div className="cartao md:col-span-2">
           <dl className="grid grid-cols-2 gap-3 text-sm">
             {info.map(([k, v]) => (
-              <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd>{v || "—"}</dd></div>
+              <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{v || "—"}</dd></div>
             ))}
           </dl>
         </div>
@@ -59,14 +59,14 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         <h2 className="mb-3 font-semibold">Histórico</h2>
         <ol className="space-y-2 text-sm">
           {movs.map((m) => (
-            <li key={m.id} className="border-l-2 border-marca/30 pl-3">
-              <div className="text-xs text-slate-500">{dataPt(m.created_at, true)}{m.autor && ` · por ${m.autor.nome}`}</div>
+            <li key={m.id} className="border-l-2 border-brand pl-3">
+              <div className="text-xs text-muted">{dataPt(m.created_at, true)}{m.autor && ` · por ${m.autor.nome}`}</div>
               <div>
                 <strong>{MOVIMENTOS[m.tipo] ?? m.tipo}</strong>
                 {m.tipo !== "registo" && <>: {m.de?.nome ?? "Armazém"} → {m.para?.nome ?? "Armazém"}</>}
                 {m.tipo === "registo" && m.para && <>: com {m.para.nome}</>}
               </div>
-              {m.notas && <div className="text-slate-600">{m.notas}</div>}
+              {m.notas && <div className="text-muted">{m.notas}</div>}
             </li>
           ))}
         </ol>

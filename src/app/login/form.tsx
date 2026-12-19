@@ -15,7 +15,7 @@ export function FormLogin() {
         <label className="rotulo" htmlFor="password">Password</label>
         <input id="password" name="password" type="password" required maxLength={128} autoComplete="current-password" className="campo" />
       </div>
-      {estado.erro && <p className="text-sm text-red-600" role="alert" data-erro>{estado.erro}</p>}
+      {estado.erro && <p className="text-sm text-negative" role="alert" data-erro>{estado.erro}</p>}
       <button className="btn w-full" disabled={pendente}>{pendente ? "A entrar…" : "Entrar"}</button>
     </form>
   );

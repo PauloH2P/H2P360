@@ -7,14 +7,14 @@ export const metadata: Metadata = {
   description: "Gestão de ferramentas, requisições e frota · H2Plus Energy",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f4c81" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#9caf88" /* = --brand em tokens.css */ };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Tudo é gerado por pedido: necessário para o nonce da Content-Security-Policy.
   await connection();
   return (
     <html lang="pt-PT" className="h-full antialiased">
-      <body className="min-h-full bg-slate-50 text-slate-900">{children}</body>
+      <body className="min-h-full bg-surface-100 text-ink">{children}</body>
     </html>
   );
 }

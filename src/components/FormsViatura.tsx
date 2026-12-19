@@ -7,8 +7,8 @@ import { ESTADOS_VIATURA, MESES, TIPOS_EVENTO } from "@/lib/frota";
 function Msg({ e }: { e: Resultado }) {
   return (
     <>
-      {e.erro && <p className="text-sm text-red-600">{e.erro}</p>}
-      {e.ok && <p className="text-sm text-green-700">{e.ok}</p>}
+      {e.erro && <p className="text-sm text-negative">{e.erro}</p>}
+      {e.ok && <p className="text-sm text-positive">{e.ok}</p>}
     </>
   );
 }

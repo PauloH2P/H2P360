@@ -20,8 +20,8 @@ export function FormMudarPassword({ email, minimo }: { email: string | null; min
         <label className="rotulo" htmlFor="confirmar">Confirmar nova password</label>
         <input id="confirmar" name="confirmar" type="password" required minLength={minimo} maxLength={128} autoComplete="new-password" className="campo" />
       </div>
-      {estado.erro && <p className="text-sm text-red-600" role="alert" data-erro>{estado.erro}</p>}
-      {estado.ok && <p className="text-sm text-green-700" role="status">{estado.ok}</p>}
+      {estado.erro && <p className="text-sm text-negative" role="alert" data-erro>{estado.erro}</p>}
+      {estado.ok && <p className="text-sm text-positive" role="status">{estado.ok}</p>}
       <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : "Mudar password"}</button>
     </form>
   );

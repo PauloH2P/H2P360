@@ -38,10 +38,10 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
 
   return (
     <div className="space-y-4">
-      <Link href="/viaturas" className="text-sm text-marca hover:underline">← Viaturas</Link>
+      <Link href="/viaturas" className="text-sm text-brand-ink hover:underline">← Viaturas</Link>
       <div>
         <h1 className="font-mono text-2xl font-bold">{v.matricula}</h1>
-        <p className="text-slate-600">
+        <p className="text-muted">
           {v.marca} {v.modelo} ·{" "}
           {v.colaborador ? <>com <strong>{v.colaborador.nome}</strong></> : <>no(a) <strong>{v.localizacao ?? "—"}</strong></>}
           {v.atribuida_em && <> desde {dataPt(v.atribuida_em)}</>}
@@ -52,10 +52,10 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
       <div className="cartao">
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {info.map(([k, val]) => (
-            <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd>{val}</dd></div>
+            <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{val}</dd></div>
           ))}
         </dl>
-        {v.notas && <p className="mt-3 text-sm text-slate-600">{v.notas}</p>}
+        {v.notas && <p className="mt-3 text-sm text-muted">{v.notas}</p>}
       </div>
 
       {podeGerir && (
@@ -75,35 +75,35 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
         <div className="cartao">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold">Eventos</h2>
-            <Link href={`/viaturas/${v.id}${verKm ? "" : "?km=1"}`} className="text-xs text-marca hover:underline">
+            <Link href={`/viaturas/${v.id}${verKm ? "" : "?km=1"}`} className="text-xs text-brand-ink hover:underline">
               {verKm ? "Esconder registos de km" : "Mostrar registos de km"}
             </Link>
           </div>
-          {verCustos && custoTotal > 0 && <p className="mb-2 text-xs text-slate-500">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
+          {verCustos && custoTotal > 0 && <p className="mb-2 text-xs text-muted">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
           <ol className="space-y-2 text-sm">
             {eventos.map((e) => (
-              <li key={e.id} className="border-l-2 border-marca/30 pl-3">
-                <div className="text-xs text-slate-500">
+              <li key={e.id} className="border-l-2 border-brand pl-3">
+                <div className="text-xs text-muted">
                   {dataPt(e.data)}{e.km ? ` · ${Km(e.km)}` : ""}{e.autor && ` · ${e.autor.nome}`}
                 </div>
                 <div>
                   <strong>{TIPOS_EVENTO[e.tipo] ?? e.tipo}</strong>
                   {verCustos && e.custo ? ` · ${Number(e.custo).toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}` : ""}
                 </div>
-                {e.descricao && e.descricao !== "Importado do Excel" && <div className="text-slate-600">{e.descricao}</div>}
+                {e.descricao && e.descricao !== "Importado do Excel" && <div className="text-muted">{e.descricao}</div>}
               </li>
             ))}
-            {!eventos?.length && <li className="text-slate-500">Sem eventos.</li>}
+            {!eventos?.length && <li className="text-muted">Sem eventos.</li>}
           </ol>
         </div>
         <div className="cartao">
           <h2 className="mb-3 font-semibold">Quem teve a viatura</h2>
           <ol className="space-y-2 text-sm">
             {movs.map((m) => (
-              <li key={m.id} className="border-l-2 border-slate-200 pl-3">
-                <div className="text-xs text-slate-500">{dataPt(m.data)}{m.km ? ` · ${Km(m.km)}` : ""}{m.autor && ` · registado por ${m.autor.nome}`}</div>
+              <li key={m.id} className="border-l-2 border-line pl-3">
+                <div className="text-xs text-muted">{dataPt(m.data)}{m.km ? ` · ${Km(m.km)}` : ""}{m.autor && ` · registado por ${m.autor.nome}`}</div>
                 <div>{m.para_texto ?? "—"}</div>
-                {m.notas && m.notas !== "Importado do Excel" && <div className="text-slate-600">{m.notas}</div>}
+                {m.notas && m.notas !== "Importado do Excel" && <div className="text-muted">{m.notas}</div>}
               </li>
             ))}
           </ol>

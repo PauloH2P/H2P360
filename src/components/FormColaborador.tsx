@@ -40,8 +40,8 @@ export function FormColaborador({ c = {} }: { c?: C }) {
       </div>
       <div className="flex items-center gap-3 sm:col-span-2">
         <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : c.id ? "Guardar" : "Adicionar"}</button>
-        {estado.erro && <p className="text-sm text-red-600">{estado.erro}</p>}
-        {estado.ok && <p className="text-sm text-green-700">{estado.ok}</p>}
+        {estado.erro && <p className="text-sm text-negative">{estado.erro}</p>}
+        {estado.ok && <p className="text-sm text-positive">{estado.ok}</p>}
       </div>
     </form>
   );

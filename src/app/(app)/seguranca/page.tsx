@@ -13,7 +13,7 @@ const NOMES: Record<string, string> = {
   admin_remover_conta: "Admin removeu conta", admin_terminar_sessoes: "Admin terminou sessões", origem_bloqueada: "Origem bloqueada (CORS)",
 };
 
-const COR: Record<string, string> = { info: "text-slate-600", aviso: "text-amber-700", critico: "text-red-700 font-semibold" };
+const COR: Record<string, string> = { info: "text-muted", aviso: "text-warning", critico: "text-negative font-semibold" };
 
 export default async function SegurancaPage({ searchParams }: PageProps<"/seguranca">) {
   await exigir("seguranca", "ver");
@@ -37,17 +37,17 @@ export default async function SegurancaPage({ searchParams }: PageProps<"/segura
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Segurança</h1>
       {alerta ? (
-        <div className="cartao border-red-300 bg-red-50 text-sm text-red-800">
+        <div className="cartao border-negative bg-negative-tint text-sm text-negative">
           Há atividade suspeita nas últimas 24 horas. Veja os eventos abaixo; se não reconhecer, desative o acesso da pessoa em Utilizadores.
         </div>
       ) : (
-        <div className="cartao border-green-300 bg-green-50 text-sm text-green-800">Sem atividade suspeita nas últimas 24 horas.</div>
+        <div className="cartao border-positive bg-positive-tint text-sm text-positive">Sem atividade suspeita nas últimas 24 horas.</div>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {cartoes.map(([rot, n, t]) => (
-          <a key={rot} href={t ? `/seguranca?tipo=${t}` : undefined} className={`cartao ${t ? "hover:border-marca" : ""}`}>
-            <p className="text-xs text-slate-500">{rot}</p>
+          <a key={rot} href={t ? `/seguranca?tipo=${t}` : undefined} className={`cartao ${t ? "hover:border-brand-ink" : ""}`}>
+            <p className="text-xs text-muted">{rot}</p>
             <p className="text-2xl font-bold">{n}</p>
           </a>
         ))}
@@ -56,7 +56,7 @@ export default async function SegurancaPage({ searchParams }: PageProps<"/segura
       <div className="cartao overflow-x-auto p-0">
         <div className="flex items-center justify-between p-3">
           <h2 className="font-semibold">Eventos {tipo ? `· ${NOMES[tipo]}` : "recentes"}</h2>
-          {tipo && <a href="/seguranca" className="text-xs text-marca hover:underline">Ver todos</a>}
+          {tipo && <a href="/seguranca" className="text-xs text-brand-ink hover:underline">Ver todos</a>}
         </div>
         <table className="tabela">
           <thead><tr><th>Quando</th><th>Evento</th><th>Quem</th><th>IP</th><th>Browser</th></tr></thead>
@@ -67,10 +67,10 @@ export default async function SegurancaPage({ searchParams }: PageProps<"/segura
                 <td className={`text-xs ${COR[e.nivel] ?? ""}`}>{NOMES[e.tipo] ?? e.tipo}</td>
                 <td className="text-xs">{e.nome ?? e.email ?? "—"}</td>
                 <td className="font-mono text-xs">{e.ip ?? "—"}</td>
-                <td className="max-w-64 truncate text-xs text-slate-500" title={e.user_agent ?? ""}>{e.user_agent ?? "—"}</td>
+                <td className="max-w-64 truncate text-xs text-muted" title={e.user_agent ?? ""}>{e.user_agent ?? "—"}</td>
               </tr>
             ))}
-            {!eventos.length && <tr><td colSpan={5} className="text-sm text-slate-500">Sem eventos.</td></tr>}
+            {!eventos.length && <tr><td colSpan={5} className="text-sm text-muted">Sem eventos.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -86,12 +86,12 @@ export default async function SegurancaPage({ searchParams }: PageProps<"/segura
                 <td className="text-xs">{dataPt(x.criada_em, true)}</td>
                 <td className="text-xs">{dataPt(x.ultimo_uso, true)}</td>
                 <td className="font-mono text-xs">{x.ip ?? "—"}</td>
-                <td className="max-w-64 truncate text-xs text-slate-500" title={x.user_agent ?? ""}>{x.user_agent ?? "—"}</td>
+                <td className="max-w-64 truncate text-xs text-muted" title={x.user_agent ?? ""}>{x.user_agent ?? "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="p-3 text-xs text-slate-500">Para terminar as sessões de alguém, use “Gerir” em Utilizadores.</p>
+        <p className="p-3 text-xs text-muted">Para terminar as sessões de alguém, use “Gerir” em Utilizadores.</p>
       </div>
     </div>
   );
