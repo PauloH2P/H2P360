@@ -9,7 +9,7 @@
   --color-muted: #56616b;       /* texto secundário, legendas, fonte dos dados */
   --color-line: #dedbd2;        /* linhas finas e contornos de cartões */
   --color-line-strong: #868b90; /* contorno de campos e botões */
-  --color-brand: #60f205;       /* verde H2P: barra do topo, botão principal. Nunca como cor de texto */
+  --color-brand: #9caf88;       /* verde H2P: barra do topo, botão principal. Nunca como cor de texto */
   --color-brand-ink: #0a7a00;   /* ligações e texto de Atenção */
   --color-brand-tint: #c8fbe4;  /* fundo de Atenção e linha selecionada */
   --color-positive: #15751b;
@@ -29,7 +29,7 @@ body {
 
 @layer components {
   .cartao { @apply rounded-md border border-line bg-surface-200 p-4; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-[#55d904] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-50; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-[#8a9e76] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-50; }
   .btn-sec { @apply inline-flex items-center justify-center gap-2 rounded-md border border-line-strong bg-surface-200 px-4 py-2 text-sm font-medium text-ink hover:bg-surface-100; }
   .campo { @apply w-full rounded-md border border-line-strong bg-surface-200 px-3 py-2 text-sm text-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand/40; }
   .rotulo { @apply mb-1 block text-sm font-medium text-ink; }
