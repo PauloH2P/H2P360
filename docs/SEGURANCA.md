@@ -56,7 +56,7 @@ Relatório da revisão de segurança de 19/12/2026 e descrição das proteções
 
 ## Pendente (precisa de ação)
 
-1. **Pôr em produção** (por esta ordem): aplicar `0004` e `0005` no Supabase; dar password ao papel `h2p360_app`; definir `DATABASE_URL` (Transaction pooler, utilizador `h2p360_app.udurwagwpozbbjmygqwu`, porta 6543) e `APP_URL` no Vercel; fazer o merge; aplicar `0006`.
+1. **Pôr em produção:** já feito em 19/12/2026: `0004` e `0005` aplicadas no Supabase, password do papel `h2p360_app` definida, `DATABASE_URL` (Transaction pooler `aws-1-eu-west-1.pooler.supabase.com`, utilizador `h2p360_app.udurwagwpozbbjmygqwu`, porta 6543) e `APP_URL` no Vercel. Falta: fazer o merge e depois aplicar `0006`.
 2. **Apagar `SUPABASE_SECRET_KEY` do Vercel e rodá-la no Supabase** (Project Settings › API keys). Apagar também `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 3. **Desligar os registos no Supabase Auth** (Authentication › Sign In / Providers › "Allow new users to sign up"), já que deixa de ser usado.
 4. **Configurar SMTP** (ex.: Microsoft 365) para "Esqueci-me da password" e alertas por email. Sem SMTP, funciona o link gerado pelo administrador.
