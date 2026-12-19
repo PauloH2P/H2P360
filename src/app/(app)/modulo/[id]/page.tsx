@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { getSessao } from "@/lib/auth";
 import { menuPara } from "@/lib/menu";
+import { lerMenus } from "@/lib/dados/menus";
 
 export default async function Modulo({ params }: PageProps<"/modulo/[id]">) {
   const { id } = await params;
-  const area = menuPara(await getSessao()).find((a) => a.id === id);
+  const area = menuPara(await getSessao(), await lerMenus()).find((a) => a.id === id);
   if (!area) notFound();
   return (
     <div className="space-y-4">
