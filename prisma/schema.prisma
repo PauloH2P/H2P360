@@ -8,7 +8,9 @@
 //   jsonb        -> String @db.NVarChar(Max) com JSON (o SQL Server não tem tipo JSON no Prisma)
 //   RLS          -> não existe: todas as regras de acesso estão na app (src/lib/permissoes)
 //
-// Tabelas novas nesta fase: obras, obra_membros, perfis, permissoes, colaborador_perfis.
+// Tabelas novas nesta fase: perfis, permissoes (iguais à migração 0007 do PR 3) e obras.
+// Níveis de acesso: 4 perfis (ADMIN, PRODUCAO, ENCARREGADO, COLABORADOR), um por pessoa;
+// âmbito proprio | todos. Fonte de verdade: supabase/migrations/0007_perfis_permissoes.sql e src/lib/permissoes.ts.
 
 generator client {
   provider = "prisma-client"
@@ -33,11 +35,11 @@ model Colaborador {
   createdAt DateTime @default(now()) @map("created_at") @db.DateTime2
   updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime2
 
+  perfilCodigo String @default("COLABORADOR") @map("perfil_codigo") @db.VarChar(40)
+  perfil       Perfil @relation(fields: [perfilCodigo], references: [codigo], onUpdate: NoAction)
+
   conta            Conta?
-  perfis           ColaboradorPerfil[] @relation("perfis_do_colaborador")
-  perfisAtribuidos ColaboradorPerfil[] @relation("perfis_atribuidos_por")
-  obras            ObraMembro[]
-  obrasDirigidas   Obra[]              @relation("diretor_obra")
+  obrasResponsavel Obra[] @relation("responsavel_obra")
 
   sessoes        Sessao[]
   tokensPassword TokenPassword[]   @relation("tokens_do_colaborador")
@@ -55,6 +57,7 @@ model Colaborador {
   movViaturaPara    MovimentoViatura[] @relation("mov_viat_para")
   movViaturaCriados MovimentoViatura[] @relation("mov_viat_criado_por")
 
+  @@index([perfilCodigo])
   @@map("colaboradores")
 }
 
@@ -75,25 +78,23 @@ model Conta {
   @@map("contas")
 }
 
-/// Perfil = conjunto de permissões (ex.: "Diretor de obra"). Uma pessoa pode ter vários.
+/// Perfil = conjunto de permissões. Cada pessoa tem um só perfil (colaboradores.perfil_codigo).
 model Perfil {
-  codigo    String   @id @db.VarChar(40) // ADMIN, DIRECAO, DIRETOR_OBRA…
-  nome      String   @db.NVarChar(100)
-  descricao String?  @db.NVarChar(500)
-  sistema   Boolean  @default(true) // perfis base: não se apagam
-  createdAt DateTime @default(now()) @map("created_at") @db.DateTime2
-  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime2
+  codigo    String  @id @db.VarChar(40) // ADMIN | PRODUCAO | ENCARREGADO | COLABORADOR
+  nome      String  @db.NVarChar(100)
+  descricao String? @db.NVarChar(500)
+  ordem     Int     @default(0)
 
   permissoes    Permissao[]
-  colaboradores ColaboradorPerfil[]
+  colaboradores Colaborador[]
 
   @@map("perfis")
 }
 
 /// Uma linha = "este perfil pode fazer AÇÃO no MÓDULO, com este ÂMBITO".
-/// modulo: ver MODULOS em src/lib/permissoes/modelo.ts
+/// modulo: ver src/lib/permissoes.ts
 /// acao:   ver | criar | editar | aprovar | anular | exportar | gerir
-/// ambito: todas | obras (só obras onde a pessoa está) | proprio (só registos seus)
+/// ambito: proprio (registos criados por si ou atribuídos a si: colaborador_id, criado_por, obras.responsavel_id) | todos
 model Permissao {
   perfilCodigo String @map("perfil_codigo") @db.VarChar(40)
   modulo       String @db.VarChar(30)
@@ -106,60 +107,30 @@ model Permissao {
   @@map("permissoes")
 }
 
-model ColaboradorPerfil {
-  colaboradorId String   @map("colaborador_id") @db.UniqueIdentifier
-  perfilCodigo  String   @map("perfil_codigo") @db.VarChar(40)
-  atribuidoPor  String?  @map("atribuido_por") @db.UniqueIdentifier
-  atribuidoEm   DateTime @default(now()) @map("atribuido_em") @db.DateTime2
-
-  colaborador Colaborador  @relation("perfis_do_colaborador", fields: [colaboradorId], references: [id], onDelete: Cascade)
-  perfil      Perfil       @relation(fields: [perfilCodigo], references: [codigo], onUpdate: NoAction)
-  autor       Colaborador? @relation("perfis_atribuidos_por", fields: [atribuidoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@id([colaboradorId, perfilCodigo])
-  @@map("colaborador_perfis")
-}
-
 // ---------------------------------------------------------------------------
-// Obras (centro de tudo: o âmbito "obras" das permissões depende daqui)
+// Obras
 // ---------------------------------------------------------------------------
 
 model Obra {
-  id           String    @id @default(uuid()) @db.UniqueIdentifier
-  codigo       String    @unique @db.VarChar(20) // IExxx
-  nome         String    @db.NVarChar(200)
-  cliente      String?   @db.NVarChar(200) // passa a FK quando existir a tabela de clientes (comercial)
-  local        String?   @db.NVarChar(200)
-  estado       String    @default("em_curso") @db.VarChar(20) // orcamento | adjudicada | em_curso | concluida | cancelada
-  diretorId    String?   @map("diretor_id") @db.UniqueIdentifier
-  dataInicio   DateTime? @map("data_inicio") @db.Date
-  dataFimPrev  DateTime? @map("data_fim_prevista") @db.Date
-  valorAdjudic Decimal?  @map("valor_adjudicado") @db.Decimal(14, 2)
-  erpRef       String?   @map("erp_ref") @db.NVarChar(50) // ligação ao PHC, quando existir
-  createdAt    DateTime  @default(now()) @map("created_at") @db.DateTime2
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.DateTime2
+  id            String    @id @default(uuid()) @db.UniqueIdentifier
+  codigo        String    @unique @db.VarChar(20) // IExxx
+  nome          String    @db.NVarChar(200)
+  cliente       String?   @db.NVarChar(200) // passa a FK quando existir a tabela de clientes (comercial)
+  local         String?   @db.NVarChar(200)
+  estado        String    @default("em_curso") @db.VarChar(20) // orcamento | adjudicada | em_curso | concluida | cancelada
+  responsavelId String?   @map("responsavel_id") @db.UniqueIdentifier // conta para o âmbito "proprio"
+  dataInicio    DateTime? @map("data_inicio") @db.Date
+  dataFimPrev   DateTime? @map("data_fim_prevista") @db.Date
+  valorAdjudic  Decimal?  @map("valor_adjudicado") @db.Decimal(14, 2)
+  erpRef        String?   @map("erp_ref") @db.NVarChar(50) // ligação ao PHC, quando existir
+  createdAt     DateTime  @default(now()) @map("created_at") @db.DateTime2
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.DateTime2
 
-  diretor Colaborador? @relation("diretor_obra", fields: [diretorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  membros ObraMembro[]
+  responsavel Colaborador? @relation("responsavel_obra", fields: [responsavelId], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([estado])
+  @@index([responsavelId])
   @@map("obras")
-}
-
-/// Quem está em cada obra. É isto que dá acesso às obras no âmbito "obras".
-model ObraMembro {
-  obraId        String    @map("obra_id") @db.UniqueIdentifier
-  colaboradorId String    @map("colaborador_id") @db.UniqueIdentifier
-  papel         String    @default("equipa") @db.VarChar(20) // diretor | encarregado | equipa | consulta
-  desde         DateTime  @default(now()) @db.DateTime2
-  ate           DateTime? @db.DateTime2
-
-  obra        Obra        @relation(fields: [obraId], references: [id], onDelete: Cascade)
-  colaborador Colaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
-
-  @@id([obraId, colaboradorId])
-  @@index([colaboradorId])
-  @@map("obra_membros")
 }
 
 // ---------------------------------------------------------------------------
