@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSessao } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { eventosViatura, movimentosViatura, obterViatura, podeVerViatura, ultimoKm } from "@/lib/dados/viaturas";
 import { ESTADOS_VIATURA, Km, MESES, TIPOS_EVENTO, alertasViatura } from "@/lib/frota";
@@ -12,15 +13,16 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const sp = await searchParams;
   const verKm = sp.km === "1";
-  const s = await getSessao();
+  const s = await exigir("frota", "ver", "proprio");
   const v = await obterViatura(id);
-  // Um colaborador só vê a viatura que tem atribuída.
-  if (!v || !podeVerViatura({ id: s.colaborador.id, admin: s.admin }, v)) notFound();
+  // Com âmbito "próprio" só se vê a viatura atribuída a si.
+  if (!v || !podeVerViatura(s, v)) notFound();
   const [eventos, movs, colaboradores, ultimo] = await Promise.all([
     eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id),
   ]);
   const alertas = alertasViatura(v);
-  const podeGerir = s.admin || v.colaborador?.id === s.colaborador.id;
+  const podeGerir = pode(s, "frota", "editar", v.colaborador?.id ?? null);
+  const verCustos = podeTodos(s, "custos", "ver");
   const custoTotal = eventos.reduce((t, e) => t + (Number(e.custo) || 0), 0);
 
   const info: [string, string][] = [
@@ -77,7 +79,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
               {verKm ? "Esconder registos de km" : "Mostrar registos de km"}
             </Link>
           </div>
-          {custoTotal > 0 && <p className="mb-2 text-xs text-slate-500">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
+          {verCustos && custoTotal > 0 && <p className="mb-2 text-xs text-slate-500">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
           <ol className="space-y-2 text-sm">
             {eventos.map((e) => (
               <li key={e.id} className="border-l-2 border-marca/30 pl-3">
@@ -86,7 +88,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
                 </div>
                 <div>
                   <strong>{TIPOS_EVENTO[e.tipo] ?? e.tipo}</strong>
-                  {e.custo ? ` · ${Number(e.custo).toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}` : ""}
+                  {verCustos && e.custo ? ` · ${Number(e.custo).toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}` : ""}
                 </div>
                 {e.descricao && e.descricao !== "Importado do Excel" && <div className="text-slate-600">{e.descricao}</div>}
               </li>
@@ -108,7 +110,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
         </div>
       </div>
 
-      {s.admin && (
+      {podeTodos(s, "frota", "editar") && (
         <details className="cartao">
           <summary className="cursor-pointer font-semibold">Editar dados da viatura</summary>
           <div className="mt-4"><FormViatura v={v} /></div>

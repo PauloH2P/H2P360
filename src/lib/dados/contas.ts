@@ -8,14 +8,14 @@ export const VALIDADE_REDEFINIR_MIN = 60; // link pedido pelo próprio, por emai
 export const VALIDADE_LINK_ADMIN_H = 24; // link gerado pelo administrador
 
 export type ContaLogin = {
-  colaborador_id: string; nome: string; email: string; perfil: "admin" | "colaborador";
+  colaborador_id: string; nome: string; email: string; perfil: string;
   password_hash: string | null; bloqueada: boolean; falhas_seguidas: number;
 };
 
 /** Colaborador ativo com este email, e a sua conta (se tiver). */
 export async function contaPorEmail(email: string): Promise<ContaLogin | null> {
   const [c] = await sql<ContaLogin[]>`
-    select c.id as colaborador_id, c.nome, c.email, c.perfil, ct.password_hash,
+    select c.id as colaborador_id, c.nome, c.email, c.perfil_codigo as perfil, ct.password_hash,
            coalesce(ct.bloqueada_ate > now(), false) as bloqueada, coalesce(ct.falhas_seguidas, 0) as falhas_seguidas
       from colaboradores c left join contas ct on ct.colaborador_id = c.id
      where lower(c.email) = lower(${email}) and c.ativo

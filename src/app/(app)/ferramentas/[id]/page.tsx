@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSessao } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { listarCategorias, movimentosFerramenta, obterFerramenta } from "@/lib/dados/ferramentas";
 import { ESTADOS, MOVIMENTOS, dataPt } from "@/lib/tipos";
@@ -9,16 +10,18 @@ import { FormFerramenta } from "@/components/FormFerramenta";
 
 export default async function FerramentaPage({ params }: PageProps<"/ferramentas/[id]">) {
   const { id } = await params;
-  const s = await getSessao();
+  const s = await exigir("equipamentos", "ver", "proprio");
   const f = await obterFerramenta(id);
-  // Um colaborador só pode ver as ferramentas que tem consigo (o resto "não existe" para ele).
-  if (!f || (!s.admin && f.colaborador?.id !== s.colaborador.id)) notFound();
+  // Com âmbito "próprio" só se vêem as ferramentas que se tem consigo (o resto "não existe").
+  if (!f || !pode(s, "equipamentos", "ver", f.colaborador?.id ?? null)) notFound();
+  const todas = podeTodos(s, "equipamentos", "ver");
+  const editarFicha = podeTodos(s, "equipamentos", "editar");
   const [movs, colaboradores, categorias] = await Promise.all([
-    movimentosFerramenta(id, s.admin ? undefined : s.colaborador.id),
+    movimentosFerramenta(id, todas ? undefined : s.colaborador.id),
     listaColaboradores(),
-    s.admin ? listarCategorias() : Promise.resolve([] as string[]),
+    editarFicha ? listarCategorias() : Promise.resolve([] as string[]),
   ]);
-  const podeMover = s.admin || f.colaborador?.id === s.colaborador.id;
+  const podeMover = pode(s, "equipamentos", "editar", f.colaborador?.id ?? null);
 
   const info: [string, string | null][] = [
     ["N.º inventário", f.n_inventario], ["Categoria", f.categoria], ["N.º série", f.n_serie],
@@ -69,7 +72,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         </ol>
       </div>
 
-      {s.admin && (
+      {editarFicha && (
         <details className="cartao">
           <summary className="cursor-pointer font-semibold">Editar dados da ferramenta</summary>
           <div className="mt-4"><FormFerramenta f={f} categorias={categorias} /></div>

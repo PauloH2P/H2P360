@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { podeTodos } from "@/lib/permissoes";
 import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
 import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
 import { viaturasDoColaborador } from "@/lib/dados/viaturas";
@@ -10,7 +11,9 @@ import { FormMovimento } from "@/components/FormMovimento";
 
 export default async function ColaboradorPage({ params }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
-  await exigirAdmin();
+  const s = await exigir("utilizadores", "ver");
+  const gerir = podeTodos(s, "utilizadores", "gerir");
+  const moverFerramentas = podeTodos(s, "equipamentos", "editar");
   const c = await obterColaborador(id);
   if (!c) notFound();
   const [ferramentas, colaboradores, viaturas] = await Promise.all([
@@ -41,7 +44,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           <p className="text-sm text-slate-500">Nenhuma ferramenta atribuída.</p>
         ) : (
           <table className="tabela">
-            <thead><tr><th>N.º</th><th>Ferramenta</th><th>Categoria</th><th>Desde</th><th>Transferir</th></tr></thead>
+            <thead><tr><th>N.º</th><th>Ferramenta</th><th>Categoria</th><th>Desde</th>{moverFerramentas && <th>Transferir</th>}</tr></thead>
             <tbody>
               {ferramentas.map((f) => (
                 <tr key={f.id}>
@@ -49,7 +52,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
                   <td><Link href={`/ferramentas/${f.id}`} className="text-marca hover:underline">{f.marca} {f.nome}</Link></td>
                   <td className="text-xs">{f.categoria}</td>
                   <td className="text-xs">{dataPt(f.atribuida_em)}</td>
-                  <td className="min-w-56"><FormMovimento ferramentaId={f.id} atualId={id} colaboradores={colaboradores} compacto /></td>
+                  {moverFerramentas && <td className="min-w-56"><FormMovimento ferramentaId={f.id} atualId={id} colaboradores={colaboradores} compacto /></td>}
                 </tr>
               ))}
             </tbody>
@@ -57,12 +60,12 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         )}
       </div>
 
-      <div className="cartao">
+      {gerir && <div className="cartao">
         <h2 className="mb-3 font-semibold">Dados</h2>
         <FormColaborador c={c} />
-      </div>
+      </div>}
 
-      <div className="cartao">
+      {gerir && <div className="cartao">
         <h2 className="mb-1 font-semibold">Acesso à app</h2>
         {c.tem_conta ? (
           <p className="text-sm text-green-700">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
@@ -74,7 +77,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         ) : (
           <p className="text-sm text-amber-700">Adicione um email para este colaborador poder entrar na app.</p>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

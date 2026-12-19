@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sql } from "@/lib/db";
 import { env, smtpConfigurado } from "@/lib/env";
-import { exigirAdmin } from "@/lib/auth";
-import { obterColaborador } from "@/lib/dados/colaboradores";
+import { exigir } from "@/lib/auth";
+import { CODIGOS_PERFIL, PERFIS } from "@/lib/permissoes";
+import { alterarPerfil, obterColaborador } from "@/lib/dados/colaboradores";
 import { VALIDADE_LINK_ADMIN_H, criarTokenPassword, desbloquearConta, removerConta } from "@/lib/dados/contas";
 import { mensagemErro } from "@/lib/dados/erros";
 import { enviarEmail } from "@/lib/seguranca/email";
@@ -19,13 +20,13 @@ const ACOES = ["link", "email", "perfil", "ativar", "desativar", "remover", "des
 const esquema = z.object({
   colaborador_id: uuid,
   acao: enumDe(ACOES),
-  perfil: enumDe(["admin", "colaborador"] as const, "colaborador"),
+  perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
   confirmar: z.string().optional(),
 });
 
 /** Gestão de utilizadores (só administradores). */
 export async function gerirUtilizador(_: ResultadoUtilizador, formData: FormData): Promise<ResultadoUtilizador> {
-  const sessao = await exigirAdmin();
+  const sessao = await exigir("utilizadores", "gerir");
   const v = lerForm(esquema, formData);
   if (!v.ok) return { erro: v.erro };
   const { colaborador_id: id, acao } = v.dados;
@@ -61,9 +62,13 @@ export async function gerirUtilizador(_: ResultadoUtilizador, formData: FormData
 
       case "perfil": {
         if (proprio) return { erro: "Não pode alterar o seu próprio perfil." };
-        await sql`update colaboradores set perfil = ${v.dados.perfil} where id = ${id}`;
+        if (v.dados.perfil === c.perfil) return { ok: `Já tem o perfil ${PERFIS[c.perfil]}.` };
+        await alterarPerfil(id, v.dados.perfil);
         await terminarSessoes(id); // volta a entrar com o novo perfil
-        return fim(v.dados.perfil === "admin" ? "Passou a administrador." : "Passou a colaborador.", "admin_perfil");
+        await registarEvento("admin_perfil", "aviso", {
+          colaboradorId: sessao.colaborador.id, email: c.email, detalhe: { alvo: c.id, alvo_nome: c.nome, de: c.perfil, para: v.dados.perfil },
+        });
+        return fim(`Perfil alterado para ${PERFIS[v.dados.perfil]}.`);
       }
 
       case "desativar":
