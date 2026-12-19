@@ -17,9 +17,9 @@ export default async function ColaboradoresPage() {
           <thead><tr><th>Nome</th><th>Email</th><th>Perfil</th><th>Acesso</th><th>Ferramentas</th></tr></thead>
           <tbody>
             {lista.map((c) => (
-              <tr key={c.id} className={c.ativo ? "hover:bg-slate-50" : "text-slate-400"}>
-                <td><Link href={`/colaboradores/${c.id}`} className="font-medium text-marca hover:underline">{c.nome}</Link>{!c.ativo && " (inativo)"}</td>
-                <td className="text-xs">{c.email ?? <span className="text-amber-600">sem email</span>}</td>
+              <tr key={c.id} className={c.ativo ? "hover:bg-brand-tint/40" : "text-muted/70"}>
+                <td><Link href={`/colaboradores/${c.id}`} className="font-medium text-brand-ink hover:underline">{c.nome}</Link>{!c.ativo && " (inativo)"}</td>
+                <td className="text-xs">{c.email ?? <span className="text-brand-ink">sem email</span>}</td>
                 <td className="text-xs">{PERFIS[c.perfil]}</td>
                 <td className="text-xs">{c.tem_conta ? "✓ com conta" : "—"}</td>
                 <td>{c.n_ferramentas}</td>
@@ -31,7 +31,7 @@ export default async function ColaboradoresPage() {
       {gerir && <div className="cartao">
         <h2 className="mb-3 font-semibold">Adicionar colaborador</h2>
         <FormColaborador />
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-xs text-muted">
           Com email registado, dê acesso em Utilizadores (link para definir a password) ou o colaborador usa “Primeiro acesso” no ecrã de login.
         </p>
       </div>}

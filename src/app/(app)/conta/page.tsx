@@ -10,7 +10,7 @@ export default async function ContaPage() {
       <h1 className="text-2xl font-bold">A minha conta</h1>
       <div className="cartao text-sm">
         <p><strong>{s.colaborador.nome}</strong> · {s.colaborador.email}</p>
-        <p className="text-slate-500">{PERFIS[s.colaborador.perfil]}</p>
+        <p className="text-muted">{PERFIS[s.colaborador.perfil]}</p>
       </div>
       <div className="cartao">
         <h2 className="mb-3 font-semibold">Mudar password</h2>

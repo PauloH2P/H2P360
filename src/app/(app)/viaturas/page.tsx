@@ -27,7 +27,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
       <div className="space-y-4">
         <h1 className="text-2xl font-bold">A minha viatura</h1>
         {lista.length === 0 && (
-          <div className="cartao text-sm text-slate-500">Não tem nenhuma viatura atribuída neste momento.</div>
+          <div className="cartao text-sm text-muted">Não tem nenhuma viatura atribuída neste momento.</div>
         )}
         {lista.map((v) => (
           <div key={v.id} className="space-y-3">
@@ -35,11 +35,11 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <Link href={`/viaturas/${v.id}`} className="text-xl font-bold hover:underline">{v.matricula}</Link>
-                  <div className="text-sm text-slate-600">{v.marca} {v.modelo}</div>
+                  <div className="text-sm text-muted">{v.marca} {v.modelo}</div>
                 </div>
                 <div className="text-right text-sm">
                   <div className="font-semibold">{Km(v.km_atual)}</div>
-                  <div className="text-xs text-slate-500">próx. revisão aos {Km(v.km_proxima_revisao)}</div>
+                  <div className="text-xs text-muted">próx. revisão aos {Km(v.km_proxima_revisao)}</div>
                 </div>
               </div>
               <div className="mt-2"><Alertas alertas={v.alertas} /></div>
@@ -75,12 +75,12 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {[...Object.keys(ESTADOS_VIATURA), "todas"].map((e) => (
-          <Link key={e} href={link(e)} className={`rounded-full px-3 py-1 ${estado === e ? "bg-marca text-white" : "bg-white border border-slate-300"}`}>
+          <Link key={e} href={link(e)} className={`rounded-full px-3 py-1 ${estado === e ? "bg-brand text-ink font-semibold" : "bg-surface-200 border border-line-strong"}`}>
             {ESTADOS_VIATURA[e] ?? "Todas"}
           </Link>
         ))}
-        <span className="mx-2 text-slate-300">|</span>
-        <Link href={link(estado, !soAlertas)} className={`rounded-full px-3 py-1 ${soAlertas ? "bg-amber-500 text-white" : "bg-amber-50 border border-amber-300 text-amber-800"}`}>
+        <span className="mx-2 text-muted/70">|</span>
+        <Link href={link(estado, !soAlertas)} className={`rounded-full px-3 py-1 ${soAlertas ? "bg-ink text-white" : "bg-brand-tint border border-brand-ink/40 text-brand-ink"}`}>
           Com alertas ({comAlerta.length})
         </Link>
       </div>
@@ -92,16 +92,16 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
           </thead>
           <tbody>
             {mostradas.map((v) => (
-              <tr key={v.id} className="hover:bg-slate-50">
-                <td><Link href={`/viaturas/${v.id}`} className="font-mono font-semibold text-marca hover:underline">{v.matricula}</Link></td>
+              <tr key={v.id} className="hover:bg-brand-tint/40">
+                <td><Link href={`/viaturas/${v.id}`} className="font-mono font-semibold text-brand-ink hover:underline">{v.matricula}</Link></td>
                 <td className="text-xs">{v.marca} {v.modelo}</td>
                 <td>
                   {v.colaborador ? (
                     verColaborador
                       ? <Link href={`/colaboradores/${v.colaborador.id}`} className="hover:underline">{v.colaborador.nome}</Link>
                       : v.colaborador.nome
-                  ) : <span className="text-slate-500">{v.localizacao ?? "—"}</span>}
-                  <div className="text-xs text-slate-400">desde {dataPt(v.atribuida_em)}</div>
+                  ) : <span className="text-muted">{v.localizacao ?? "—"}</span>}
+                  <div className="text-xs text-muted/70">desde {dataPt(v.atribuida_em)}</div>
                 </td>
                 <td className="whitespace-nowrap text-xs">{Km(v.km_atual)}</td>
                 <td className="whitespace-nowrap text-xs">{Km(v.km_proxima_revisao)}</td>

@@ -26,9 +26,9 @@ export default async function UtilizadoresPage() {
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <div className="cartao"><p className="text-xs text-slate-500">Colaboradores</p><p className="text-2xl font-bold">{total}</p></div>
-        <div className="cartao"><p className="text-xs text-slate-500">Com conta</p><p className="text-2xl font-bold">{comConta}</p></div>
-        <div className="cartao"><p className="text-xs text-slate-500">Administradores</p><p className="text-2xl font-bold">{admins}</p></div>
+        <div className="cartao"><p className="text-xs text-muted">Colaboradores</p><p className="text-2xl font-bold">{total}</p></div>
+        <div className="cartao"><p className="text-xs text-muted">Com conta</p><p className="text-2xl font-bold">{comConta}</p></div>
+        <div className="cartao"><p className="text-xs text-muted">Administradores</p><p className="text-2xl font-bold">{admins}</p></div>
       </div>
 
       <div className="cartao overflow-x-auto p-0">
@@ -39,19 +39,19 @@ export default async function UtilizadoresPage() {
           <tbody>
             {lista.map((c) => {
               const estado = !c.tem_conta
-                ? <span className="text-slate-400">sem conta</span>
+                ? <span className="text-muted/70">sem conta</span>
                 : !c.ativo
-                  ? <span className="text-red-600">desativada</span>
+                  ? <span className="text-negative">desativada</span>
                   : c.bloqueada
-                    ? <span className="text-amber-600">bloqueada (tentativas)</span>
-                    : <span className="text-green-700">ativa</span>;
+                    ? <span className="text-brand-ink">bloqueada (tentativas)</span>
+                    : <span className="text-positive">ativa</span>;
               return (
-                <tr key={c.id} className={c.ativo ? "align-top" : "align-top text-slate-400"}>
+                <tr key={c.id} className={c.ativo ? "align-top" : "align-top text-muted/70"}>
                   <td>
-                    <Link href={`/colaboradores/${c.id}`} className="font-medium text-marca hover:underline">{c.nome}</Link>
-                    {c.id === sessao.colaborador.id && <span className="ml-1 text-xs text-slate-500">(você)</span>}
+                    <Link href={`/colaboradores/${c.id}`} className="font-medium text-brand-ink hover:underline">{c.nome}</Link>
+                    {c.id === sessao.colaborador.id && <span className="ml-1 text-xs text-muted">(você)</span>}
                   </td>
-                  <td className="text-xs">{c.email ?? <span className="text-amber-600">sem email</span>}</td>
+                  <td className="text-xs">{c.email ?? <span className="text-brand-ink">sem email</span>}</td>
                   <td className="text-xs">{PERFIS[c.perfil]}</td>
                   <td className="text-xs">{estado}</td>
                   <td className="text-xs">{dataPt(c.ultimo_acesso, true)}</td>

@@ -7,10 +7,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const s = await getSessao();
   return (
     <div className="min-h-screen">
-      <header className="bg-marca text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link href="/" className="text-lg font-bold">H2P360</Link>
-          <nav className="flex flex-1 flex-wrap gap-4 text-sm">
+      <header className="border-b border-ink/10 bg-brand text-ink">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex-nowrap">
+          <Link href="/" className="text-xl font-bold tracking-tight">H2P360</Link>
+          <nav className="order-last -mx-4 flex w-full gap-5 overflow-x-auto whitespace-nowrap px-4 text-sm font-medium md:order-none md:mx-0 md:w-auto md:flex-1 md:px-0">
             {pode(s, "equipamentos", "ver") && (
               <Link href="/ferramentas" className="hover:underline">
                 {podeTodos(s, "equipamentos", "ver") ? "Ferramentas" : "As minhas ferramentas"}
@@ -25,15 +25,15 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             {podeTodos(s, "utilizadores", "gerir") && <Link href="/utilizadores" className="hover:underline">Utilizadores</Link>}
             {podeTodos(s, "seguranca", "ver") && <Link href="/seguranca" className="hover:underline">Segurança</Link>}
           </nav>
-          <div className="flex items-center gap-3 text-sm">
-            <Link href="/conta" className="opacity-90 hover:underline" title="A minha conta">
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <Link href="/conta" className="hover:underline" title="A minha conta">
               {s.colaborador.nome}
               {s.colaborador.perfil !== "COLABORADOR" && (
-                <span className="ml-2 rounded bg-white/20 px-1.5 py-0.5 text-xs">{PERFIS[s.colaborador.perfil]}</span>
+                <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">{PERFIS[s.colaborador.perfil]}</span>
               )}
             </Link>
             <form action={sair}>
-              <button className="rounded border border-white/40 px-2 py-1 text-xs hover:bg-white/10">Sair</button>
+              <button className="rounded-md border border-ink/40 px-2 py-1 text-xs font-medium hover:bg-ink/10">Sair</button>
             </form>
           </div>
         </div>

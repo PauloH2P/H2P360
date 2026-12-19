@@ -13,19 +13,19 @@ export default async function DefinirPassword({ searchParams }: PageProps<"/defi
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="cartao w-full max-w-sm">
-        <h1 className="mb-1 text-2xl font-bold text-marca">Definir password</h1>
+        <h1 className="mb-1 text-2xl font-bold text-ink">Definir password</h1>
         {!info ? (
           <>
-            <p className="mb-4 mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Este link já foi usado ou expirou.</p>
+            <p className="mb-4 mt-4 rounded-md bg-brand-tint p-3 text-sm text-brand-ink">Este link já foi usado ou expirou.</p>
             <Link href="/recuperar" className="btn w-full">Pedir um novo link</Link>
           </>
         ) : (
           <>
-            <p className="mb-6 text-sm text-slate-500">Olá {info.nome}. Escolha a sua password para entrar na H2P360.</p>
+            <p className="mb-6 text-sm text-muted">Olá {info.nome}. Escolha a sua password para entrar na H2P360.</p>
             <FormDefinir token={t as string} email={info.email} minimo={PASSWORD_MIN} />
           </>
         )}
-        <p className="mt-6 text-center text-sm"><Link href="/login" className="text-marca hover:underline">Voltar ao login</Link></p>
+        <p className="mt-6 text-center text-sm"><Link href="/login" className="text-brand-ink hover:underline">Voltar ao login</Link></p>
       </div>
     </main>
   );
