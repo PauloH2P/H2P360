@@ -16,6 +16,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="cartao w-full max-w-sm">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-h2p.svg" alt="H2P Instalações Elétricas" width={117} height={80} className="mb-4 h-20 w-auto" />
         <h1 className="mb-1 text-2xl font-bold text-ink">H2P360</h1>
         <p className="mb-6 text-sm text-muted">Entrar com o seu email da empresa</p>
         {a && <p className={`mb-4 rounded-md p-3 text-sm ${a.cor}`}>{a.texto}</p>}

@@ -12,7 +12,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-10 border-b border-ink/10 bg-brand text-ink">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex-nowrap">
-          <Link href="/" className="text-xl font-bold tracking-tight">H2P360</Link>
+          <Link href="/" className="flex shrink-0 items-center rounded-md bg-surface-200 px-2 py-1" title="H2P360 · início">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-h2p.svg" alt="H2P Instalações Elétricas" width={59} height={40} className="h-10 w-auto" />
+          </Link>
           <MenuTopo menu={menu} />
           <div className="ml-auto flex items-center gap-3 text-sm">
             <Link href="/conta" className="hover:underline" title="A minha conta">
