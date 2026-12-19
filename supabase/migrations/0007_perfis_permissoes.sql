@@ -47,7 +47,7 @@ with matriz (perfil, modulo, nivel, ambito) as (values
   ('ENCARREGADO', 'encomendas', 'V', 'proprio'), ('ENCARREGADO', 'equipamentos', 'E', 'proprio'),
   ('ENCARREGADO', 'frota', 'E', 'proprio'), ('ENCARREGADO', 'qas', 'E', 'proprio'),
   -- COLABORADOR
-  ('COLABORADOR', 'requisicoes', 'E', 'proprio'), ('COLABORADOR', 'equipamentos', 'V', 'proprio'),
+  ('COLABORADOR', 'requisicoes', 'E', 'proprio'), ('COLABORADOR', 'equipamentos', 'E', 'proprio'),
   ('COLABORADOR', 'frota', 'E', 'proprio'), ('COLABORADOR', 'qas', 'E', 'proprio')
 ), acoes (nivel, acao) as (values
   ('V', 'ver'),

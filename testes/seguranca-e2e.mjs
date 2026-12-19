@@ -229,12 +229,11 @@ async function definirPassword(ctx, email, pw) {
 const PW_ENC = "girafa telhado amarelo depressa";
 const PW_PROD = "montanha caneca violeta sossego";
 
-await teste("Colaborador: só vê as suas ferramentas e não as transfere (V·P)", async () => {
+await teste("Colaborador: só vê as suas ferramentas e pode passá-las a um colega (E·P)", async () => {
   await paginaColab.goto(`${BASE}/ferramentas`);
   assert((await paginaColab.textContent("h1")).includes("As minhas ferramentas"), "título errado");
-  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "mostra formulário de transferência");
-  await paginaColab.goto(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1`);
-  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "ficha mostra transferência");
+  assert((await paginaColab.locator('select[name="para"]').count()) === 1, "devia poder transferir a sua ferramenta");
+  assert(!(await paginaColab.textContent("main")).includes("Nova ferramenta"), "pode criar ferramentas");
 });
 
 const ctxEnc = await novoContexto("10.0.0.5");
