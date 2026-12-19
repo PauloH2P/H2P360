@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Cria uma base de dados Postgres local para testes, com as migrações do projeto.
+# Simula o mínimo do Supabase (esquema auth, papéis anon/authenticated) para as migrações antigas correrem.
+# Uso: PGHOST=... PGPORT=... PGUSER=postgres scripts/bd-teste-local.sh [nome_bd] [password_app]
+set -euo pipefail
+BD=${1:-h2p360_teste}
+PW=${2:-teste_local}
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+psql -v ON_ERROR_STOP=1 -q -d postgres -c "drop database if exists $BD" -c "create database $BD"
+psql -v ON_ERROR_STOP=1 -q -d "$BD" <<'SQL'
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+end $$;
+create schema auth;
+create table auth.users (id uuid primary key default gen_random_uuid(), email text, encrypted_password text,
+  last_sign_in_at timestamptz, banned_until timestamptz);
+create function auth.uid() returns uuid language sql stable as $f$ select null::uuid $f$;
+SQL
+for f in 0001_base_ferramentas 0002_endurecer_funcoes 0003_frota 0004_autenticacao_propria 0005_migrar_contas_supabase 0006_fechar_api_supabase; do
+  psql -v ON_ERROR_STOP=1 -q -d "$BD" -f "$DIR/supabase/migrations/$f.sql"
+done
+psql -v ON_ERROR_STOP=1 -q -d "$BD" -c "alter role h2p360_app login password '$PW'"
+echo "BD $BD pronta"

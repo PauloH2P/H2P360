@@ -2,182 +2,220 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { z } from "zod";
 import { exigirAdmin, getSessao } from "@/lib/auth";
+import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
+import { registarEvento } from "@/lib/seguranca/registo";
+import { dentroDoLimite } from "@/lib/seguranca/limites";
+import { mensagemErro } from "@/lib/dados/erros";
+import { guardarColaboradorBD } from "@/lib/dados/colaboradores";
+import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
+import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
+import { ESTADOS } from "@/lib/tipos";
+import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
+import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
 export type Resultado = { ok?: string; erro?: string };
 
+/** Limite geral para ações de escrita: 60 por minuto por pessoa. */
+async function limiteEscrita(colaboradorId: string): Promise<Resultado | null> {
+  if (await dentroDoLimite(`escrita:${colaboradorId}`, 60, 60)) return null;
+  await registarEvento("limite_excedido", "aviso", { colaboradorId, detalhe: { acao: "escrita" } });
+  return { erro: "Demasiados pedidos seguidos. Aguarde um minuto." };
+}
+
 export async function sair() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  const s = await getSessao().catch(() => null);
+  await terminarSessaoAtual();
+  if (s) await registarEvento("logout", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email });
   redirect("/login");
 }
 
+// ---------- Ferramentas ----------
+
+const esquemaMovimento = z.object({ ferramenta_id: uuid, para: uuidOpc, notas: textoOpc(500) });
+
 /** Transferir / atribuir / devolver uma ferramenta. "" = armazém. */
 export async function movimentarFerramenta(_: Resultado, formData: FormData): Promise<Resultado> {
-  await getSessao();
-  const supabase = await createClient();
-  const id = String(formData.get("ferramenta_id"));
-  const para = String(formData.get("para") ?? "");
-  const { error } = await supabase.rpc("movimentar_ferramenta", {
-    p_ferramenta: id,
-    p_para: para || null,
-    p_notas: String(formData.get("notas") ?? ""),
-  });
-  if (error) return { erro: error.message };
+  const s = await getSessao();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaMovimento, formData);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await movimentarFerramentaBD({ id: s.colaborador.id, admin: s.admin }, v.dados.ferramenta_id, v.dados.para, v.dados.notas);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
   revalidatePath("/ferramentas");
   return { ok: "Movimento registado." };
 }
 
-export async function guardarFerramenta(_: Resultado, formData: FormData): Promise<Resultado> {
-  await exigirAdmin();
-  const supabase = await createClient();
-  const id = formData.get("id") ? String(formData.get("id")) : null;
-  const txt = (k: string) => {
-    const v = String(formData.get(k) ?? "").trim();
-    return v || null;
-  };
-  const dados = {
-    n_inventario: txt("n_inventario"),
-    marca: txt("marca"),
-    nome: txt("nome"),
-    categoria: txt("categoria")?.toUpperCase() ?? null,
-    n_serie: txt("n_serie"),
-    ref_produto: txt("ref_produto"),
-    garantia: txt("garantia"),
-    data_compra: txt("data_compra"),
-    notas: txt("notas"),
-    estado: txt("estado") ?? "ativa",
-  };
-  if (!dados.nome) return { erro: "O nome é obrigatório." };
+const esquemaFerramenta = z.object({
+  id: uuidOpc,
+  nome: textoObrig(200, "O nome é obrigatório."),
+  n_inventario: textoOpc(50),
+  marca: textoOpc(100),
+  categoria: textoOpc(100).transform((c) => c?.toUpperCase() ?? null),
+  n_serie: textoOpc(100),
+  ref_produto: textoOpc(100),
+  garantia: textoOpc(100),
+  data_compra: dataOpc,
+  notas: textoOpc(2000),
+  estado: enumDe(Object.keys(ESTADOS) as [string, ...string[]], "ativa"),
+});
 
-  if (id) {
-    const { error } = await supabase.from("ferramentas").update(dados).eq("id", id);
-    if (error) return { erro: error.message };
-    revalidatePath(`/ferramentas/${id}`);
-    return { ok: "Ferramenta atualizada." };
+export async function guardarFerramenta(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigirAdmin();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaFerramenta, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  let novo: string;
+  try {
+    if (id) {
+      await atualizarFerramenta(id, dados);
+      revalidatePath(`/ferramentas/${id}`);
+      return { ok: "Ferramenta atualizada." };
+    }
+    novo = await criarFerramenta(dados, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "ferramenta com esse n.º de inventário") };
   }
-  const { data, error } = await supabase.from("ferramentas").insert(dados).select("id").single();
-  if (error) return { erro: error.message.includes("duplicate") ? "Já existe uma ferramenta com esse n.º de inventário." : error.message };
-  await supabase.from("movimentos_ferramenta").insert({ ferramenta_id: data.id, tipo: "registo", notas: "Criada na app" });
-  redirect(`/ferramentas/${data.id}`);
+  redirect(`/ferramentas/${novo}`);
 }
 
+// ---------- Colaboradores ----------
+
+const esquemaColaborador = z.object({
+  id: uuidOpc,
+  nome: textoObrig(150, "O nome é obrigatório."),
+  email: emailOpc,
+  telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : v),
+    z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
+  perfil: enumDe(["admin", "colaborador"] as const, "colaborador"),
+  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+});
+
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
-  await exigirAdmin();
-  const supabase = await createClient();
-  const id = formData.get("id") ? String(formData.get("id")) : null;
-  const email = String(formData.get("email") ?? "").trim().toLowerCase() || null;
-  const dados = {
-    nome: String(formData.get("nome") ?? "").trim(),
-    email,
-    telefone: String(formData.get("telefone") ?? "").trim() || null,
-    perfil: formData.get("perfil") === "admin" ? "admin" : "colaborador",
-    ativo: formData.get("ativo") !== "nao",
-  };
-  if (!dados.nome) return { erro: "O nome é obrigatório." };
-  const { error } = id
-    ? await supabase.from("colaboradores").update(dados).eq("id", id)
-    : await supabase.from("colaboradores").insert(dados);
-  if (error) return { erro: error.message.includes("duplicate") ? "Esse email já está a ser usado." : error.message };
+  const s = await exigirAdmin();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaColaborador, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  if (id === s.colaborador.id && (dados.perfil !== "admin" || !dados.ativo)) {
+    return { erro: "Não pode retirar o seu próprio perfil de administrador nem desativar-se." };
+  }
+  try {
+    await guardarColaboradorBD(id, dados);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "colaborador com esse email") };
+  }
   revalidatePath("/colaboradores");
   return { ok: id ? "Colaborador atualizado." : "Colaborador adicionado." };
 }
 
-/** Cria o acesso (conta) com uma password inicial. Precisa de SUPABASE_SECRET_KEY no servidor. */
-export async function criarAcesso(_: Resultado, formData: FormData): Promise<Resultado> {
-  await exigirAdmin();
-  const admin = createAdminClient();
-  if (!admin) {
-    return { erro: "Falta configurar SUPABASE_SECRET_KEY no servidor. Em alternativa, o colaborador usa “Primeiro acesso” no ecrã de login." };
-  }
-  const email = String(formData.get("email") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-  if (password.length < 8) return { erro: "A password inicial tem de ter pelo menos 8 caracteres." };
-  const { error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-  if (error) return { erro: error.message };
-  revalidatePath("/colaboradores");
-  return { ok: "Acesso criado. Envie a password ao colaborador." };
-}
-
 // ---------- Frota ----------
 
-/** Inteiro (km): aceita "123 456" ou "123.456". */
-const num = (v: FormDataEntryValue | null) => {
-  const s = String(v ?? "").replace(/[\s.]/g, "");
-  return s && !Number.isNaN(Number(s)) ? Math.round(Number(s)) : null;
-};
-/** Valor em euros: aceita "12,50" ou "12.50". */
-const dec = (v: FormDataEntryValue | null) => {
-  const s = String(v ?? "").replace(/\s/g, "").replace(",", ".");
-  return s && !Number.isNaN(Number(s)) ? Number(s) : null;
-};
+const esquemaEvento = z.object({
+  viatura_id: uuid,
+  tipo: enumDe(Object.keys(TIPOS_EVENTO) as [string, ...string[]], "km"),
+  data: dataOpc,
+  km: kmOpc,
+  custo: euroOpc,
+  descricao: textoOpc(1000),
+}).refine((e) => e.tipo !== "km" || e.km != null, { message: "Indique os km." })
+  .refine((e) => !e.data || e.data <= new Date(Date.now() + 86400000).toISOString().slice(0, 10), { message: "A data não pode ser no futuro." });
 
 export async function registarEventoViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  await getSessao();
-  const supabase = await createClient();
-  const id = String(formData.get("viatura_id"));
-  const { error } = await supabase.rpc("registar_evento_viatura", {
-    p_viatura: id,
-    p_tipo: String(formData.get("tipo") || "km"),
-    p_data: String(formData.get("data") || "") || null,
-    p_km: num(formData.get("km")),
-    p_custo: dec(formData.get("custo")),
-    p_descricao: String(formData.get("descricao") ?? ""),
-  });
-  if (error) return { erro: error.message };
+  const s = await getSessao();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaEvento, formData);
+  if (!v.ok) return { erro: v.erro };
+  const d = v.dados;
+  try {
+    await registarEventoBD({ id: s.colaborador.id, admin: s.admin }, {
+      viaturaId: d.viatura_id, tipo: d.tipo, data: d.data, km: d.km, custo: d.custo, descricao: d.descricao,
+    });
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
   revalidatePath("/viaturas");
-  revalidatePath(`/viaturas/${id}`);
+  revalidatePath(`/viaturas/${d.viatura_id}`);
   return { ok: "Registado. Obrigado!" };
 }
 
+const LOCAIS = ["Escritório", "Oficina", "Armazém"] as const;
+const esquemaTroca = z.object({
+  viatura_id: uuid,
+  destino: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().min(1, "Indique o colaborador ou o local.").max(60)),
+  km: kmOpc,
+  notas: textoOpc(500),
+});
+
 export async function trocarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  await getSessao();
-  const supabase = await createClient();
-  const id = String(formData.get("viatura_id"));
-  const destino = String(formData.get("destino") ?? "");
-  const local = destino.startsWith("local:") ? destino.slice(6) : null;
-  const { error } = await supabase.rpc("trocar_viatura", {
-    p_viatura: id,
-    p_para: local || !destino ? null : destino,
-    p_local: local,
-    p_km: num(formData.get("km")),
-    p_notas: String(formData.get("notas") ?? ""),
-  });
-  if (error) return { erro: error.message };
+  const s = await getSessao();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaTroca, formData);
+  if (!v.ok) return { erro: v.erro };
+  const d = v.dados;
+  const local = d.destino.startsWith("local:") ? d.destino.slice(6) : null;
+  if (local && !(LOCAIS as readonly string[]).includes(local)) return { erro: "Local inválido." };
+  const para = local ? null : uuid.safeParse(d.destino);
+  if (para && !para.success) return { erro: "Colaborador de destino inválido." };
+  try {
+    await trocarViaturaBD({ id: s.colaborador.id, admin: s.admin }, {
+      viaturaId: d.viatura_id, para: para ? para.data : null, local, km: d.km, notas: d.notas,
+    });
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
   revalidatePath("/viaturas");
-  revalidatePath(`/viaturas/${id}`);
+  revalidatePath(`/viaturas/${d.viatura_id}`);
+  // O colaborador deixa de ter acesso à viatura que passou: volta à lista.
+  if (!s.admin) redirect("/viaturas");
   return { ok: "Troca registada." };
 }
 
+const esquemaViatura = z.object({
+  id: uuidOpc,
+  matricula: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v),
+    z.string().min(1, "A matrícula é obrigatória.").max(15).regex(/^[A-Z0-9 -]+$/, "Matrícula inválida.")),
+  marca: textoOpc(60),
+  modelo: textoOpc(100),
+  data_matricula: dataOpc,
+  mes_iuc: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().min(1).max(12, "Mês inválido.").nullable()),
+  data_aquisicao: dataOpc,
+  km_aquisicao: kmOpc,
+  km_atual: kmOpc,
+  km_proxima_revisao: kmOpc,
+  data_proxima_ipo: dataOpc,
+  data_seguro: dataOpc,
+  estado: enumDe(Object.keys(ESTADOS_VIATURA) as [string, ...string[]], "ativa"),
+  notas: textoOpc(2000),
+});
+
 export async function guardarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  await exigirAdmin();
-  const supabase = await createClient();
-  const id = formData.get("id") ? String(formData.get("id")) : null;
-  const txt = (k: string) => String(formData.get(k) ?? "").trim() || null;
-  const dados = {
-    matricula: txt("matricula")?.toUpperCase() ?? null,
-    marca: txt("marca"),
-    modelo: txt("modelo"),
-    data_matricula: txt("data_matricula"),
-    mes_iuc: num(formData.get("mes_iuc")),
-    data_aquisicao: txt("data_aquisicao"),
-    km_aquisicao: num(formData.get("km_aquisicao")),
-    km_atual: num(formData.get("km_atual")),
-    km_proxima_revisao: num(formData.get("km_proxima_revisao")),
-    data_proxima_ipo: txt("data_proxima_ipo"),
-    data_seguro: txt("data_seguro"),
-    estado: txt("estado") ?? "ativa",
-    notas: txt("notas"),
-  };
-  if (!dados.matricula) return { erro: "A matrícula é obrigatória." };
-  if (id) {
-    const { error } = await supabase.from("viaturas").update(dados).eq("id", id);
-    if (error) return { erro: error.message };
-    revalidatePath(`/viaturas/${id}`);
-    return { ok: "Viatura atualizada." };
+  const s = await exigirAdmin();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaViatura, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  let novo: string;
+  try {
+    if (id) {
+      await atualizarViatura(id, dados);
+      revalidatePath(`/viaturas/${id}`);
+      return { ok: "Viatura atualizada." };
+    }
+    novo = await criarViatura(dados);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "viatura com essa matrícula") };
   }
-  const { data, error } = await supabase.from("viaturas").insert({ ...dados, localizacao: "Escritório" }).select("id").single();
-  if (error) return { erro: error.message.includes("duplicate") ? "Já existe uma viatura com essa matrícula." : error.message };
-  redirect(`/viaturas/${data.id}`);
+  redirect(`/viaturas/${novo}`);
 }

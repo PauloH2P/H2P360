@@ -4,38 +4,60 @@ Plataforma interna da H2Plus Energy para gestão de ferramentas e máquinas, req
 
 ## Estado
 
-**Feito:** login (administrador / colaborador); ferramentas atribuídas a colaboradores com transferências e histórico; frota (viaturas, alertas de revisão/IPO/IUC/seguro, eventos e trocas enviados pelo colaborador).
+**Feito:** login próprio (administrador / colaborador) com as proteções descritas em docs/SEGURANCA.md; ferramentas atribuídas a colaboradores com transferências e histórico; frota (viaturas, alertas de revisão/IPO/IUC/seguro, eventos e trocas enviados pelo colaborador).
 Próximos: requisições pelo telemóvel (catálogo + texto livre), integração com o Portal H2P.
 
 ## Stack
 
 - Next.js 16 (App Router) + Tailwind 4
-- Supabase (Postgres + Auth). O SQL em `supabase/migrations/` é Postgres standard, para mais tarde passar para servidor próprio.
+- Postgres standard, ligado diretamente com `postgres` (consultas parametrizadas). Hoje no Supabase; para passar para servidor próprio basta mudar `DATABASE_URL`.
+- Autenticação própria (sem Supabase Auth): contas, sessões e links de password ficam em tabelas Postgres. Ver [docs/SEGURANCA.md](docs/SEGURANCA.md).
 
 ## Configurar
 
 ```bash
-cp .env.example .env.local   # preencher URL e publishable key do Supabase
+cp .env.example .env.local   # preencher DATABASE_URL e APP_URL
 npm install
 npm run dev
 ```
 
-Variáveis:
-
 | Variável | Para quê |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | URL do projeto Supabase |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Chave pública (publishable) |
-| `SUPABASE_SECRET_KEY` | Opcional, só no servidor. Permite ao admin criar acessos com password inicial |
+| `DATABASE_URL` | Postgres com o papel `h2p360_app` (Supabase: Transaction pooler, porta 6543) |
+| `APP_URL` | Endereço público da app (https em produção). Usado nos links enviados por email |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Opcional. Envio de links de password e alertas |
+| `ALERTA_EMAIL` | Opcional. Recebe alertas críticos (conta bloqueada, CSRF) |
+| `CORS_ORIGENS` | Opcional. Outras origens autorizadas em `/api` |
+
+## Base de dados
+
+Migrações em `supabase/migrations/` (Postgres standard), por ordem. `0005` só se aplica no Supabase (copia as contas antigas);
+`0006` fecha a API pública do Supabase e aplica-se depois de a nova versão estar em produção.
+
+Num servidor novo: aplicar as migrações, definir a password do papel (`alter role h2p360_app login password '...'`),
+criar o primeiro administrador em `colaboradores` e gerar o link para ele definir a password:
+
+```bash
+DATABASE_URL=... APP_URL=https://... node scripts/link-password.mjs email@h2p.pt
+```
 
 ## Acessos
 
-Só entra quem estiver registado em **Colaboradores** com email. Duas formas:
+Só entra quem estiver registado em **Colaboradores** com email:
 
-1. O colaborador abre a app, carrega em **Primeiro acesso** e escolhe a password (precisa de confirmar o email).
-2. O administrador, na ficha do colaborador, cria o acesso com uma password inicial (precisa de `SUPABASE_SECRET_KEY`).
+1. O colaborador carrega em **Primeiro acesso** (ou **Esqueci-me da password**) e recebe um link por email (precisa de SMTP).
+2. O administrador, em **Utilizadores › Gerir**, gera um link de uso único (válido 24 h) e envia-o à pessoa.
 
-## Importar ferramentas
+O administrador nunca escolhe nem vê passwords. Em **Segurança** vê entradas, falhas, bloqueios e sessões ativas.
+
+## Testes
+
+```bash
+npm test                 # testes unitários (hash, validação, uploads)
+PGHOST=... PGPORT=... PGUSER=postgres npm run build && npm run test:seguranca   # testes de segurança de ponta a ponta (BD local + next start)
+```
+
+## Importar dados
 
 `scripts/importar_ferramentas.py <assetListExport.xlsx>` gera o SQL de importação a partir do export Excel.
 `scripts/extrair_viaturas.py <ControloViaturas.xlsx>` extrai as viaturas, condutores e km do Excel para JSON (importado com SQL).

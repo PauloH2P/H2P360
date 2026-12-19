@@ -1,8 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { gerirUtilizador } from "@/app/(app)/utilizadores/acoes";
-import type { Resultado } from "@/app/(app)/acoes";
+import { gerirUtilizador, type ResultadoUtilizador } from "@/app/(app)/utilizadores/acoes";
 
 export type Utilizador = {
   id: string;
@@ -11,28 +10,34 @@ export type Utilizador = {
   perfil: string;
   ativo: boolean;
   temConta: boolean;
+  bloqueada: boolean;
+  sessoes: number;
   proprio: boolean;
 };
 
-function Mensagem({ estado }: { estado: Resultado }) {
+function Mensagem({ estado }: { estado: ResultadoUtilizador }) {
   if (estado.erro) return <p className="w-full text-sm text-red-600">{estado.erro}</p>;
-  if (estado.ok) return <p className="w-full text-sm text-green-700">{estado.ok}</p>;
-  return null;
+  if (!estado.ok) return null;
+  return (
+    <div className="w-full space-y-1">
+      <p className="text-sm text-green-700">{estado.ok}</p>
+      {estado.link && (
+        <input readOnly value={estado.link} className="campo font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Link para definir a password" />
+      )}
+    </div>
+  );
 }
 
 function Acao({ u, acao, children, rotulo, perigo }: {
   u: Utilizador; acao: string; children?: React.ReactNode; rotulo: string; perigo?: boolean;
 }) {
-  const [estado, enviar, pendente] = useActionState<Resultado, FormData>(gerirUtilizador, {});
+  const [estado, enviar, pendente] = useActionState<ResultadoUtilizador, FormData>(gerirUtilizador, {});
   return (
     <form action={enviar} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="colaborador_id" value={u.id} />
       <input type="hidden" name="acao" value={acao} />
       {children}
-      <button
-        className={perigo ? "btn bg-red-600 hover:bg-red-700" : "btn-sec"}
-        disabled={pendente}
-      >
+      <button className={perigo ? "btn bg-red-600 hover:bg-red-700" : "btn-sec"} disabled={pendente}>
         {pendente ? "A guardar…" : rotulo}
       </button>
       <Mensagem estado={estado} />
@@ -40,30 +45,25 @@ function Acao({ u, acao, children, rotulo, perigo }: {
   );
 }
 
-export function GerirUtilizador({ u }: { u: Utilizador }) {
+export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: boolean }) {
   return (
     <details className="group">
       <summary className="cursor-pointer text-sm font-medium text-marca hover:underline">Gerir</summary>
       <div className="mt-3 space-y-4 rounded-lg bg-slate-50 p-3">
-        {!u.temConta ? (
-          u.email ? (
-            <Acao u={u} acao="criar" rotulo="Criar conta">
-              <div>
-                <label className="rotulo">Password inicial</label>
-                <input name="password" type="text" minLength={8} required className="campo" />
-              </div>
-            </Acao>
-          ) : (
-            <p className="text-sm text-amber-700">Sem email. Adicione-o na ficha do colaborador.</p>
-          )
+        {u.email ? (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500">
+              {u.temConta ? "Redefinir a password" : "Dar acesso"}: a pessoa recebe um link de uso único e escolhe ela própria a password.
+            </p>
+            <Acao u={u} acao="link" rotulo="Gerar link" />
+            {comEmail && <Acao u={u} acao="email" rotulo={`Enviar link para ${u.email}`} />}
+          </div>
         ) : (
-          <Acao u={u} acao="password" rotulo="Definir nova password">
-            <div>
-              <label className="rotulo">Nova password</label>
-              <input name="password" type="text" minLength={8} required className="campo" />
-            </div>
-          </Acao>
+          <p className="text-sm text-amber-700">Sem email. Adicione-o na ficha do colaborador.</p>
         )}
+
+        {u.bloqueada && <Acao u={u} acao="desbloquear" rotulo="Desbloquear (tentativas falhadas)" />}
+        {u.sessoes > 0 && <Acao u={u} acao="sessoes" rotulo={`Terminar sessões (${u.sessoes})`} />}
 
         {!u.proprio && (
           <>
