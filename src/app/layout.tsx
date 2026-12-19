@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description: "Gestão de ferramentas, requisições e frota · H2Plus Energy",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#9caf88" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#9caf88" /* = --brand em tokens.css */ };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Tudo é gerado por pedido: necessário para o nonce da Content-Security-Policy.

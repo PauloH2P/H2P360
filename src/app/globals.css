@@ -1,25 +1,23 @@
 @import "tailwindcss";
+/* Fonte única das cores, letra, espaços e cantos: o artefacto "H2P Processo de Obra". */
+@import "./tokens.css";
 
-/* Cores e tipografia do sistema "H2P Processo de Obra".
-   A cor tem significado: brand identifica a H2P; positive = OK, brand-ink/brand-tint = Atenção, negative = Alerta. */
-@theme {
-  --color-surface-100: #f6f5f1; /* fundo da página */
-  --color-surface-200: #ffffff; /* cartões e tabelas */
-  --color-ink: #14202b;         /* texto principal e números; cabeçalho de tabelas */
-  --color-muted: #56616b;       /* texto secundário, legendas, fonte dos dados */
-  --color-line: #dedbd2;        /* linhas finas e contornos de cartões */
-  --color-line-strong: #868b90; /* contorno de campos e botões */
-  --color-brand: #9caf88;       /* verde H2P: barra do topo, botão principal. Nunca como cor de texto */
-  --color-brand-ink: #0a7a00;   /* ligações e texto de Atenção */
-  --color-brand-tint: #c8fbe4;  /* fundo de Atenção e linha selecionada */
-  --color-positive: #15751b;
-  --color-positive-tint: #e3f4f0;
-  --color-negative: #c2410c;
-  --color-negative-tint: #fde7dc;
-
-  --font-sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
-  --radius-sm: 2px;
-  --radius-md: 6px;
+/* A cor tem significado: brand identifica a H2P; positive = OK, brand-ink/brand-tint = Atenção, negative = Alerta.
+   Os valores vêm de tokens.css; aqui só se ligam às classes do Tailwind (bg-brand, text-ink, ...). */
+@theme inline {
+  --color-surface-100: var(--surface-100);
+  --color-surface-200: var(--surface-200);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --color-positive: var(--positive);
+  --color-positive-tint: var(--positive-tint);
+  --color-negative: var(--negative);
+  --color-negative-tint: var(--negative-tint);
 }
 
 body {
@@ -29,7 +27,7 @@ body {
 
 @layer components {
   .cartao { @apply rounded-md border border-line bg-surface-200 p-4; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-[#8a9e76] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-50; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-brand/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-50; }
   .btn-sec { @apply inline-flex items-center justify-center gap-2 rounded-md border border-line-strong bg-surface-200 px-4 py-2 text-sm font-medium text-ink hover:bg-surface-100; }
   .campo { @apply w-full rounded-md border border-line-strong bg-surface-200 px-3 py-2 text-sm text-ink focus:border-brand-ink focus:outline-none focus:ring-2 focus:ring-brand/40; }
   .rotulo { @apply mb-1 block text-sm font-medium text-ink; }
