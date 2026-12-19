@@ -18,12 +18,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </Link>
             {s.admin && <Link href="/colaboradores" className="hover:underline">Colaboradores</Link>}
             {s.admin && <Link href="/utilizadores" className="hover:underline">Utilizadores</Link>}
+            {s.admin && <Link href="/seguranca" className="hover:underline">Segurança</Link>}
           </nav>
           <div className="flex items-center gap-3 text-sm">
-            <span className="opacity-90">
+            <Link href="/conta" className="opacity-90 hover:underline" title="A minha conta">
               {s.colaborador.nome}
               {s.admin && <span className="ml-2 rounded bg-white/20 px-1.5 py-0.5 text-xs">admin</span>}
-            </span>
+            </Link>
             <form action={sair}>
               <button className="rounded border border-white/40 px-2 py-1 text-xs hover:bg-white/10">Sair</button>
             </form>

@@ -1,97 +1,99 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { z } from "zod";
+import { sql } from "@/lib/db";
+import { env, smtpConfigurado } from "@/lib/env";
 import { exigirAdmin } from "@/lib/auth";
-import type { Resultado } from "../acoes";
+import { obterColaborador } from "@/lib/dados/colaboradores";
+import { VALIDADE_LINK_ADMIN_H, criarTokenPassword, desbloquearConta, removerConta } from "@/lib/dados/contas";
+import { mensagemErro } from "@/lib/dados/erros";
+import { enviarEmail } from "@/lib/seguranca/email";
+import { registarEvento } from "@/lib/seguranca/registo";
+import { terminarSessoes } from "@/lib/seguranca/sessao";
+import { enumDe, lerForm, uuid } from "@/lib/validacao";
 
-/** Bloqueio "permanente" (100 anos) de uma conta Supabase. */
-const BLOQUEIO = "876000h";
+export type ResultadoUtilizador = { ok?: string; erro?: string; link?: string };
 
-/**
- * Ação única de gestão de utilizadores (só administradores).
- * Campos: colaborador_id, acao = password | perfil | ativar | desativar | remover | criar
- */
-export async function gerirUtilizador(_: Resultado, formData: FormData): Promise<Resultado> {
+const ACOES = ["link", "email", "perfil", "ativar", "desativar", "remover", "desbloquear", "sessoes"] as const;
+const esquema = z.object({
+  colaborador_id: uuid,
+  acao: enumDe(ACOES),
+  perfil: enumDe(["admin", "colaborador"] as const, "colaborador"),
+  confirmar: z.string().optional(),
+});
+
+/** Gestão de utilizadores (só administradores). */
+export async function gerirUtilizador(_: ResultadoUtilizador, formData: FormData): Promise<ResultadoUtilizador> {
   const sessao = await exigirAdmin();
-  const supabase = await createClient();
-  const admin = createAdminClient();
-  if (!admin) return { erro: "Falta configurar SUPABASE_SECRET_KEY no servidor." };
-
-  const id = String(formData.get("colaborador_id") ?? "");
-  const acao = String(formData.get("acao") ?? "");
+  const v = lerForm(esquema, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { colaborador_id: id, acao } = v.dados;
   const proprio = id === sessao.colaborador.id;
-
-  const { data: c, error: erroLer } = await supabase
-    .from("colaboradores")
-    .select("id, nome, email, perfil, ativo, user_id")
-    .eq("id", id)
-    .maybeSingle();
-  if (erroLer) return { erro: erroLer.message };
+  const c = await obterColaborador(id);
   if (!c) return { erro: "Colaborador não encontrado." };
 
-  const fim = (ok: string): Resultado => {
+  const fim = async (ok: string, tipo?: Parameters<typeof registarEvento>[0], extra: ResultadoUtilizador = {}) => {
+    if (tipo) await registarEvento(tipo, "aviso", { colaboradorId: sessao.colaborador.id, email: c.email, detalhe: { alvo: c.id, alvo_nome: c.nome } });
     revalidatePath("/utilizadores");
-    revalidatePath("/colaboradores");
     revalidatePath(`/colaboradores/${id}`);
-    return { ok };
+    return { ok, ...extra };
   };
 
-  switch (acao) {
-    case "criar": {
-      if (c.user_id) return { erro: "Este colaborador já tem conta." };
-      if (!c.email) return { erro: "Adicione primeiro um email ao colaborador." };
-      if (!c.ativo) return { erro: "Ative o colaborador antes de criar a conta." };
-      const password = String(formData.get("password") ?? "");
-      if (password.length < 8) return { erro: "A password tem de ter pelo menos 8 caracteres." };
-      const { error } = await admin.auth.admin.createUser({ email: c.email, password, email_confirm: true });
-      if (error) return { erro: error.message };
-      return fim("Conta criada. Envie a password ao colaborador.");
-    }
-
-    case "password": {
-      if (!c.user_id) return { erro: "Este colaborador ainda não tem conta." };
-      const password = String(formData.get("password") ?? "");
-      if (password.length < 8) return { erro: "A password tem de ter pelo menos 8 caracteres." };
-      const { error } = await admin.auth.admin.updateUserById(c.user_id, { password });
-      if (error) return { erro: error.message };
-      return fim("Password alterada. Envie a nova password ao colaborador.");
-    }
-
-    case "perfil": {
-      if (proprio) return { erro: "Não pode alterar o seu próprio perfil." };
-      const perfil = formData.get("perfil") === "admin" ? "admin" : "colaborador";
-      const { error } = await supabase.from("colaboradores").update({ perfil }).eq("id", id);
-      if (error) return { erro: error.message };
-      return fim(perfil === "admin" ? "Passou a administrador." : "Passou a colaborador.");
-    }
-
-    case "desativar":
-    case "ativar": {
-      if (proprio) return { erro: "Não pode desativar a sua própria conta." };
-      const ativo = acao === "ativar";
-      const { error } = await supabase.from("colaboradores").update({ ativo }).eq("id", id);
-      if (error) return { erro: error.message };
-      if (c.user_id) {
-        const { error: e2 } = await admin.auth.admin.updateUserById(c.user_id, {
-          ban_duration: ativo ? "none" : BLOQUEIO,
-        });
-        if (e2) return { erro: "Estado alterado, mas falhou o bloqueio da conta: " + e2.message };
+  try {
+    switch (acao) {
+      case "link":
+      case "email": {
+        if (!c.email) return { erro: "Adicione primeiro um email ao colaborador." };
+        if (!c.ativo) return { erro: "Ative o colaborador antes de dar acesso." };
+        const token = await criarTokenPassword(c.id, VALIDADE_LINK_ADMIN_H * 60, sessao.colaborador.id);
+        const link = `${env().APP_URL}/definir-password?t=${token}`;
+        await registarEvento("link_gerado", "aviso", { colaboradorId: sessao.colaborador.id, email: c.email, detalhe: { alvo: c.id, via: acao } });
+        revalidatePath("/utilizadores");
+        if (acao === "email") {
+          if (!smtpConfigurado()) return { erro: "O envio de email não está configurado (SMTP). Use “Gerar link” e envie-o à pessoa." };
+          const ok = await enviarEmail(c.email, "H2P360: definir a sua password",
+            `Olá ${c.nome},\n\nPara definir a sua password na H2P360 abra este link (válido durante ${VALIDADE_LINK_ADMIN_H} horas e só pode ser usado uma vez):\n\n${link}\n\nSe não estava à espera deste email, ignore-o.`);
+          return ok ? { ok: `Email enviado para ${c.email}.` } : { erro: "Não foi possível enviar o email. Use “Gerar link”." };
+        }
+        return { ok: `Link criado. É válido durante ${VALIDADE_LINK_ADMIN_H} horas e só pode ser usado uma vez. Envie-o só à própria pessoa.`, link };
       }
-      return fim(ativo ? "Acesso reativado." : "Acesso desativado. A pessoa deixa de conseguir entrar.");
-    }
 
-    case "remover": {
-      if (proprio) return { erro: "Não pode remover a sua própria conta." };
-      if (!c.user_id) return { erro: "Este colaborador não tem conta." };
-      if (formData.get("confirmar") !== "sim") return { erro: "Confirme a remoção." };
-      const { error } = await admin.auth.admin.deleteUser(c.user_id);
-      if (error) return { erro: error.message };
-      await supabase.from("colaboradores").update({ user_id: null }).eq("id", id);
-      return fim("Conta removida. O colaborador e o histórico mantêm-se.");
-    }
+      case "perfil": {
+        if (proprio) return { erro: "Não pode alterar o seu próprio perfil." };
+        await sql`update colaboradores set perfil = ${v.dados.perfil} where id = ${id}`;
+        await terminarSessoes(id); // volta a entrar com o novo perfil
+        return fim(v.dados.perfil === "admin" ? "Passou a administrador." : "Passou a colaborador.", "admin_perfil");
+      }
 
-    default:
-      return { erro: "Ação desconhecida." };
+      case "desativar":
+      case "ativar": {
+        if (proprio) return { erro: "Não pode desativar a sua própria conta." };
+        const ativo = acao === "ativar";
+        await sql`update colaboradores set ativo = ${ativo} where id = ${id}`;
+        if (!ativo) await terminarSessoes(id);
+        return fim(ativo ? "Acesso reativado." : "Acesso desativado e sessões terminadas. A pessoa deixa de conseguir entrar.",
+          ativo ? "admin_ativar" : "admin_desativar");
+      }
+
+      case "remover": {
+        if (proprio) return { erro: "Não pode remover a sua própria conta." };
+        if (!c.tem_conta) return { erro: "Este colaborador não tem conta." };
+        if (v.dados.confirmar !== "sim") return { erro: "Confirme a remoção." };
+        await removerConta(id);
+        return fim("Conta removida. O colaborador e o histórico mantêm-se.", "admin_remover_conta");
+      }
+
+      case "desbloquear":
+        await desbloquearConta(id);
+        return fim("Conta desbloqueada.");
+
+      case "sessoes":
+        await terminarSessoes(id, proprio ? sessao.tokenHash : undefined);
+        return fim(proprio ? "As suas outras sessões foram terminadas." : "Sessões terminadas: terá de voltar a entrar.", "admin_terminar_sessoes");
+    }
+  } catch (e) {
+    return { erro: mensagemErro(e) };
   }
+  return { erro: "Ação desconhecida." };
 }

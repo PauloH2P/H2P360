@@ -1,35 +1,22 @@
 import Link from "next/link";
 import { getSessao } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { listarViaturas } from "@/lib/dados/viaturas";
 import { ESTADOS_VIATURA, Km, MESES, alertasViatura } from "@/lib/frota";
 import { dataPt } from "@/lib/tipos";
 import { Alertas } from "@/components/Alertas";
 import { FormEvento, FormTroca } from "@/components/FormsViatura";
 
-type Viatura = {
-  id: string; matricula: string; marca: string | null; modelo: string | null; km_atual: number | null;
-  km_proxima_revisao: number | null; data_proxima_ipo: string | null; data_seguro: string | null; mes_iuc: number | null;
-  estado: string; localizacao: string | null; atribuida_em: string | null;
-  colaborador: { id: string; nome: string } | null;
-};
-
 export default async function ViaturasPage({ searchParams }: PageProps<"/viaturas">) {
   const s = await getSessao();
   const sp = await searchParams;
-  const estado = typeof sp.estado === "string" ? sp.estado : "ativa";
+  const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_VIATURA || sp.estado === "todas") ? sp.estado : "ativa";
   const soAlertas = sp.alertas === "1";
-  const supabase = await createClient();
-
-  let q = supabase
-    .from("viaturas")
-    .select("id, matricula, marca, modelo, km_atual, km_proxima_revisao, data_proxima_ipo, data_seguro, mes_iuc, estado, localizacao, atribuida_em, colaborador:colaboradores(id, nome)")
-    .order("matricula");
-  if (!s.admin) q = q.eq("colaborador_id", s.colaborador.id);
-  else if (estado !== "todas") q = q.eq("estado", estado);
-
-  const [{ data }, { data: colaboradores }] = await Promise.all([q.returns<Viatura[]>(), supabase.rpc("lista_colaboradores")]);
-  const lista = (data ?? []).map((v) => ({ ...v, alertas: alertasViatura(v) }));
-  const outros = (colaboradores ?? []) as { id: string; nome: string }[];
+  const [viaturas, outros] = await Promise.all([
+    listarViaturas(s.admin ? { estado: estado === "todas" ? undefined : estado } : { colaboradorId: s.colaborador.id }),
+    listaColaboradores(),
+  ]);
+  const lista = viaturas.map((v) => ({ ...v, alertas: alertasViatura(v) }));
 
   if (!s.admin) {
     return (

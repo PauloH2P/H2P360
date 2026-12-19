@@ -1,51 +1,27 @@
 import Link from "next/link";
 import { getSessao } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { listarCategorias, listarFerramentas } from "@/lib/dados/ferramentas";
 import { ESTADOS, dataPt } from "@/lib/tipos";
 import { FormMovimento } from "@/components/FormMovimento";
-
-type Ferramenta = {
-  id: string;
-  n_inventario: string | null;
-  nome: string;
-  categoria: string | null;
-  marca: string | null;
-  n_serie: string | null;
-  estado: string;
-  atribuida_em: string | null;
-  colaborador: { id: string; nome: string } | null;
-};
 
 export default async function FerramentasPage({ searchParams }: PageProps<"/ferramentas">) {
   const s = await getSessao();
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const categoria = typeof sp.categoria === "string" ? sp.categoria : "";
-  const com = typeof sp.com === "string" ? sp.com : "";
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
+  const categoria = typeof sp.categoria === "string" ? sp.categoria.slice(0, 100) : "";
+  const comBruto = typeof sp.com === "string" ? sp.com : "";
+  const com = comBruto === "armazem" || /^[0-9a-f-]{36}$/i.test(comBruto) ? comBruto : "";
 
-  const supabase = await createClient();
-  let consulta = supabase
-    .from("ferramentas")
-    .select("id, n_inventario, nome, categoria, marca, n_serie, estado, atribuida_em, colaborador:colaboradores(id, nome)")
-    .order("n_inventario");
-
-  if (!s.admin) consulta = consulta.eq("colaborador_id", s.colaborador.id);
-  if (q) {
-    const t = q.replace(/[%,()]/g, " ");
-    consulta = consulta.or(`nome.ilike.%${t}%,n_inventario.ilike.%${t}%,n_serie.ilike.%${t}%,ref_produto.ilike.%${t}%`);
-  }
-  if (categoria) consulta = consulta.eq("categoria", categoria);
-  if (com === "armazem") consulta = consulta.is("colaborador_id", null);
-  else if (com) consulta = consulta.eq("colaborador_id", com);
-
-  const [{ data: ferramentas, error }, { data: colaboradores }, { data: cats }] = await Promise.all([
-    consulta.returns<Ferramenta[]>(),
-    supabase.rpc("lista_colaboradores"),
-    s.admin ? supabase.from("ferramentas").select("categoria") : Promise.resolve({ data: [] as { categoria: string | null }[] }),
+  const [lista, outros, categorias] = await Promise.all([
+    listarFerramentas(
+      s.admin
+        ? { q, categoria, armazem: com === "armazem", colaboradorId: com && com !== "armazem" ? com : null }
+        : { colaboradorId: s.colaborador.id },
+    ),
+    listaColaboradores(),
+    s.admin ? listarCategorias() : Promise.resolve([] as string[]),
   ]);
-  const categorias = [...new Set((cats ?? []).map((c) => c.categoria).filter(Boolean))].sort() as string[];
-  const lista = ferramentas ?? [];
-  const outros = (colaboradores ?? []) as { id: string; nome: string }[];
 
   if (!s.admin) {
     return (
@@ -102,7 +78,6 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
       <p className="text-sm text-slate-500">
         {lista.length} ferramentas · {lista.length - emArmazem} com colaboradores · {emArmazem} em armazém
       </p>
-      {error && <p className="text-sm text-red-600">{error.message}</p>}
 
       <div className="cartao overflow-x-auto p-0">
         <table className="tabela">

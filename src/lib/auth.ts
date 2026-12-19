@@ -1,33 +1,28 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { lerSessao } from "@/lib/seguranca/sessao";
+import { registarEvento } from "@/lib/seguranca/registo";
 
 export type Sessao = {
-  userId: string;
-  colaborador: { id: string; nome: string; perfil: "admin" | "colaborador" };
+  tokenHash: string;
+  colaborador: { id: string; nome: string; email: string | null; perfil: "admin" | "colaborador" };
   admin: boolean;
 };
 
-/** Lê a sessão e o colaborador ligado à conta. Redireciona para /login se não houver. */
+/** Sessão do pedido atual (validada na base de dados). Redireciona para /login se não houver. */
 export const getSessao = cache(async (): Promise<Sessao> => {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) redirect("/login");
-
-  const { data: colab } = await supabase
-    .from("colaboradores")
-    .select("id, nome, perfil, ativo")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (!colab || !colab.ativo) redirect("/login?erro=sem-acesso");
-  return { userId, colaborador: colab, admin: colab.perfil === "admin" };
+  const s = await lerSessao();
+  if (!s) redirect("/login");
+  return { ...s, admin: s.colaborador.perfil === "admin" };
 });
 
+/** Só administradores. Qualquer outra pessoa é enviada para o início e a tentativa fica registada. */
 export async function exigirAdmin() {
   const s = await getSessao();
-  if (!s.admin) redirect("/");
+  if (!s.admin) {
+    await registarEvento("acesso_admin_negado", "aviso", { colaboradorId: s.colaborador.id, email: s.colaborador.email });
+    redirect("/");
+  }
   return s;
 }
