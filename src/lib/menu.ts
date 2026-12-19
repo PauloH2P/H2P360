@@ -1,67 +1,87 @@
-// Estrutura dos menus: 5 áreas no topo, submenus no lateral esquerdo.
-// Um item sem href ainda não existe: aparece como "em breve" a quem tem acesso ao módulo.
-import { pode, podeTodos, type Acao, type Modulo, type Quem } from "@/lib/permissoes";
+// Menus da app: áreas no topo e submenus no lateral esquerdo.
+// O que aparece (nomes, ordem, área, visível) vem da base de dados e edita-se em BACKOFFICE > Menus.
+// Aqui fica só o que não pode ser editado: as páginas que existem e a permissão que cada uma exige.
+import { MODULOS, pode, podeTodos, type Acao, type Modulo, type Quem } from "@/lib/permissoes";
 
-/** soTodos: a página lista dados de toda a gente, por isso exige essa ação com âmbito "todos". */
-type ItemDef = { rotulo: string; rotuloProprio?: string; modulo: Modulo; href?: string; soTodos?: Acao };
-type AreaDef = { id: string; titulo: string; rotulo: string; itens: ItemDef[] };
+/** Páginas que existem na app. Um item de menu aponta para uma destas, ou para nenhuma ("em breve"). */
+export const PAGINAS = {
+  ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", rotuloProprio: "As minhas ferramentas" },
+  viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", rotuloProprio: "A minha viatura" },
+  colaboradores: { href: "/colaboradores", nome: "Colaboradores", modulo: "utilizadores", soTodos: "ver" },
+  utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", soTodos: "gerir" },
+  seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", soTodos: "ver" },
+  menus: { href: "/menus", nome: "Menus", modulo: "utilizadores", soTodos: "gerir" },
+} as const satisfies Record<string, { href: string; nome: string; modulo: Modulo; rotuloProprio?: string; soTodos?: Acao }>;
+export type Pagina = keyof typeof PAGINAS;
+export const ePagina = (v: unknown): v is Pagina => typeof v === "string" && v in PAGINAS;
+export const eModulo = (v: unknown): v is Modulo => typeof v === "string" && (MODULOS as readonly string[]).includes(v);
 
-export const AREAS: AreaDef[] = [
-  { id: "comercial", titulo: "Comercial", rotulo: "COMERCIAL", itens: [
-    { rotulo: "Pedidos de orçamento", modulo: "comercial" },
-    { rotulo: "Propostas", modulo: "comercial" },
-    { rotulo: "Clientes e donos de obra", modulo: "comercial" },
-    { rotulo: "Mapas comparativos", modulo: "mapas" },
-  ] },
-  { id: "producao", titulo: "Produção", rotulo: "PRODUÇÃO", itens: [
-    { rotulo: "Obras", modulo: "obras" },
-    { rotulo: "Requisições", modulo: "requisicoes" },
-    { rotulo: "Encomendas", modulo: "encomendas" },
-    { rotulo: "Autos de medição", modulo: "autos" },
-  ] },
-  { id: "qas", titulo: "Qualidade, Ambiente e Segurança", rotulo: "QAS", itens: [
-    { rotulo: "Ferramentas", rotuloProprio: "As minhas ferramentas", modulo: "equipamentos", href: "/ferramentas" },
-    { rotulo: "Viaturas", rotuloProprio: "A minha viatura", modulo: "frota", href: "/viaturas" },
-    { rotulo: "Documentos e registos", modulo: "qas" },
-    { rotulo: "Não conformidades", modulo: "qas" },
-    { rotulo: "Formações", modulo: "qas" },
-    { rotulo: "EPI", modulo: "qas" },
-    { rotulo: "Auditorias", modulo: "qas" },
-  ] },
-  { id: "financeiro", titulo: "Financeiro", rotulo: "FINANCEIRO", itens: [
-    { rotulo: "Custos e margem por obra", modulo: "custos" },
-    { rotulo: "Faturação", modulo: "autos" },
-  ] },
-  { id: "backoffice", titulo: "Backoffice", rotulo: "BACKOFFICE", itens: [
-    { rotulo: "Colaboradores", modulo: "utilizadores", href: "/colaboradores", soTodos: "ver" },
-    { rotulo: "Utilizadores", modulo: "utilizadores", href: "/utilizadores", soTodos: "gerir" },
-    { rotulo: "Segurança", modulo: "seguranca", href: "/seguranca", soTodos: "ver" },
-  ] },
-];
+export type AreaDados = { codigo: string; rotulo: string; titulo: string; ordem: number; visivel: boolean };
+export type ItemDados = { id: string; area_codigo: string; rotulo: string; pagina: string | null; modulo: string; ordem: number; visivel: boolean };
+export type DadosMenu = { areas: AreaDados[]; itens: ItemDados[] };
+
+/** Menus de origem, usados enquanto a base de dados não tem as tabelas de menus (igual à migração 0008). */
+export const MENU_PADRAO: DadosMenu = (() => {
+  const areas: [string, string, string][] = [
+    ["comercial", "COMERCIAL", "Comercial"], ["producao", "PRODUÇÃO", "Produção"],
+    ["qas", "QAS", "Qualidade, Ambiente e Segurança"], ["financeiro", "FINANCEIRO", "Financeiro"], ["backoffice", "BACKOFFICE", "Backoffice"],
+  ];
+  const itens: [string, string, string | null, string][] = [
+    ["comercial", "Pedidos de orçamento", null, "comercial"], ["comercial", "Propostas", null, "comercial"],
+    ["comercial", "Clientes e donos de obra", null, "comercial"], ["comercial", "Mapas comparativos", null, "mapas"],
+    ["producao", "Obras", null, "obras"], ["producao", "Requisições", null, "requisicoes"],
+    ["producao", "Encomendas", null, "encomendas"], ["producao", "Autos de medição", null, "autos"],
+    ["qas", "Ferramentas", "ferramentas", "equipamentos"], ["qas", "Viaturas", "viaturas", "frota"],
+    ["qas", "Documentos e registos", null, "qas"], ["qas", "Não conformidades", null, "qas"], ["qas", "Formações", null, "qas"],
+    ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
+    ["financeiro", "Custos e margem por obra", null, "custos"], ["financeiro", "Faturação", null, "autos"],
+    ["backoffice", "Colaboradores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
+    ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Menus", "menus", "utilizadores"],
+  ];
+  return {
+    areas: areas.map(([codigo, rotulo, titulo], i) => ({ codigo, rotulo, titulo, ordem: (i + 1) * 10, visivel: true })),
+    itens: itens.map(([area_codigo, rotulo, pagina, modulo], i) => ({ id: `padrao-${i}`, area_codigo, rotulo, pagina, modulo, ordem: i, visivel: true })),
+  };
+})();
 
 export type ItemMenu = { rotulo: string; href: string | null };
 export type AreaMenu = { id: string; titulo: string; rotulo: string; href: string; itens: ItemMenu[] };
 
-/** Menu que esta pessoa vê: só itens dos módulos a que tem acesso; áreas vazias ficam de fora. */
-export function menuPara(q: Quem): AreaMenu[] {
+const porOrdem = <T extends { ordem: number; rotulo: string }>(a: T, b: T) => a.ordem - b.ordem || a.rotulo.localeCompare(b.rotulo, "pt");
+
+/** Pode ver esta página? */
+export function podeVerPagina(q: Quem, p: Pagina): boolean {
+  const def = PAGINAS[p] as { modulo: Modulo; soTodos?: Acao };
+  if (!pode(q, def.modulo, "ver")) return false;
+  return !def.soTodos || podeTodos(q, def.modulo, def.soTodos);
+}
+
+/** Menu que esta pessoa vê: itens visíveis dos módulos a que tem acesso; áreas sem itens ficam de fora. */
+export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
   const res: AreaMenu[] = [];
-  for (const a of AREAS) {
+  for (const a of [...dados.areas].filter((x) => x.visivel).sort(porOrdem)) {
     const itens: ItemMenu[] = [];
-    for (const i of a.itens) {
-      if (!pode(q, i.modulo, "ver")) continue;
-      if (i.soTodos && !podeTodos(q, i.modulo, i.soTodos)) continue;
-      const rotulo = i.rotuloProprio && !podeTodos(q, i.modulo, "ver") ? i.rotuloProprio : i.rotulo;
-      itens.push({ rotulo, href: i.href ?? null });
+    for (const i of dados.itens.filter((x) => x.area_codigo === a.codigo && x.visivel).sort(porOrdem)) {
+      if (i.pagina !== null) {
+        if (!ePagina(i.pagina) || !podeVerPagina(q, i.pagina)) continue;
+        const def = PAGINAS[i.pagina] as { href: string; modulo: Modulo; rotuloProprio?: string };
+        // Com âmbito "próprio", uma página de lista mostra só o que é seu: o nome diz isso.
+        const rotulo = def.rotuloProprio && !podeTodos(q, def.modulo, "ver") ? def.rotuloProprio : i.rotulo;
+        itens.push({ rotulo, href: def.href });
+      } else {
+        if (!eModulo(i.modulo) || !pode(q, i.modulo, "ver")) continue;
+        itens.push({ rotulo: i.rotulo, href: null });
+      }
     }
     if (!itens.length) continue;
-    res.push({ id: a.id, titulo: a.titulo, rotulo: a.rotulo, href: itens.find((i) => i.href)?.href ?? `/modulo/${a.id}`, itens });
+    res.push({ id: a.codigo, titulo: a.titulo, rotulo: a.rotulo, href: itens.find((i) => i.href)?.href ?? `/modulo/${a.codigo}`, itens });
   }
   return res;
 }
 
 /** Área ativa para um caminho: a que tem o item cujo href é prefixo do caminho. */
 export function areaAtiva(menu: AreaMenu[], caminho: string): AreaMenu | undefined {
-  const m = caminho.match(/^\/modulo\/([a-z]+)/);
+  const m = caminho.match(/^\/modulo\/([a-z0-9-]+)/);
   if (m) return menu.find((a) => a.id === m[1]);
   return menu.find((a) => a.itens.some((i) => i.href && (caminho === i.href || caminho.startsWith(i.href + "/"))));
 }

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { getSessao } from "@/lib/auth";
 import { PERFIS } from "@/lib/permissoes";
 import { menuPara } from "@/lib/menu";
+import { lerMenus } from "@/lib/dados/menus";
 import { MenuLateral, MenuTopo } from "@/components/menu/Menus";
 import { sair } from "./acoes";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const s = await getSessao();
-  const menu = menuPara(s);
+  const menu = menuPara(s, await lerMenus());
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-10 border-b border-ink/10 bg-brand text-ink">

@@ -13,6 +13,8 @@ import { guardarColaboradorBD } from "@/lib/dados/colaboradores";
 import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
 import { ESTADOS } from "@/lib/tipos";
+import { PAGINAS, eModulo, ePagina, type Pagina } from "@/lib/menu";
+import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
 import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
@@ -220,4 +222,62 @@ export async function guardarViatura(_: Resultado, formData: FormData): Promise<
     return { erro: mensagemErro(e).replace("registo com esse valor", "viatura com essa matrícula") };
   }
   redirect(`/viaturas/${novo}`);
+}
+
+// ---------------- Menus (BACKOFFICE > Menus) ----------------
+const esquemaArea = z.object({
+  nova: z.preprocess((v) => v === "1", z.boolean()),
+  codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+    z.string().regex(/^[a-z][a-z0-9-]{1,30}$/, "Código: letras minúsculas, números e hífen (ex.: compras).")),
+  rotulo: textoObrig(30, "Indique o nome no topo."),
+  titulo: textoObrig(80, "Indique o título."),
+  ordem: z.coerce.number({ error: "Ordem inválida." }).int().min(0).max(9999),
+  visivel: z.preprocess((v) => v === "on" || v === "1", z.boolean()),
+});
+
+const esquemaItem = z.object({
+  id: uuidOpc,
+  area_codigo: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().regex(/^[a-z][a-z0-9-]{1,30}$/, "Área inválida.")),
+  rotulo: textoObrig(60, "Indique o nome do submenu."),
+  pagina: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().refine(ePagina, "Página inválida.").nullable()),
+  modulo: z.string().refine(eModulo, "Permissão inválida."),
+  ordem: z.coerce.number({ error: "Ordem inválida." }).int().min(0).max(9999),
+  visivel: z.preprocess((v) => v === "on" || v === "1", z.boolean()),
+});
+
+export async function guardarArea(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaArea, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { nova, ...a } = v.dados;
+  try {
+    await guardarAreaBD(nova, { ...a, rotulo: a.rotulo.toUpperCase() });
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "área com esse código") };
+  }
+  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { area: a.codigo } });
+  revalidatePath("/", "layout");
+  return { ok: nova ? "Área criada." : "Área guardada." };
+}
+
+export async function guardarItem(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaItem, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...i } = v.dados;
+  // Um item com página usa a permissão da página; "em breve" usa a escolhida.
+  const modulo = i.pagina ? PAGINAS[i.pagina as Pagina].modulo : i.modulo;
+  if (i.pagina === "menus" && !i.visivel) return { erro: "O submenu Menus não pode ficar escondido." };
+  try {
+    await guardarItemBD(id, { ...i, modulo });
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "submenu para essa página") };
+  }
+  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { item: id ?? "novo", rotulo: i.rotulo } });
+  revalidatePath("/", "layout");
+  return { ok: id ? "Submenu guardado." : "Submenu acrescentado." };
 }
