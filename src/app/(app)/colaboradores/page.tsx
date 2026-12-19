@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { PERFIS, podeTodos } from "@/lib/permissoes";
 import { listarColaboradores } from "@/lib/dados/colaboradores";
 import { FormColaborador } from "@/components/FormColaborador";
 
 export default async function ColaboradoresPage() {
-  await exigirAdmin();
+  const s = await exigir("utilizadores", "ver");
+  const gerir = podeTodos(s, "utilizadores", "gerir");
   const lista = await listarColaboradores();
 
   return (
@@ -18,7 +20,7 @@ export default async function ColaboradoresPage() {
               <tr key={c.id} className={c.ativo ? "hover:bg-slate-50" : "text-slate-400"}>
                 <td><Link href={`/colaboradores/${c.id}`} className="font-medium text-marca hover:underline">{c.nome}</Link>{!c.ativo && " (inativo)"}</td>
                 <td className="text-xs">{c.email ?? <span className="text-amber-600">sem email</span>}</td>
-                <td className="text-xs">{c.perfil === "admin" ? "Administrador" : "Colaborador"}</td>
+                <td className="text-xs">{PERFIS[c.perfil]}</td>
                 <td className="text-xs">{c.tem_conta ? "✓ com conta" : "—"}</td>
                 <td>{c.n_ferramentas}</td>
               </tr>
@@ -26,13 +28,13 @@ export default async function ColaboradoresPage() {
           </tbody>
         </table>
       </div>
-      <div className="cartao">
+      {gerir && <div className="cartao">
         <h2 className="mb-3 font-semibold">Adicionar colaborador</h2>
         <FormColaborador />
         <p className="mt-3 text-xs text-slate-500">
           Com email registado, dê acesso em Utilizadores (link para definir a password) ou o colaborador usa “Primeiro acesso” no ecrã de login.
         </p>
-      </div>
+      </div>}
     </div>
   );
 }

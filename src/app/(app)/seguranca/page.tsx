@@ -1,4 +1,4 @@
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
 import { eventosRecentes, resumoSeguranca, sessoesAtivas } from "@/lib/dados/contas";
 import { dataPt } from "@/lib/tipos";
 
@@ -16,7 +16,7 @@ const NOMES: Record<string, string> = {
 const COR: Record<string, string> = { info: "text-slate-600", aviso: "text-amber-700", critico: "text-red-700 font-semibold" };
 
 export default async function SegurancaPage({ searchParams }: PageProps<"/seguranca">) {
-  await exigirAdmin();
+  await exigir("seguranca", "ver");
   const sp = await searchParams;
   const tipo = typeof sp.tipo === "string" && sp.tipo in NOMES ? sp.tipo : undefined;
   const [r, eventos, sessoes] = await Promise.all([resumoSeguranca(), eventosRecentes(200, tipo), sessoesAtivas()]);

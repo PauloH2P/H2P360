@@ -1,18 +1,19 @@
 import Link from "next/link";
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { PERFIS } from "@/lib/permissoes";
 import { smtpConfigurado } from "@/lib/env";
 import { listarUtilizadores } from "@/lib/dados/colaboradores";
 import { dataPt } from "@/lib/tipos";
 import { GerirUtilizador } from "@/components/GerirUtilizador";
 
 export default async function UtilizadoresPage() {
-  const sessao = await exigirAdmin();
+  const sessao = await exigir("utilizadores", "gerir");
   const lista = await listarUtilizadores();
   const comEmail = smtpConfigurado();
 
   const total = lista.length;
   const comConta = lista.filter((c) => c.tem_conta).length;
-  const admins = lista.filter((c) => c.perfil === "admin" && c.ativo).length;
+  const admins = lista.filter((c) => c.perfil === "ADMIN" && c.ativo).length;
 
   return (
     <div className="space-y-4">
@@ -51,7 +52,7 @@ export default async function UtilizadoresPage() {
                     {c.id === sessao.colaborador.id && <span className="ml-1 text-xs text-slate-500">(você)</span>}
                   </td>
                   <td className="text-xs">{c.email ?? <span className="text-amber-600">sem email</span>}</td>
-                  <td className="text-xs">{c.perfil === "admin" ? "Administrador" : "Colaborador"}</td>
+                  <td className="text-xs">{PERFIS[c.perfil]}</td>
                   <td className="text-xs">{estado}</td>
                   <td className="text-xs">{dataPt(c.ultimo_acesso, true)}</td>
                   <td className="min-w-64">

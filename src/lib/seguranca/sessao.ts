@@ -5,6 +5,7 @@ import { usaHttps } from "@/lib/env";
 import { nomeCookie } from "./cookie";
 import { infoPedido } from "./pedido";
 import { gerarToken, hashToken, tokenValido } from "./tokens";
+import { ePerfil, montarPermissoes, type Perfil, type Permissoes } from "@/lib/permissoes";
 
 /** Sessão dura no máximo 7 dias e termina após 48 h sem uso. */
 export const DURACAO_MAX_S = 7 * 24 * 3600;
@@ -12,7 +13,9 @@ export const INATIVIDADE_MAX_S = 48 * 3600;
 
 export type DadosSessao = {
   tokenHash: string;
-  colaborador: { id: string; nome: string; email: string | null; perfil: "admin" | "colaborador" };
+  colaborador: { id: string; nome: string; email: string | null; perfil: Perfil };
+  /** Permissões do perfil, lidas da BD a cada pedido (uma mudança de perfil tem efeito imediato). */
+  permissoes: Permissoes;
 };
 
 export async function criarSessao(colaboradorId: string) {
@@ -37,8 +40,8 @@ export async function lerSessao(): Promise<DadosSessao | null> {
   const token = (await cookies()).get(nomeCookie(usaHttps()))?.value;
   if (!tokenValido(token)) return null;
   const th = hashToken(token);
-  const [s] = await sql<{ id: string; nome: string; email: string | null; perfil: "admin" | "colaborador"; renovar: boolean }[]>`
-    select c.id, c.nome, c.email, c.perfil, s.ultimo_uso < now() - interval '5 minutes' as renovar
+  const [s] = await sql<{ id: string; nome: string; email: string | null; perfil: string; renovar: boolean }[]>`
+    select c.id, c.nome, c.email, c.perfil_codigo as perfil, s.ultimo_uso < now() - interval '5 minutes' as renovar
       from sessoes s
       join colaboradores c on c.id = s.colaborador_id
       join contas ct on ct.colaborador_id = c.id
@@ -46,9 +49,15 @@ export async function lerSessao(): Promise<DadosSessao | null> {
        and s.expira_em > now()
        and s.ultimo_uso > now() - make_interval(secs => ${INATIVIDADE_MAX_S})
        and c.ativo`;
-  if (!s) return null;
+  if (!s || !ePerfil(s.perfil)) return null;
+  const linhas = await sql<{ modulo: string; acao: string; ambito: string }[]>`
+    select modulo, acao, ambito from permissoes where perfil_codigo = ${s.perfil}`;
   if (s.renovar) await sql`update sessoes set ultimo_uso = now() where token_hash = ${th}`;
-  return { tokenHash: th, colaborador: { id: s.id, nome: s.nome, email: s.email, perfil: s.perfil } };
+  return {
+    tokenHash: th,
+    colaborador: { id: s.id, nome: s.nome, email: s.email, perfil: s.perfil },
+    permissoes: montarPermissoes(linhas),
+  };
 }
 
 /** Termina a sessão atual (logout). */

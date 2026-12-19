@@ -1,4 +1,5 @@
 import "server-only";
+import { pode, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
@@ -83,13 +84,13 @@ export async function criarFerramenta(d: DadosFerramenta, autor: string) {
 
 /**
  * Atribuir / transferir / devolver ao armazém (para = null).
- * Admin pode movimentar qualquer ferramenta; colaborador só as que tem consigo.
+ * Precisa de equipamentos.editar: em todas, ou só nas que tem consigo (âmbito próprio).
  */
-export async function movimentarFerramentaBD(eu: { id: string; admin: boolean }, ferramentaId: string, para: string | null, notas: string | null) {
+export async function movimentarFerramentaBD(eu: Quem, ferramentaId: string, para: string | null, notas: string | null) {
   await sql.begin(async (tx) => {
     const [f] = await tx<{ colaborador_id: string | null }[]>`select colaborador_id from ferramentas where id = ${ferramentaId} for update`;
     if (!f) throw new ErroApp("Ferramenta não encontrada.");
-    if (!eu.admin && f.colaborador_id !== eu.id) throw new ErroApp("Só pode transferir ferramentas que estão consigo.");
+    if (!pode(eu, "equipamentos", "editar", f.colaborador_id)) throw new ErroApp("Só pode transferir ferramentas que estão consigo.");
     if (para) {
       const [d] = await tx`select 1 from colaboradores where id = ${para} and ativo`;
       if (!d) throw new ErroApp("Colaborador de destino inválido.");
@@ -98,7 +99,7 @@ export async function movimentarFerramentaBD(eu: { id: string; admin: boolean },
     const tipo = !para ? "devolucao" : !f.colaborador_id ? "atribuicao" : "transferencia";
     await tx`update ferramentas set colaborador_id = ${para}, atribuida_em = case when ${para}::uuid is null then null else now() end where id = ${ferramentaId}`;
     await tx`insert into movimentos_ferramenta (ferramenta_id, tipo, de_colaborador_id, para_colaborador_id, notas, criado_por)
-             values (${ferramentaId}, ${tipo}, ${f.colaborador_id}, ${para}, ${notas}, ${eu.id})`;
+             values (${ferramentaId}, ${tipo}, ${f.colaborador_id}, ${para}, ${notas}, ${eu.colaborador.id})`;
   });
 }
 

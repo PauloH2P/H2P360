@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getSessao } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { listarViaturas } from "@/lib/dados/viaturas";
 import { ESTADOS_VIATURA, Km, MESES, alertasViatura } from "@/lib/frota";
@@ -8,17 +9,20 @@ import { Alertas } from "@/components/Alertas";
 import { FormEvento, FormTroca } from "@/components/FormsViatura";
 
 export default async function ViaturasPage({ searchParams }: PageProps<"/viaturas">) {
-  const s = await getSessao();
+  const s = await exigir("frota", "ver", "proprio");
+  const todas = podeTodos(s, "frota", "ver");
+  const gerirMinha = pode(s, "frota", "editar", s.colaborador.id);
+  const verColaborador = podeTodos(s, "utilizadores", "ver");
   const sp = await searchParams;
   const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_VIATURA || sp.estado === "todas") ? sp.estado : "ativa";
   const soAlertas = sp.alertas === "1";
   const [viaturas, outros] = await Promise.all([
-    listarViaturas(s.admin ? { estado: estado === "todas" ? undefined : estado } : { colaboradorId: s.colaborador.id }),
+    listarViaturas(todas ? { estado: estado === "todas" ? undefined : estado } : { colaboradorId: s.colaborador.id }),
     listaColaboradores(),
   ]);
   const lista = viaturas.map((v) => ({ ...v, alertas: alertasViatura(v) }));
 
-  if (!s.admin) {
+  if (!todas) {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-bold">A minha viatura</h1>
@@ -40,14 +44,18 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
               </div>
               <div className="mt-2"><Alertas alertas={v.alertas} /></div>
             </div>
-            <div className="cartao">
-              <h2 className="mb-3 font-semibold">Registar km ou evento</h2>
-              <FormEvento viaturaId={v.id} kmAtual={v.km_atual} />
-            </div>
-            <div className="cartao">
-              <h2 className="mb-3 font-semibold">Passar a viatura</h2>
-              <FormTroca viaturaId={v.id} colaboradores={outros} atualId={s.colaborador.id} kmAtual={v.km_atual} />
-            </div>
+            {gerirMinha && (
+              <>
+                <div className="cartao">
+                  <h2 className="mb-3 font-semibold">Registar km ou evento</h2>
+                  <FormEvento viaturaId={v.id} kmAtual={v.km_atual} />
+                </div>
+                <div className="cartao">
+                  <h2 className="mb-3 font-semibold">Passar a viatura</h2>
+                  <FormTroca viaturaId={v.id} colaboradores={outros} atualId={s.colaborador.id} kmAtual={v.km_atual} />
+                </div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -62,7 +70,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Viaturas</h1>
-        <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>
+        {podeTodos(s, "frota", "criar") && <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -89,7 +97,9 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
                 <td className="text-xs">{v.marca} {v.modelo}</td>
                 <td>
                   {v.colaborador ? (
-                    <Link href={`/colaboradores/${v.colaborador.id}`} className="hover:underline">{v.colaborador.nome}</Link>
+                    verColaborador
+                      ? <Link href={`/colaboradores/${v.colaborador.id}`} className="hover:underline">{v.colaborador.nome}</Link>
+                      : v.colaborador.nome
                   ) : <span className="text-slate-500">{v.localizacao ?? "—"}</span>}
                   <div className="text-xs text-slate-400">desde {dataPt(v.atribuida_em)}</div>
                 </td>

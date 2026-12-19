@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { PERFIS } from "@/lib/permissoes";
 import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 
 type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean }>;
@@ -25,9 +26,8 @@ export function FormColaborador({ c = {} }: { c?: C }) {
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="rotulo" htmlFor="perfil">Perfil</label>
-          <select id="perfil" name="perfil" defaultValue={c.perfil ?? "colaborador"} className="campo">
-            <option value="colaborador">Colaborador</option>
-            <option value="admin">Administrador</option>
+          <select id="perfil" name="perfil" defaultValue={c.perfil ?? "COLABORADOR"} className="campo">
+            {Object.entries(PERFIS).map(([codigo, nome]) => <option key={codigo} value={codigo}>{nome}</option>)}
           </select>
         </div>
         <div>
