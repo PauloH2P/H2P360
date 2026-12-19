@@ -1,52 +1,32 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSessao } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { eventosViatura, movimentosViatura, obterViatura, podeVerViatura, ultimoKm } from "@/lib/dados/viaturas";
 import { ESTADOS_VIATURA, Km, MESES, TIPOS_EVENTO, alertasViatura } from "@/lib/frota";
 import { dataPt } from "@/lib/tipos";
 import { Alertas } from "@/components/Alertas";
 import { FormEvento, FormTroca, FormViatura } from "@/components/FormsViatura";
 
-type Evento = { id: number; tipo: string; data: string; km: number | null; custo: number | null; descricao: string | null; autor: { nome: string } | null };
-type Mov = { id: number; data: string; para_texto: string | null; km: number | null; notas: string | null; autor: { nome: string } | null };
-
 export default async function ViaturaPage({ params, searchParams }: PageProps<"/viaturas/[id]">) {
   const { id } = await params;
   const sp = await searchParams;
   const verKm = sp.km === "1";
-  const s = await getSessao();
-  const supabase = await createClient();
-
-  let evq = supabase
-    .from("eventos_viatura")
-    .select("id, tipo, data, km, custo, descricao, autor:colaboradores!criado_por(nome)")
-    .eq("viatura_id", id)
-    .order("data", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(verKm ? 500 : 100);
-  if (!verKm) evq = evq.neq("tipo", "km");
-
-  const [{ data: v }, { data: eventos }, { data: movs }, { data: colaboradores }, { data: ultimosKm }] = await Promise.all([
-    supabase.from("viaturas").select("*, colaborador:colaboradores(id, nome)").eq("id", id).maybeSingle(),
-    evq.returns<Evento[]>(),
-    supabase
-      .from("movimentos_viatura")
-      .select("id, data, para_texto, km, notas, autor:colaboradores!criado_por(nome)")
-      .eq("viatura_id", id)
-      .order("data", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(30)
-      .returns<Mov[]>(),
-    supabase.rpc("lista_colaboradores"),
-    supabase.from("eventos_viatura").select("data, km").eq("viatura_id", id).eq("tipo", "km").order("data", { ascending: false }).limit(1),
+  const s = await exigir("frota", "ver", "proprio");
+  const v = await obterViatura(id);
+  // Com âmbito "próprio" só se vê a viatura atribuída a si.
+  if (!v || !podeVerViatura(s, v)) notFound();
+  const [eventos, movs, colaboradores, ultimo] = await Promise.all([
+    eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id),
   ]);
-  if (!v) notFound();
   const alertas = alertasViatura(v);
-  const podeGerir = s.admin || v.colaborador?.id === s.colaborador.id;
-  const custoTotal = (eventos ?? []).reduce((t, e) => t + (Number(e.custo) || 0), 0);
+  const podeGerir = pode(s, "frota", "editar", v.colaborador?.id ?? null);
+  const verCustos = podeTodos(s, "custos", "ver");
+  const custoTotal = eventos.reduce((t, e) => t + (Number(e.custo) || 0), 0);
 
   const info: [string, string][] = [
-    ["Km atuais", Km(v.km_atual) + (ultimosKm?.[0] ? ` (registo de ${dataPt(ultimosKm[0].data)})` : "")],
+    ["Km atuais", Km(v.km_atual) + (ultimo ? ` (registo de ${dataPt(ultimo.data)})` : "")],
     ["Próxima revisão", Km(v.km_proxima_revisao)],
     ["Próxima IPO", dataPt(v.data_proxima_ipo)],
     ["Seguro", dataPt(v.data_seguro)],
@@ -86,7 +66,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
           </div>
           <div className="cartao">
             <h2 className="mb-3 font-semibold">Passar a viatura</h2>
-            <FormTroca viaturaId={v.id} colaboradores={(colaboradores ?? []) as { id: string; nome: string }[]} atualId={v.colaborador?.id ?? null} kmAtual={v.km_atual} />
+            <FormTroca viaturaId={v.id} colaboradores={colaboradores} atualId={v.colaborador?.id ?? null} kmAtual={v.km_atual} />
           </div>
         </div>
       )}
@@ -99,16 +79,16 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
               {verKm ? "Esconder registos de km" : "Mostrar registos de km"}
             </Link>
           </div>
-          {custoTotal > 0 && <p className="mb-2 text-xs text-slate-500">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
+          {verCustos && custoTotal > 0 && <p className="mb-2 text-xs text-slate-500">Custos registados: {custoTotal.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}</p>}
           <ol className="space-y-2 text-sm">
-            {(eventos ?? []).map((e) => (
+            {eventos.map((e) => (
               <li key={e.id} className="border-l-2 border-marca/30 pl-3">
                 <div className="text-xs text-slate-500">
                   {dataPt(e.data)}{e.km ? ` · ${Km(e.km)}` : ""}{e.autor && ` · ${e.autor.nome}`}
                 </div>
                 <div>
                   <strong>{TIPOS_EVENTO[e.tipo] ?? e.tipo}</strong>
-                  {e.custo ? ` · ${Number(e.custo).toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}` : ""}
+                  {verCustos && e.custo ? ` · ${Number(e.custo).toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}` : ""}
                 </div>
                 {e.descricao && e.descricao !== "Importado do Excel" && <div className="text-slate-600">{e.descricao}</div>}
               </li>
@@ -119,7 +99,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
         <div className="cartao">
           <h2 className="mb-3 font-semibold">Quem teve a viatura</h2>
           <ol className="space-y-2 text-sm">
-            {(movs ?? []).map((m) => (
+            {movs.map((m) => (
               <li key={m.id} className="border-l-2 border-slate-200 pl-3">
                 <div className="text-xs text-slate-500">{dataPt(m.data)}{m.km ? ` · ${Km(m.km)}` : ""}{m.autor && ` · registado por ${m.autor.nome}`}</div>
                 <div>{m.para_texto ?? "—"}</div>
@@ -130,7 +110,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
         </div>
       </div>
 
-      {s.admin && (
+      {podeTodos(s, "frota", "editar") && (
         <details className="cartao">
           <summary className="cursor-pointer font-semibold">Editar dados da viatura</summary>
           <div className="mt-4"><FormViatura v={v} /></div>

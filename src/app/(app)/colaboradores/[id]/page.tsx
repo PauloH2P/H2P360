@@ -1,22 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { exigirAdmin } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { exigir } from "@/lib/auth";
+import { podeTodos } from "@/lib/permissoes";
+import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
+import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
+import { viaturasDoColaborador } from "@/lib/dados/viaturas";
 import { dataPt } from "@/lib/tipos";
-import { FormAcesso, FormColaborador } from "@/components/FormColaborador";
+import { FormColaborador } from "@/components/FormColaborador";
 import { FormMovimento } from "@/components/FormMovimento";
 
 export default async function ColaboradorPage({ params }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
-  await exigirAdmin();
-  const supabase = await createClient();
-  const [{ data: c }, { data: ferramentas }, { data: colaboradores }, { data: viaturas }] = await Promise.all([
-    supabase.from("colaboradores").select("*").eq("id", id).maybeSingle(),
-    supabase.from("ferramentas").select("id, n_inventario, marca, nome, categoria, n_serie, atribuida_em").eq("colaborador_id", id).order("n_inventario"),
-    supabase.rpc("lista_colaboradores"),
-    supabase.from("viaturas").select("id, matricula, marca, modelo").eq("colaborador_id", id),
-  ]);
+  const s = await exigir("utilizadores", "ver");
+  const gerir = podeTodos(s, "utilizadores", "gerir");
+  const moverFerramentas = podeTodos(s, "equipamentos", "editar");
+  const c = await obterColaborador(id);
   if (!c) notFound();
+  const [ferramentas, colaboradores, viaturas] = await Promise.all([
+    ferramentasDoColaborador(id), listaColaboradores(), viaturasDoColaborador(id),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -42,7 +44,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           <p className="text-sm text-slate-500">Nenhuma ferramenta atribuída.</p>
         ) : (
           <table className="tabela">
-            <thead><tr><th>N.º</th><th>Ferramenta</th><th>Categoria</th><th>Desde</th><th>Transferir</th></tr></thead>
+            <thead><tr><th>N.º</th><th>Ferramenta</th><th>Categoria</th><th>Desde</th>{moverFerramentas && <th>Transferir</th>}</tr></thead>
             <tbody>
               {ferramentas.map((f) => (
                 <tr key={f.id}>
@@ -50,7 +52,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
                   <td><Link href={`/ferramentas/${f.id}`} className="text-marca hover:underline">{f.marca} {f.nome}</Link></td>
                   <td className="text-xs">{f.categoria}</td>
                   <td className="text-xs">{dataPt(f.atribuida_em)}</td>
-                  <td className="min-w-56"><FormMovimento ferramentaId={f.id} atualId={id} colaboradores={(colaboradores ?? []) as { id: string; nome: string }[]} compacto /></td>
+                  {moverFerramentas && <td className="min-w-56"><FormMovimento ferramentaId={f.id} atualId={id} colaboradores={colaboradores} compacto /></td>}
                 </tr>
               ))}
             </tbody>
@@ -58,26 +60,24 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         )}
       </div>
 
-      <div className="cartao">
+      {gerir && <div className="cartao">
         <h2 className="mb-3 font-semibold">Dados</h2>
         <FormColaborador c={c} />
-      </div>
+      </div>}
 
-      <div className="cartao">
+      {gerir && <div className="cartao">
         <h2 className="mb-1 font-semibold">Acesso à app</h2>
-        {c.user_id ? (
-          <p className="text-sm text-green-700">Tem conta criada.</p>
+        {c.tem_conta ? (
+          <p className="text-sm text-green-700">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
         ) : c.email ? (
-          <>
-            <p className="mb-3 text-sm text-slate-500">
-              Ainda sem conta. O colaborador pode usar “Primeiro acesso” com {c.email}, ou crie já uma password inicial:
-            </p>
-            <FormAcesso email={c.email} />
-          </>
+          <p className="text-sm text-slate-500">
+            Ainda sem conta. O colaborador pode usar “Primeiro acesso” com {c.email}, ou gere um link em{" "}
+            <Link href="/utilizadores" className="text-marca underline">Utilizadores</Link>.
+          </p>
         ) : (
           <p className="text-sm text-amber-700">Adicione um email para este colaborador poder entrar na app.</p>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

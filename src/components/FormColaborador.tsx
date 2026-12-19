@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { criarAcesso, guardarColaborador, type Resultado } from "@/app/(app)/acoes";
+import { PERFIS } from "@/lib/permissoes";
+import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 
 type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean }>;
 
@@ -25,9 +26,8 @@ export function FormColaborador({ c = {} }: { c?: C }) {
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="rotulo" htmlFor="perfil">Perfil</label>
-          <select id="perfil" name="perfil" defaultValue={c.perfil ?? "colaborador"} className="campo">
-            <option value="colaborador">Colaborador</option>
-            <option value="admin">Administrador</option>
+          <select id="perfil" name="perfil" defaultValue={c.perfil ?? "COLABORADOR"} className="campo">
+            {Object.entries(PERFIS).map(([codigo, nome]) => <option key={codigo} value={codigo}>{nome}</option>)}
           </select>
         </div>
         <div>
@@ -43,22 +43,6 @@ export function FormColaborador({ c = {} }: { c?: C }) {
         {estado.erro && <p className="text-sm text-red-600">{estado.erro}</p>}
         {estado.ok && <p className="text-sm text-green-700">{estado.ok}</p>}
       </div>
-    </form>
-  );
-}
-
-export function FormAcesso({ email }: { email: string }) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(criarAcesso, {});
-  return (
-    <form action={acao} className="flex flex-wrap items-end gap-2">
-      <input type="hidden" name="email" value={email} />
-      <div>
-        <label className="rotulo" htmlFor="password">Password inicial</label>
-        <input id="password" name="password" type="text" minLength={8} required className="campo" />
-      </div>
-      <button className="btn" disabled={pendente}>{pendente ? "A criar…" : "Criar acesso"}</button>
-      {estado.erro && <p className="w-full text-sm text-red-600">{estado.erro}</p>}
-      {estado.ok && <p className="w-full text-sm text-green-700">{estado.ok}</p>}
     </form>
   );
 }

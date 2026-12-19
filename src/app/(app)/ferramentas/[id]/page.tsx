@@ -1,35 +1,27 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSessao } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { listarCategorias, movimentosFerramenta, obterFerramenta } from "@/lib/dados/ferramentas";
 import { ESTADOS, MOVIMENTOS, dataPt } from "@/lib/tipos";
 import { FormMovimento } from "@/components/FormMovimento";
 import { FormFerramenta } from "@/components/FormFerramenta";
 
-type Mov = {
-  id: number; tipo: string; notas: string | null; created_at: string;
-  de: { nome: string } | null; para: { nome: string } | null; autor: { nome: string } | null;
-};
-
 export default async function FerramentaPage({ params }: PageProps<"/ferramentas/[id]">) {
   const { id } = await params;
-  const s = await getSessao();
-  const supabase = await createClient();
-
-  const [{ data: f }, { data: movs }, { data: colaboradores }, { data: cats }] = await Promise.all([
-    supabase.from("ferramentas").select("*, colaborador:colaboradores(id, nome)").eq("id", id).maybeSingle(),
-    supabase
-      .from("movimentos_ferramenta")
-      .select("id, tipo, notas, created_at, de:colaboradores!de_colaborador_id(nome), para:colaboradores!para_colaborador_id(nome), autor:colaboradores!criado_por(nome)")
-      .eq("ferramenta_id", id)
-      .order("created_at", { ascending: false })
-      .returns<Mov[]>(),
-    supabase.rpc("lista_colaboradores"),
-    s.admin ? supabase.from("ferramentas").select("categoria") : Promise.resolve({ data: [] as { categoria: string | null }[] }),
+  const s = await exigir("equipamentos", "ver", "proprio");
+  const f = await obterFerramenta(id);
+  // Com âmbito "próprio" só se vêem as ferramentas que se tem consigo (o resto "não existe").
+  if (!f || !pode(s, "equipamentos", "ver", f.colaborador?.id ?? null)) notFound();
+  const todas = podeTodos(s, "equipamentos", "ver");
+  const editarFicha = podeTodos(s, "equipamentos", "editar");
+  const [movs, colaboradores, categorias] = await Promise.all([
+    movimentosFerramenta(id, todas ? undefined : s.colaborador.id),
+    listaColaboradores(),
+    editarFicha ? listarCategorias() : Promise.resolve([] as string[]),
   ]);
-  if (!f) notFound();
-  const categorias = [...new Set((cats ?? []).map((c) => c.categoria).filter(Boolean))].sort() as string[];
-  const podeMover = s.admin || f.colaborador?.id === s.colaborador.id;
+  const podeMover = pode(s, "equipamentos", "editar", f.colaborador?.id ?? null);
 
   const info: [string, string | null][] = [
     ["N.º inventário", f.n_inventario], ["Categoria", f.categoria], ["N.º série", f.n_serie],
@@ -58,7 +50,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         {podeMover && (
           <div className="cartao">
             <h2 className="mb-3 font-semibold">Transferir</h2>
-            <FormMovimento ferramentaId={f.id} atualId={f.colaborador?.id ?? null} colaboradores={(colaboradores ?? []) as { id: string; nome: string }[]} />
+            <FormMovimento ferramentaId={f.id} atualId={f.colaborador?.id ?? null} colaboradores={colaboradores} />
           </div>
         )}
       </div>
@@ -66,7 +58,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
       <div className="cartao">
         <h2 className="mb-3 font-semibold">Histórico</h2>
         <ol className="space-y-2 text-sm">
-          {(movs ?? []).map((m) => (
+          {movs.map((m) => (
             <li key={m.id} className="border-l-2 border-marca/30 pl-3">
               <div className="text-xs text-slate-500">{dataPt(m.created_at, true)}{m.autor && ` · por ${m.autor.nome}`}</div>
               <div>
@@ -80,7 +72,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         </ol>
       </div>
 
-      {s.admin && (
+      {editarFicha && (
         <details className="cartao">
           <summary className="cursor-pointer font-semibold">Editar dados da ferramenta</summary>
           <div className="mt-4"><FormFerramenta f={f} categorias={categorias} /></div>

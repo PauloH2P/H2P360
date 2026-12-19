@@ -1,37 +1,28 @@
 import Link from "next/link";
-import { getSessao } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { listarViaturas } from "@/lib/dados/viaturas";
 import { ESTADOS_VIATURA, Km, MESES, alertasViatura } from "@/lib/frota";
 import { dataPt } from "@/lib/tipos";
 import { Alertas } from "@/components/Alertas";
 import { FormEvento, FormTroca } from "@/components/FormsViatura";
 
-type Viatura = {
-  id: string; matricula: string; marca: string | null; modelo: string | null; km_atual: number | null;
-  km_proxima_revisao: number | null; data_proxima_ipo: string | null; data_seguro: string | null; mes_iuc: number | null;
-  estado: string; localizacao: string | null; atribuida_em: string | null;
-  colaborador: { id: string; nome: string } | null;
-};
-
 export default async function ViaturasPage({ searchParams }: PageProps<"/viaturas">) {
-  const s = await getSessao();
+  const s = await exigir("frota", "ver", "proprio");
+  const todas = podeTodos(s, "frota", "ver");
+  const gerirMinha = pode(s, "frota", "editar", s.colaborador.id);
+  const verColaborador = podeTodos(s, "utilizadores", "ver");
   const sp = await searchParams;
-  const estado = typeof sp.estado === "string" ? sp.estado : "ativa";
+  const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_VIATURA || sp.estado === "todas") ? sp.estado : "ativa";
   const soAlertas = sp.alertas === "1";
-  const supabase = await createClient();
+  const [viaturas, outros] = await Promise.all([
+    listarViaturas(todas ? { estado: estado === "todas" ? undefined : estado } : { colaboradorId: s.colaborador.id }),
+    listaColaboradores(),
+  ]);
+  const lista = viaturas.map((v) => ({ ...v, alertas: alertasViatura(v) }));
 
-  let q = supabase
-    .from("viaturas")
-    .select("id, matricula, marca, modelo, km_atual, km_proxima_revisao, data_proxima_ipo, data_seguro, mes_iuc, estado, localizacao, atribuida_em, colaborador:colaboradores(id, nome)")
-    .order("matricula");
-  if (!s.admin) q = q.eq("colaborador_id", s.colaborador.id);
-  else if (estado !== "todas") q = q.eq("estado", estado);
-
-  const [{ data }, { data: colaboradores }] = await Promise.all([q.returns<Viatura[]>(), supabase.rpc("lista_colaboradores")]);
-  const lista = (data ?? []).map((v) => ({ ...v, alertas: alertasViatura(v) }));
-  const outros = (colaboradores ?? []) as { id: string; nome: string }[];
-
-  if (!s.admin) {
+  if (!todas) {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-bold">A minha viatura</h1>
@@ -53,14 +44,18 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
               </div>
               <div className="mt-2"><Alertas alertas={v.alertas} /></div>
             </div>
-            <div className="cartao">
-              <h2 className="mb-3 font-semibold">Registar km ou evento</h2>
-              <FormEvento viaturaId={v.id} kmAtual={v.km_atual} />
-            </div>
-            <div className="cartao">
-              <h2 className="mb-3 font-semibold">Passar a viatura</h2>
-              <FormTroca viaturaId={v.id} colaboradores={outros} atualId={s.colaborador.id} kmAtual={v.km_atual} />
-            </div>
+            {gerirMinha && (
+              <>
+                <div className="cartao">
+                  <h2 className="mb-3 font-semibold">Registar km ou evento</h2>
+                  <FormEvento viaturaId={v.id} kmAtual={v.km_atual} />
+                </div>
+                <div className="cartao">
+                  <h2 className="mb-3 font-semibold">Passar a viatura</h2>
+                  <FormTroca viaturaId={v.id} colaboradores={outros} atualId={s.colaborador.id} kmAtual={v.km_atual} />
+                </div>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -75,7 +70,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Viaturas</h1>
-        <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>
+        {podeTodos(s, "frota", "criar") && <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -102,7 +97,9 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
                 <td className="text-xs">{v.marca} {v.modelo}</td>
                 <td>
                   {v.colaborador ? (
-                    <Link href={`/colaboradores/${v.colaborador.id}`} className="hover:underline">{v.colaborador.nome}</Link>
+                    verColaborador
+                      ? <Link href={`/colaboradores/${v.colaborador.id}`} className="hover:underline">{v.colaborador.nome}</Link>
+                      : v.colaborador.nome
                   ) : <span className="text-slate-500">{v.localizacao ?? "—"}</span>}
                   <div className="text-xs text-slate-400">desde {dataPt(v.atribuida_em)}</div>
                 </td>

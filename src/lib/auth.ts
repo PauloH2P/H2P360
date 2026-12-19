@@ -1,33 +1,31 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { lerSessao, type DadosSessao } from "@/lib/seguranca/sessao";
+import { registarEvento } from "@/lib/seguranca/registo";
+import { ambito, type Acao, type Ambito, type Modulo } from "@/lib/permissoes";
 
-export type Sessao = {
-  userId: string;
-  colaborador: { id: string; nome: string; perfil: "admin" | "colaborador" };
-  admin: boolean;
-};
+export type Sessao = DadosSessao;
 
-/** Lê a sessão e o colaborador ligado à conta. Redireciona para /login se não houver. */
+/** Sessão do pedido atual (validada na base de dados, com as permissões do perfil). Redireciona para /login se não houver. */
 export const getSessao = cache(async (): Promise<Sessao> => {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) redirect("/login");
-
-  const { data: colab } = await supabase
-    .from("colaboradores")
-    .select("id, nome, perfil, ativo")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (!colab || !colab.ativo) redirect("/login?erro=sem-acesso");
-  return { userId, colaborador: colab, admin: colab.perfil === "admin" };
+  const s = await lerSessao();
+  if (!s) redirect("/login");
+  return s;
 });
 
-export async function exigirAdmin() {
+/**
+ * Exige uma permissão. Por omissão exige o âmbito "todos"; com minimo = "proprio" basta ter a ação.
+ * Quem não a tem é enviado para o início e a tentativa fica registada.
+ */
+export async function exigir(modulo: Modulo, acao: Acao, minimo: Ambito = "todos") {
   const s = await getSessao();
-  if (!s.admin) redirect("/");
+  const a = ambito(s, modulo, acao);
+  if (!a || (minimo === "todos" && a !== "todos")) {
+    await registarEvento("acesso_negado", "aviso", {
+      colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { permissao: `${modulo}.${acao}`, perfil: s.colaborador.perfil },
+    });
+    redirect("/");
+  }
   return s;
 }

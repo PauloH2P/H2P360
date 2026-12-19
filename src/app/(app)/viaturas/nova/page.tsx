@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
 import { FormViatura } from "@/components/FormsViatura";
 
 export default async function NovaViatura() {
-  await exigirAdmin();
+  await exigir("frota", "criar");
   return (
     <div className="space-y-4">
       <Link href="/viaturas" className="text-sm text-marca hover:underline">← Viaturas</Link>
