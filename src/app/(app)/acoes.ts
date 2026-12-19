@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { exigirAdmin, getSessao } from "@/lib/auth";
+import { exigir, getSessao } from "@/lib/auth";
+import { CODIGOS_PERFIL, podeTodos } from "@/lib/permissoes";
 import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
@@ -37,13 +38,14 @@ const esquemaMovimento = z.object({ ferramenta_id: uuid, para: uuidOpc, notas: t
 
 /** Transferir / atribuir / devolver uma ferramenta. "" = armazém. */
 export async function movimentarFerramenta(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await getSessao();
+  // O âmbito (todas ou só as que tem consigo) é verificado em movimentarFerramentaBD.
+  const s = await exigir("equipamentos", "editar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaMovimento, formData);
   if (!v.ok) return { erro: v.erro };
   try {
-    await movimentarFerramentaBD({ id: s.colaborador.id, admin: s.admin }, v.dados.ferramenta_id, v.dados.para, v.dados.notas);
+    await movimentarFerramentaBD(s, v.dados.ferramenta_id, v.dados.para, v.dados.notas);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
@@ -66,7 +68,7 @@ const esquemaFerramenta = z.object({
 });
 
 export async function guardarFerramenta(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigirAdmin();
+  const s = await exigir("equipamentos", formData.get("id") ? "editar" : "criar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFerramenta, formData);
@@ -94,19 +96,19 @@ const esquemaColaborador = z.object({
   email: emailOpc,
   telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : v),
     z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
-  perfil: enumDe(["admin", "colaborador"] as const, "colaborador"),
+  perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
 });
 
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigirAdmin();
+  const s = await exigir("utilizadores", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaColaborador, formData);
   if (!v.ok) return { erro: v.erro };
   const { id, ...dados } = v.dados;
-  if (id === s.colaborador.id && (dados.perfil !== "admin" || !dados.ativo)) {
-    return { erro: "Não pode retirar o seu próprio perfil de administrador nem desativar-se." };
+  if (id === s.colaborador.id && (dados.perfil !== s.colaborador.perfil || !dados.ativo)) {
+    return { erro: "Não pode alterar o seu próprio perfil nem desativar-se." };
   }
   try {
     await guardarColaboradorBD(id, dados);
@@ -130,14 +132,14 @@ const esquemaEvento = z.object({
   .refine((e) => !e.data || e.data <= new Date(Date.now() + 86400000).toISOString().slice(0, 10), { message: "A data não pode ser no futuro." });
 
 export async function registarEventoViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await getSessao();
+  const s = await exigir("frota", "editar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaEvento, formData);
   if (!v.ok) return { erro: v.erro };
   const d = v.dados;
   try {
-    await registarEventoBD({ id: s.colaborador.id, admin: s.admin }, {
+    await registarEventoBD(s, {
       viaturaId: d.viatura_id, tipo: d.tipo, data: d.data, km: d.km, custo: d.custo, descricao: d.descricao,
     });
   } catch (e) {
@@ -157,7 +159,7 @@ const esquemaTroca = z.object({
 });
 
 export async function trocarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await getSessao();
+  const s = await exigir("frota", "editar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaTroca, formData);
@@ -168,7 +170,7 @@ export async function trocarViatura(_: Resultado, formData: FormData): Promise<R
   const para = local ? null : uuid.safeParse(d.destino);
   if (para && !para.success) return { erro: "Colaborador de destino inválido." };
   try {
-    await trocarViaturaBD({ id: s.colaborador.id, admin: s.admin }, {
+    await trocarViaturaBD(s, {
       viaturaId: d.viatura_id, para: para ? para.data : null, local, km: d.km, notas: d.notas,
     });
   } catch (e) {
@@ -177,7 +179,7 @@ export async function trocarViatura(_: Resultado, formData: FormData): Promise<R
   revalidatePath("/viaturas");
   revalidatePath(`/viaturas/${d.viatura_id}`);
   // O colaborador deixa de ter acesso à viatura que passou: volta à lista.
-  if (!s.admin) redirect("/viaturas");
+  if (!podeTodos(s, "frota", "ver")) redirect("/viaturas");
   return { ok: "Troca registada." };
 }
 
@@ -200,7 +202,7 @@ const esquemaViatura = z.object({
 });
 
 export async function guardarViatura(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigirAdmin();
+  const s = await exigir("frota", formData.get("id") ? "editar" : "criar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaViatura, formData);

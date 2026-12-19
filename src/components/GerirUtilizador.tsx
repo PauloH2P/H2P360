@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { PERFIS } from "@/lib/permissoes";
 import { gerirUtilizador, type ResultadoUtilizador } from "@/app/(app)/utilizadores/acoes";
 
 export type Utilizador = {
@@ -71,8 +72,7 @@ export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: bool
               <div>
                 <label className="rotulo">Perfil</label>
                 <select name="perfil" defaultValue={u.perfil} className="campo">
-                  <option value="colaborador">Colaborador</option>
-                  <option value="admin">Administrador</option>
+                  {Object.entries(PERFIS).map(([codigo, nome]) => <option key={codigo} value={codigo}>{nome}</option>)}
                 </select>
               </div>
             </Acao>

@@ -1,5 +1,6 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
+import { pode, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
@@ -64,31 +65,31 @@ export const viaturasDoColaborador = (id: string) =>
 
 type Tx = TransactionSql;
 
-/** Admin ou quem tem a viatura atribuída. Bloqueia a linha até ao fim da transação. */
-async function exigirGestao(tx: Tx, eu: { id: string; admin: boolean }, viaturaId: string, msg: string) {
+/** Permissão frota.editar: em todas, ou na viatura atribuída a si. Bloqueia a linha até ao fim da transação. */
+async function exigirGestao(tx: Tx, eu: Quem, viaturaId: string, msg: string) {
   const [v] = await tx<{ colaborador_id: string | null }[]>`select colaborador_id from viaturas where id = ${viaturaId} for update`;
   if (!v) throw new ErroApp("Viatura não encontrada.");
-  if (!eu.admin && v.colaborador_id !== eu.id) throw new ErroApp(msg);
+  if (!pode(eu, "frota", "editar", v.colaborador_id)) throw new ErroApp(msg);
   return v;
 }
 
-export const podeVerViatura = (eu: { id: string; admin: boolean }, v: { colaborador: { id: string } | null }) =>
-  eu.admin || v.colaborador?.id === eu.id;
+export const podeVerViatura = (eu: Quem, v: { colaborador: { id: string } | null }) =>
+  pode(eu, "frota", "ver", v.colaborador?.id ?? null);
 
 export async function registarEventoBD(
-  eu: { id: string; admin: boolean },
+  eu: Quem,
   e: { viaturaId: string; tipo: string; data: string | null; km: number | null; custo: number | null; descricao: string | null },
 ) {
   await sql.begin(async (tx) => {
     await exigirGestao(tx, eu, e.viaturaId, "Só pode registar eventos na viatura que tem consigo.");
     await tx`insert into eventos_viatura (viatura_id, tipo, data, km, custo, descricao, criado_por)
-             values (${e.viaturaId}, ${e.tipo}, coalesce(${e.data}::date, current_date), ${e.km}, ${e.custo}, ${e.descricao}, ${eu.id})`;
+             values (${e.viaturaId}, ${e.tipo}, coalesce(${e.data}::date, current_date), ${e.km}, ${e.custo}, ${e.descricao}, ${eu.colaborador.id})`;
     if (e.km != null) await tx`update viaturas set km_atual = ${e.km} where id = ${e.viaturaId} and (km_atual is null or km_atual < ${e.km})`;
   });
 }
 
 export async function trocarViaturaBD(
-  eu: { id: string; admin: boolean },
+  eu: Quem,
   t: { viaturaId: string; para: string | null; local: string | null; km: number | null; notas: string | null },
 ) {
   await sql.begin(async (tx) => {
@@ -103,9 +104,9 @@ export async function trocarViaturaBD(
     await tx`update viaturas set colaborador_id = ${t.para}, localizacao = ${t.para ? null : t.local}, atribuida_em = now(),
              km_atual = greatest(coalesce(km_atual, 0), coalesce(${t.km}::int, 0)) where id = ${t.viaturaId}`;
     await tx`insert into movimentos_viatura (viatura_id, de_colaborador_id, para_colaborador_id, para_texto, km, notas, criado_por)
-             values (${t.viaturaId}, ${v.colaborador_id}, ${t.para}, ${nome ?? t.local}, ${t.km}, ${t.notas}, ${eu.id})`;
+             values (${t.viaturaId}, ${v.colaborador_id}, ${t.para}, ${nome ?? t.local}, ${t.km}, ${t.notas}, ${eu.colaborador.id})`;
     if (t.km != null) {
-      await tx`insert into eventos_viatura (viatura_id, tipo, km, descricao, criado_por) values (${t.viaturaId}, 'km', ${t.km}, 'Km na troca de viatura', ${eu.id})`;
+      await tx`insert into eventos_viatura (viatura_id, tipo, km, descricao, criado_por) values (${t.viaturaId}, 'km', ${t.km}, 'Km na troca de viatura', ${eu.colaborador.id})`;
     }
   });
 }

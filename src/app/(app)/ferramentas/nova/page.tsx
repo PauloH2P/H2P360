@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { exigirAdmin } from "@/lib/auth";
+import { exigir } from "@/lib/auth";
 import { listarCategorias } from "@/lib/dados/ferramentas";
 import { FormFerramenta } from "@/components/FormFerramenta";
 
 export default async function NovaFerramenta() {
-  await exigirAdmin();
+  await exigir("equipamentos", "criar");
   const categorias = await listarCategorias();
   return (
     <div className="space-y-4">

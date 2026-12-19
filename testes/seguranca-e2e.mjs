@@ -202,7 +202,7 @@ await teste("Rotas de admin trancadas para colaboradores", async () => {
     await paginaColab.goto(BASE + c);
     assert(!paginaColab.url().includes(c), `colab acedeu a ${c}`);
   }
-  const [e] = await db`select count(*)::int n from eventos_seguranca where tipo = 'acesso_admin_negado'`;
+  const [e] = await db`select count(*)::int n from eventos_seguranca where tipo = 'acesso_negado'`;
   assert(e.n >= 6, "tentativas não registadas");
 });
 
@@ -215,6 +215,75 @@ await teste("Colaborador não vê ferramentas/viaturas de outros (IDOR)", async 
   assert(r.status() === 200, "a própria ferramenta devia abrir");
   const txt = await paginaColab.textContent("main");
   assert(!txt.includes("Rebarbadora"), "lista mostra ferramenta de outro");
+});
+
+
+// ---------------- Níveis de acesso (perfis e âmbitos) ----------------
+async function definirPassword(ctx, email, pw) {
+  const p = await ctx.newPage();
+  await p.goto(link(email));
+  await p.fill("#password", pw); await p.fill("#confirmar", pw); await p.click("button");
+  await p.waitForURL(/aviso=password/);
+  await p.close();
+}
+const PW_ENC = "girafa telhado amarelo depressa";
+const PW_PROD = "montanha caneca violeta sossego";
+
+await teste("Colaborador: só vê as suas ferramentas e não as transfere (V·P)", async () => {
+  await paginaColab.goto(`${BASE}/ferramentas`);
+  assert((await paginaColab.textContent("h1")).includes("As minhas ferramentas"), "título errado");
+  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "mostra formulário de transferência");
+  await paginaColab.goto(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1`);
+  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "ficha mostra transferência");
+});
+
+const ctxEnc = await novoContexto("10.0.0.5");
+let paginaEnc;
+await teste("Encarregado: vê todos os equipamentos, só transfere os seus, sem gestão", async () => {
+  await definirPassword(ctxEnc, "encarregado@teste.pt", PW_ENC);
+  paginaEnc = await entrar(ctxEnc, "encarregado@teste.pt", PW_ENC);
+  assert(paginaEnc.url().includes("/ferramentas"), "não entrou");
+  const t = await paginaEnc.textContent("main");
+  assert(t.includes("Berbequim") && t.includes("Rebarbadora") && t.includes("Nível laser"), "não vê todos os equipamentos");
+  assert(!t.includes("Nova ferramenta"), "pode criar ferramentas");
+  assert((await paginaEnc.locator('select[name="para"]').count()) === 1, "transferência devia aparecer só na sua");
+  const outra = await paginaEnc.goto(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2`);
+  assert(outra.status() === 200, "devia ver a ficha de outra ferramenta");
+  assert((await paginaEnc.locator('select[name="para"]').count()) === 0, "pode transferir ferramenta de outro");
+  assert(!(await paginaEnc.textContent("main")).includes("Editar dados"), "pode editar a ficha");
+  for (const c of ["/utilizadores", "/seguranca", "/colaboradores", "/ferramentas/nova", "/viaturas/nova"]) {
+    await paginaEnc.goto(BASE + c);
+    assert(!paginaEnc.url().includes(c), `acedeu a ${c}`);
+  }
+  const v = await paginaEnc.goto(`${BASE}/viaturas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2`);
+  assert(v.status() === 404, "vê viatura de outro");
+  // Transfere a sua ferramenta
+  await paginaEnc.goto(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3`);
+  const f = paginaEnc.locator('form:has(select[name="para"])').first();
+  await f.locator('select[name="para"]').selectOption({ label: "Outro Colab" });
+  await f.locator("button").click();
+  // Deixa de ser sua: o formulário desaparece e o histórico mostra a transferência.
+  await paginaEnc.waitForFunction(() => document.body.textContent.includes("Encarregado Teste → Outro Colab"), null, { timeout: 8000 })
+    .catch(async () => { throw new Error("transferir: " + (await paginaEnc.textContent("main")).slice(0, 400)); });
+  const [fe] = await db`select colaborador_id from ferramentas where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3'`;
+  assert(fe.colaborador_id === "44444444-4444-4444-4444-444444444444", "transferência não gravada");
+});
+
+const ctxProd = await novoContexto("10.0.0.6");
+await teste("Produção: trabalha em tudo, mas não gere utilizadores nem vê o registo de segurança", async () => {
+  await definirPassword(ctxProd, "producao@teste.pt", PW_PROD);
+  const p = await entrar(ctxProd, "producao@teste.pt", PW_PROD);
+  assert(p.url().includes("/ferramentas"), "não entrou");
+  assert((await p.textContent("main")).includes("Nova ferramenta"), "não pode criar ferramentas");
+  await p.goto(`${BASE}/viaturas`);
+  const t = await p.textContent("main");
+  assert(t.includes("AA-00-BB") && t.includes("CC-11-DD"), "não vê todas as viaturas");
+  await p.goto(`${BASE}/viaturas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2`);
+  assert((await p.textContent("main")).includes("Editar dados da viatura"), "não pode editar viaturas");
+  for (const c of ["/utilizadores", "/seguranca", "/colaboradores"]) {
+    await p.goto(BASE + c);
+    assert(!p.url().includes(c), `acedeu a ${c}`);
+  }
 });
 
 // ---------------- Validação, XSS, SQL ----------------
@@ -266,7 +335,7 @@ await teste("Consultas parametrizadas: tentativas de injeção SQL não têm efe
     assert(!t.includes("scrypt$") && /^0 ferramentas|\n?0 ferramentas/.test(t.match(/\d+ ferramentas/)?.[0] ?? ""), `resultado inesperado para ${q}`);
   }
   const [c] = await db`select count(*)::int n from colaboradores`;
-  assert(c.n === 4, "tabela alterada");
+  assert(c.n === 6, "tabela alterada");
   const r = await paginaAdmin.goto(`${BASE}/ferramentas/1%20or%201=1`);
   assert(r.status() === 404, "id inválido devia dar 404");
 });
@@ -322,6 +391,25 @@ await teste("Funcional: admin gera link de acesso em Utilizadores e muda a próp
   await paginaAdmin.fill("#nova", "nova frase segura do chefe"); await paginaAdmin.fill("#confirmar", "nova frase segura do chefe");
   await paginaAdmin.click("button:has-text('Mudar password')");
   await paginaAdmin.waitForFunction(() => document.body.textContent.includes("Password alterada"));
+});
+
+
+await teste("Admin muda o perfil de um colaborador e fica registado", async () => {
+  await paginaAdmin.goto(`${BASE}/utilizadores`);
+  const linha = paginaAdmin.locator("tr", { hasText: "Producao Teste" });
+  await linha.locator("summary").click();
+  const f = linha.locator('form:has(select[name="perfil"])');
+  await f.locator('select[name="perfil"]').selectOption("ENCARREGADO");
+  await f.locator("button").click();
+  await paginaAdmin.waitForFunction(() => document.body.textContent.includes("Perfil alterado para Encarregado"), null, { timeout: 8000 })
+    .catch(async () => { throw new Error("perfil: " + (await linha.textContent()).slice(-300)); });
+  const [c] = await db`select perfil_codigo, perfil::text from colaboradores where id = '66666666-6666-6666-6666-666666666666'`;
+  assert(c.perfil_codigo === "ENCARREGADO" && c.perfil === "colaborador", JSON.stringify(c));
+  const [e] = await db`select detalhe from eventos_seguranca where tipo = 'admin_perfil' order by id desc limit 1`;
+  assert(e?.detalhe?.para === "ENCARREGADO", "mudança não registada");
+  const [s] = await db`select count(*)::int n from sessoes where colaborador_id = '66666666-6666-6666-6666-666666666666'`;
+  assert(s.n === 0, "sessões do colaborador não terminadas");
+  await db`update colaboradores set perfil_codigo = 'PRODUCAO' where id = '66666666-6666-6666-6666-666666666666'`;
 });
 
 // ---------------- Limites e bloqueio ----------------
