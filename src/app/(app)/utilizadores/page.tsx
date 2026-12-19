@@ -43,7 +43,7 @@ export default async function UtilizadoresPage() {
                 : !c.ativo
                   ? <span className="text-negative">desativada</span>
                   : c.bloqueada
-                    ? <span className="text-brand-ink">bloqueada (tentativas)</span>
+                    ? <span className="text-warning">bloqueada (tentativas)</span>
                     : <span className="text-positive">ativa</span>;
               return (
                 <tr key={c.id} className={c.ativo ? "align-top" : "align-top text-muted/70"}>
@@ -51,7 +51,7 @@ export default async function UtilizadoresPage() {
                     <Link href={`/colaboradores/${c.id}`} className="font-medium text-brand-ink hover:underline">{c.nome}</Link>
                     {c.id === sessao.colaborador.id && <span className="ml-1 text-xs text-muted">(você)</span>}
                   </td>
-                  <td className="text-xs">{c.email ?? <span className="text-brand-ink">sem email</span>}</td>
+                  <td className="text-xs">{c.email ?? <span className="text-warning">sem email</span>}</td>
                   <td className="text-xs">{PERFIS[c.perfil]}</td>
                   <td className="text-xs">{estado}</td>
                   <td className="text-xs">{dataPt(c.ultimo_acesso, true)}</td>

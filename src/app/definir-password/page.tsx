@@ -16,7 +16,7 @@ export default async function DefinirPassword({ searchParams }: PageProps<"/defi
         <h1 className="mb-1 text-2xl font-bold text-ink">Definir password</h1>
         {!info ? (
           <>
-            <p className="mb-4 mt-4 rounded-md bg-brand-tint p-3 text-sm text-brand-ink">Este link já foi usado ou expirou.</p>
+            <p className="mb-4 mt-4 rounded-md bg-warning-tint p-3 text-sm text-warning">Este link já foi usado ou expirou.</p>
             <Link href="/recuperar" className="btn w-full">Pedir um novo link</Link>
           </>
         ) : (

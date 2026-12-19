@@ -19,7 +19,7 @@ export default async function ColaboradoresPage() {
             {lista.map((c) => (
               <tr key={c.id} className={c.ativo ? "hover:bg-brand-tint/40" : "text-muted/70"}>
                 <td><Link href={`/colaboradores/${c.id}`} className="font-medium text-brand-ink hover:underline">{c.nome}</Link>{!c.ativo && " (inativo)"}</td>
-                <td className="text-xs">{c.email ?? <span className="text-brand-ink">sem email</span>}</td>
+                <td className="text-xs">{c.email ?? <span className="text-warning">sem email</span>}</td>
                 <td className="text-xs">{PERFIS[c.perfil]}</td>
                 <td className="text-xs">{c.tem_conta ? "✓ com conta" : "—"}</td>
                 <td>{c.n_ferramentas}</td>

@@ -2,7 +2,7 @@
 /* Fonte única das cores, letra, espaços e cantos: o artefacto "H2P Processo de Obra". */
 @import "./tokens.css";
 
-/* A cor tem significado: brand identifica a H2P; positive = OK, brand-ink/brand-tint = Atenção, negative = Alerta.
+/* A cor tem significado: brand identifica a H2P; positive = OK, warning = Atenção, negative = Alerta; brand-ink = ligações.
    Os valores vêm de tokens.css; aqui só se ligam às classes do Tailwind (bg-brand, text-ink, ...). */
 @theme inline {
   --color-surface-100: var(--surface-100);
@@ -16,6 +16,8 @@
   --color-brand-tint: var(--brand-tint);
   --color-positive: var(--positive);
   --color-positive-tint: var(--positive-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
   --color-negative: var(--negative);
   --color-negative-tint: var(--negative-tint);
 }

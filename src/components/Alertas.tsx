@@ -7,7 +7,7 @@ export function Alertas({ alertas }: { alertas: Alerta[] }) {
       {alertas.map((a) => (
         <span
           key={a.tipo}
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${a.nivel === "urgente" ? "bg-negative-tint text-negative" : "bg-brand-tint text-brand-ink"}`}
+          className={`rounded-full px-2 py-0.5 text-xs font-medium ${a.nivel === "urgente" ? "bg-negative-tint text-negative" : "bg-warning-tint text-warning"}`}
         >
           {a.texto}
         </span>

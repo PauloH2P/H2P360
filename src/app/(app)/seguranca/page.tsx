@@ -13,7 +13,7 @@ const NOMES: Record<string, string> = {
   admin_remover_conta: "Admin removeu conta", admin_terminar_sessoes: "Admin terminou sessões", origem_bloqueada: "Origem bloqueada (CORS)",
 };
 
-const COR: Record<string, string> = { info: "text-muted", aviso: "text-brand-ink", critico: "text-negative font-semibold" };
+const COR: Record<string, string> = { info: "text-muted", aviso: "text-warning", critico: "text-negative font-semibold" };
 
 export default async function SegurancaPage({ searchParams }: PageProps<"/seguranca">) {
   await exigir("seguranca", "ver");

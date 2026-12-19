@@ -80,7 +80,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
           </Link>
         ))}
         <span className="mx-2 text-muted/70">|</span>
-        <Link href={link(estado, !soAlertas)} className={`rounded-full px-3 py-1 ${soAlertas ? "bg-ink text-white" : "bg-brand-tint border border-brand-ink/40 text-brand-ink"}`}>
+        <Link href={link(estado, !soAlertas)} className={`rounded-full px-3 py-1 ${soAlertas ? "bg-ink text-white" : "bg-warning-tint border border-warning/40 text-warning"}`}>
           Com alertas ({comAlerta.length})
         </Link>
       </div>

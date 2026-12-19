@@ -9,10 +9,12 @@
   --line: #dedbd2; /* Linhas finas entre linhas de tabela e contornos de cartões. Decorativo, nunca para controlos. */
   --line-strong: #868b90; /* Contorno de campos e botões (3:1). */
   --brand: #9caf88; /* Verde-sálvia H2P: barra do topo da app, botão principal, blocos de marca. Nunca como cor de texto; texto por cima em ink (7:1). O logótipo (#00843d) sobre brand só dá 2:1: pô-lo num bloco surface-200. */
-  --brand-ink: #00843d; /* Verde do logótipo: ligações, texto de Atenção. 4,4:1 sobre surface-100 e 4,8:1 sobre surface-200 (usar a partir de 14px sobre surface-100). Igual a positive: Atenção e OK só se distinguem pela palavra. */
-  --brand-tint: #d6e3c9; /* Fundo de Atenção, da linha selecionada e do item ativo do menu lateral. brand-ink sobre brand-tint dá 3,6:1: texto de chip em negrito ou usar ink. */
+  --brand-ink: #00843d; /* Verde do logótipo: ligações e destaques de marca em texto. 4,4:1 sobre surface-100 e 4,8:1 sobre surface-200 (usar a partir de 14px sobre surface-100). Não serve para estados: Atenção usa warning. */
+  --brand-tint: #d6e3c9; /* Fundo da linha selecionada e do item ativo do menu lateral. Texto por cima em ink. */
   --positive: #00843d; /* Verde do logótipo: margem dentro do alvo, compra abaixo do Objetivo. 4,4:1 sobre surface-100. Distingue-se de negative pela luminosidade, não só pelo tom. */
   --positive-tint: #d6e3c9; /* Fundo de estado OK (igual a brand-tint). */
+  --warning: #8a5a00; /* Âmbar escuro: texto de Atenção (mão de obra > 80 % da orçada, família por adjudicar com obra arrancada, avisos). 5,2:1 sobre warning-tint, 5,4:1 sobre surface-100. */
+  --warning-tint: #fbefcf; /* Fundo de Atenção (chips, avisos). */
   --negative: #c2410c; /* Laranja-tijolo: margem abaixo do alvo, compra acima do Objetivo, valores negativos. 4,8:1 — usar a partir de 14px. */
   --negative-tint: #fde7dc; /* Fundo de Alerta. */
 }

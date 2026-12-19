@@ -4,9 +4,9 @@ import { lerSessao } from "@/lib/seguranca/sessao";
 import { FormLogin } from "./form";
 
 const AVISOS: Record<string, { cor: string; texto: string }> = {
-  "sem-acesso": { cor: "bg-brand-tint text-brand-ink", texto: "A sua conta não está ligada a um colaborador ativo. Fale com o administrador." },
+  "sem-acesso": { cor: "bg-warning-tint text-warning", texto: "A sua conta não está ligada a um colaborador ativo. Fale com o administrador." },
   password: { cor: "bg-positive-tint text-positive", texto: "Password definida. Já pode entrar." },
-  sessao: { cor: "bg-brand-tint text-brand-ink", texto: "A sua sessão terminou. Entre de novo." },
+  sessao: { cor: "bg-warning-tint text-warning", texto: "A sua sessão terminou. Entre de novo." },
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {

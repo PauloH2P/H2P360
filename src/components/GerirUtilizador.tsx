@@ -60,7 +60,7 @@ export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: bool
             {comEmail && <Acao u={u} acao="email" rotulo={`Enviar link para ${u.email}`} />}
           </div>
         ) : (
-          <p className="text-sm text-brand-ink">Sem email. Adicione-o na ficha do colaborador.</p>
+          <p className="text-sm text-warning">Sem email. Adicione-o na ficha do colaborador.</p>
         )}
 
         {u.bloqueada && <Acao u={u} acao="desbloquear" rotulo="Desbloquear (tentativas falhadas)" />}

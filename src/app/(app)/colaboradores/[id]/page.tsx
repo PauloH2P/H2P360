@@ -75,7 +75,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
             <Link href="/utilizadores" className="text-brand-ink underline">Utilizadores</Link>.
           </p>
         ) : (
-          <p className="text-sm text-brand-ink">Adicione um email para este colaborador poder entrar na app.</p>
+          <p className="text-sm text-warning">Adicione um email para este colaborador poder entrar na app.</p>
         )}
       </div>}
     </div>

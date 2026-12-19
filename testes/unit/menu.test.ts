@@ -5,9 +5,9 @@ import type { Permissoes } from "@/lib/permissoes";
 const quem = (permissoes: Permissoes) => ({ colaborador: { id: "x" }, permissoes });
 
 describe("menu", () => {
-  it("colaborador só vê as suas ferramentas e viatura, em Produção", () => {
+  it("colaborador só vê as suas ferramentas e viatura, em QAS", () => {
     const m = menuPara(quem({ "equipamentos.ver": "proprio", "frota.ver": "proprio", "utilizadores.ver": "proprio" }));
-    expect(m.map((a) => a.id)).toEqual(["producao"]);
+    expect(m.map((a) => a.id)).toEqual(["qas"]);
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["As minhas ferramentas", "A minha viatura"]);
   });
   it("área sem páginas prontas aponta para /modulo/<id>", () => {
@@ -21,7 +21,7 @@ describe("menu", () => {
   });
   it("área ativa pelo caminho", () => {
     const m = menuPara(quem({ "equipamentos.ver": "todos", "utilizadores.ver": "todos", "qas.ver": "todos" }));
-    expect(areaAtiva(m, "/ferramentas/abc")?.id).toBe("producao");
+    expect(areaAtiva(m, "/ferramentas/abc")?.id).toBe("qas");
     expect(areaAtiva(m, "/colaboradores")?.id).toBe("backoffice");
     expect(areaAtiva(m, "/modulo/qas")?.id).toBe("qas");
     expect(areaAtiva(m, "/conta")).toBeUndefined();

@@ -18,10 +18,10 @@ export const AREAS: AreaDef[] = [
     { rotulo: "Requisições", modulo: "requisicoes" },
     { rotulo: "Encomendas", modulo: "encomendas" },
     { rotulo: "Autos de medição", modulo: "autos" },
-    { rotulo: "Ferramentas", rotuloProprio: "As minhas ferramentas", modulo: "equipamentos", href: "/ferramentas" },
-    { rotulo: "Viaturas", rotuloProprio: "A minha viatura", modulo: "frota", href: "/viaturas" },
   ] },
   { id: "qas", titulo: "Qualidade, Ambiente e Segurança", rotulo: "QAS", itens: [
+    { rotulo: "Ferramentas", rotuloProprio: "As minhas ferramentas", modulo: "equipamentos", href: "/ferramentas" },
+    { rotulo: "Viaturas", rotuloProprio: "A minha viatura", modulo: "frota", href: "/viaturas" },
     { rotulo: "Documentos e registos", modulo: "qas" },
     { rotulo: "Não conformidades", modulo: "qas" },
     { rotulo: "Formações", modulo: "qas" },
