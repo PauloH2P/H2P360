@@ -1,30 +1,19 @@
 import Link from "next/link";
 import { getSessao } from "@/lib/auth";
-import { PERFIS, pode, podeTodos } from "@/lib/permissoes";
+import { PERFIS } from "@/lib/permissoes";
+import { menuPara } from "@/lib/menu";
+import { MenuLateral, MenuTopo } from "@/components/menu/Menus";
 import { sair } from "./acoes";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const s = await getSessao();
+  const menu = menuPara(s);
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-ink/10 bg-brand text-ink">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex-nowrap">
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-10 border-b border-ink/10 bg-brand text-ink">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex-nowrap">
           <Link href="/" className="text-xl font-bold tracking-tight">H2P360</Link>
-          <nav className="order-last -mx-4 flex w-full gap-5 overflow-x-auto whitespace-nowrap px-4 text-sm font-medium md:order-none md:mx-0 md:w-auto md:flex-1 md:px-0">
-            {pode(s, "equipamentos", "ver") && (
-              <Link href="/ferramentas" className="hover:underline">
-                {podeTodos(s, "equipamentos", "ver") ? "Ferramentas" : "As minhas ferramentas"}
-              </Link>
-            )}
-            {pode(s, "frota", "ver") && (
-              <Link href="/viaturas" className="hover:underline">
-                {podeTodos(s, "frota", "ver") ? "Viaturas" : "A minha viatura"}
-              </Link>
-            )}
-            {podeTodos(s, "utilizadores", "ver") && <Link href="/colaboradores" className="hover:underline">Colaboradores</Link>}
-            {podeTodos(s, "utilizadores", "gerir") && <Link href="/utilizadores" className="hover:underline">Utilizadores</Link>}
-            {podeTodos(s, "seguranca", "ver") && <Link href="/seguranca" className="hover:underline">Segurança</Link>}
-          </nav>
+          <MenuTopo menu={menu} />
           <div className="ml-auto flex items-center gap-3 text-sm">
             <Link href="/conta" className="hover:underline" title="A minha conta">
               {s.colaborador.nome}
@@ -38,7 +27,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl p-4">{children}</main>
+      <div className="flex flex-1 flex-col md:flex-row">
+        <MenuLateral menu={menu} />
+        <main className="min-w-0 flex-1 p-4 md:p-6"><div className="mx-auto max-w-6xl">{children}</div></main>
+      </div>
     </div>
   );
 }
