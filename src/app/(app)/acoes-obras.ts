@@ -1,0 +1,310 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { exigir } from "@/lib/auth";
+import { pode, podeTodos } from "@/lib/permissoes";
+import { registarEvento } from "@/lib/seguranca/registo";
+import { dentroDoLimite } from "@/lib/seguranca/limites";
+import { ErroApp, mensagemErro } from "@/lib/dados/erros";
+import { atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro } from "@/lib/dados/obras";
+import { atualizarEmpresa, criarEmpresa, guardarTrabalhadorBD } from "@/lib/dados/empresas";
+import { apagarDocumento, criarDocumento, eEntidade, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
+import { apagarRegisto, criarRegisto, guardarFatoresBD } from "@/lib/dados/horas";
+import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, nifValido, totalHoras } from "@/lib/obras";
+import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import type { Resultado } from "./acoes";
+
+async function limiteEscrita(colaboradorId: string): Promise<Resultado | null> {
+  if (await dentroDoLimite(`escrita:${colaboradorId}`, 60, 60)) return null;
+  await registarEvento("limite_excedido", "aviso", { colaboradorId, detalhe: { acao: "escrita" } });
+  return { erro: "Demasiados pedidos seguidos. Aguarde um minuto." };
+}
+
+const limpar = (v: unknown) => (typeof v === "string" ? v.trim() : v);
+const vazioNull = (v: unknown) => { const t = limpar(v); return t === "" || t === undefined ? null : t; };
+const numero = (v: unknown) => { const s = String(v ?? "").replace(/\s/g, "").replace(",", "."); return s === "" ? null : Number(s); };
+
+/** Valor em euros até 100 milhões, 2 casas decimais. */
+const valorOpc = z.preprocess(numero, z.number({ error: "Valor inválido." }).min(0, "Não pode ser negativo.").max(100_000_000, "Valor demasiado alto.")
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Use no máximo 2 casas decimais.").nullable());
+const custoHoraOpc = z.preprocess(numero, z.number({ error: "Valor/hora inválido." }).min(0).max(1000, "Valor/hora demasiado alto.").nullable());
+const nifOpc = z.preprocess((v) => { const t = vazioNull(v); return typeof t === "string" ? t.replace(/\s/g, "") : t; },
+  z.string().refine(nifValido, "NIF inválido (9 dígitos com dígito de controlo).").nullable());
+const linkOpc = z.preprocess(vazioNull, z.url({ protocol: /^https$/, error: "O link tem de começar por https://" }).max(2000).nullable());
+const caixa = z.preprocess((v) => v === "on" || v === "1" || v === "sim", z.boolean());
+const horasCampo = z.preprocess((v) => numero(v) ?? 0, z.number({ error: "Horas inválidas." }).min(0, "Horas negativas.").max(24, "Máximo 24 horas."));
+
+// ---------- Obras ----------
+
+const esquemaObra = z.object({
+  id: uuidOpc,
+  codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v),
+    z.string().regex(/^[A-Z]{2}[0-9]{3,5}$/, "Código da obra inválido (ex.: IE117).")),
+  nome: textoObrig(200, "O nome da obra é obrigatório."),
+  estado: enumDe(Object.keys(ESTADOS_OBRA) as [string, ...string[]], "em_curso"),
+  cliente_id: z.preprocess(vazioNull, z.guid("Escolha o cliente.")),
+  dono_obra_id: uuidOpc,
+  morada: textoOpc(300),
+  localidade: textoObrig(100, "A localidade é obrigatória."),
+  diretor_obra_id: z.preprocess(vazioNull, z.guid("Escolha o diretor de obra.")),
+  encarregado_id: uuidOpc,
+  data_adjudicacao: dataOpc, data_inicio: dataOpc, data_fim_prevista: dataOpc, data_fecho: dataOpc,
+  valor_adjudicado: valorOpc,
+  margem_prevista_pct: z.preprocess(numero, z.number({ error: "Margem inválida." }).min(-100).max(100, "Margem entre -100 e 100 %.").nullable()),
+  pasta_sharepoint: linkOpc,
+  notas: textoOpc(4000),
+}).refine((o) => o.estado !== "fechada" || o.data_fecho, { message: "Para fechar a obra indique a data de fecho." })
+  .refine((o) => !o.data_inicio || !o.data_fim_prevista || o.data_fim_prevista >= o.data_inicio, { message: "O fim previsto é anterior ao início." });
+
+export async function guardarObra(_: Resultado, fd: FormData): Promise<Resultado> {
+  const editar = Boolean(fd.get("id"));
+  const s = await exigir("obras", editar ? "editar" : "criar", editar ? "proprio" : "todos");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaObra, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  let novo: string;
+  try {
+    if (id) {
+      const o = await obterObra(id);
+      if (!o || !podeNaObra(s, o, "editar")) return { erro: "Só pode alterar as obras em que é diretor de obra ou encarregado." };
+      await atualizarObra(id, dados);
+      revalidatePath(`/obras/${id}`);
+      revalidatePath("/obras");
+      return { ok: "Obra atualizada." };
+    }
+    novo = await criarObra(dados, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "obra com esse código") };
+  }
+  redirect(`/obras/${novo}`);
+}
+
+const esquemaSub = z.object({ obra_id: uuid, empresa_id: uuid, trabalhos: textoOpc(200), valor_contratado: valorOpc });
+
+export async function juntarSubempreiteiroAcao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaSub, fd);
+  if (!v.ok) return { erro: v.erro };
+  const o = await obterObra(v.dados.obra_id);
+  if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
+  try {
+    await juntarSubempreiteiro(o.id, v.dados.empresa_id, v.dados.trabalhos, v.dados.valor_contratado);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath(`/obras/${o.id}`);
+  return { ok: "Subempreiteiro guardado na obra." };
+}
+
+export async function retirarSubempreiteiroAcao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
+  const v = lerForm(z.object({ obra_id: uuid, empresa_id: uuid }), fd);
+  if (!v.ok) return { erro: v.erro };
+  const o = await obterObra(v.dados.obra_id);
+  if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
+  await retirarSubempreiteiro(o.id, v.dados.empresa_id);
+  revalidatePath(`/obras/${o.id}`);
+  return { ok: "Retirado da obra." };
+}
+
+// ---------- Empresas ----------
+
+const esquemaEmpresa = z.object({
+  id: uuidOpc,
+  nome: textoObrig(200, "O nome é obrigatório.").refine((n) => n.toLowerCase() !== "null", "Nome inválido."),
+  nif: nifOpc,
+  morada: textoOpc(300),
+  codigo_postal: z.preprocess(vazioNull, z.string().regex(/^[0-9]{4}-[0-9]{3}$/, "Código postal no formato 0000-000.").nullable()),
+  localidade: textoOpc(100),
+  email: emailOpc,
+  telefone: z.preprocess(vazioNull, z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.").nullable()),
+  contacto: textoOpc(150),
+  e_cliente: caixa, e_dono_obra: caixa, e_subempreiteiro: caixa,
+  alvara: textoOpc(60),
+  custo_hora: custoHoraOpc,
+  ativa: z.preprocess((v) => v !== "nao", z.boolean()),
+  notas: textoOpc(4000),
+}).refine((e) => e.e_cliente || e.e_dono_obra || e.e_subempreiteiro, { message: "Escolha pelo menos um tipo: cliente, dono de obra ou subempreiteiro." })
+  .refine((e) => !e.e_subempreiteiro || e.nif, { message: "O NIF é obrigatório nos subempreiteiros." });
+
+export async function guardarEmpresa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("empresas", fd.get("id") ? "editar" : "criar");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaEmpresa, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  let novo: string;
+  try {
+    if (id) {
+      await atualizarEmpresa(id, dados);
+      revalidatePath(`/empresas/${id}`);
+      return { ok: "Empresa atualizada." };
+    }
+    novo = await criarEmpresa(dados, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "empresa com esse nome ou NIF") };
+  }
+  redirect(`/empresas/${novo}`);
+}
+
+const esquemaTrabalhador = z.object({
+  id: uuidOpc, empresa_id: uuid,
+  nome: textoObrig(150, "O nome é obrigatório."),
+  nif: nifOpc, categoria: textoOpc(80), custo_hora: custoHoraOpc,
+  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+  notas: textoOpc(1000),
+});
+
+export async function guardarTrabalhador(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("empresas", "editar");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaTrabalhador, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...dados } = v.dados;
+  try {
+    await guardarTrabalhadorBD(id, dados);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath(`/empresas/${dados.empresa_id}`);
+  return { ok: id ? "Trabalhador atualizado." : "Trabalhador adicionado." };
+}
+
+// ---------- Documentos ----------
+
+const esquemaDocumento = z.object({
+  tipo_codigo: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/, "Escolha o tipo de documento."),
+  entidade: z.string().refine(eEntidade, "Entidade inválida."),
+  entidade_id: z.preprocess(vazioNull, z.guid("Escolha a quem pertence o documento.")),
+  descricao: textoOpc(300),
+  link: linkOpc,
+  nome_ficheiro: textoOpc(255),
+  data_emissao: dataOpc,
+  data_validade: dataOpc,
+  notas: textoOpc(2000),
+}).refine((d) => !d.data_emissao || !d.data_validade || d.data_validade >= d.data_emissao, { message: "A validade é anterior à emissão." });
+
+/** Quem pode juntar documentos: módulo QAS a "todos"; o próprio colaborador nos seus; quem edita a obra nos da obra. */
+async function podeDocumento(s: Awaited<ReturnType<typeof exigir>>, ent: Entidade, id: string, acao: "criar" | "editar") {
+  if (podeTodos(s, "qas", acao)) return true;
+  if (ent === "colaborador") return pode(s, "qas", acao, id);
+  if (ent === "obra") { const o = await obterObra(id); return Boolean(o && podeNaObra(s, o, "editar")); }
+  return false;
+}
+
+export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("qas", "criar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaDocumento, fd);
+  if (!v.ok) return { erro: v.erro };
+  const d = { ...v.dados, entidade: v.dados.entidade as Entidade };
+  try {
+    if (!(await podeDocumento(s, d.entidade, d.entidade_id, "criar"))) throw new ErroApp("Sem permissão para juntar documentos aqui.");
+    const tipo = (await tiposDocumento()).find((t) => t.codigo === d.tipo_codigo);
+    const aplica = d.entidade === "colaborador" || d.entidade === "trabalhador" ? "pessoa" : d.entidade;
+    if (!tipo || tipo.aplica_a !== aplica) throw new ErroApp("Esse tipo de documento não se aplica aqui.");
+    if (tipo.tem_validade && !d.data_validade) throw new ErroApp("Este documento tem validade: indique a data.");
+    await criarDocumento(d, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/documentos");
+  revalidatePath("/obras", "layout");
+  revalidatePath("/empresas", "layout");
+  return { ok: "Documento registado." };
+}
+
+export async function apagarDocumentoAcao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("qas", "editar", "proprio");
+  const v = lerForm(z.object({ id: uuid }), fd);
+  if (!v.ok) return { erro: v.erro };
+  const d = await obterDocumento(v.dados.id);
+  if (!d) return { erro: "Documento não encontrado." };
+  if (!(await podeDocumento(s, d.entidade, d.entidade_id, "editar"))) return { erro: "Sem permissão para apagar este documento." };
+  await apagarDocumento(d.id);
+  revalidatePath("/documentos");
+  revalidatePath("/obras", "layout");
+  revalidatePath("/empresas", "layout");
+  return { ok: "Documento apagado." };
+}
+
+// ---------- Registo de horas ----------
+
+const esquemaHoras = z.object({
+  data: z.preprocess(vazioNull, z.string({ error: "Indique a data." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")),
+  tipo: enumDe(Object.keys(TIPOS_REGISTO) as [string, ...string[]], "obra"),
+  obra_id: uuidOpc,
+  pessoa: z.string().regex(/^[ct]:[0-9a-f-]{36}$/i, "Escolha a pessoa."),
+  ...Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, horasCampo])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof horasCampo>,
+  estadia: caixa,
+  obs: textoOpc(500),
+}).refine((r) => r.tipo !== "obra" || r.obra_id, { message: "Escolha a obra." })
+  .refine((r) => r.data <= new Date(Date.now() + 86400000).toISOString().slice(0, 10), { message: "A data não pode ser no futuro." })
+  .refine((r) => r.data >= `${new Date().getFullYear() - 2}-01-01`, { message: "Data demasiado antiga." })
+  .refine((r) => totalHoras(r) <= 24, { message: "Mais de 24 horas no mesmo dia." })
+  .refine((r) => r.tipo !== "obra" || totalHoras(r) > 0, { message: "Indique as horas." });
+
+export async function lancarHoras(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("horas", "criar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaHoras, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { pessoa, ...r } = v.dados;
+  const [tipoPessoa, idPessoa] = [pessoa.slice(0, 1), pessoa.slice(2)];
+  try {
+    await criarRegisto(s, {
+      ...r, obra_id: r.tipo === "obra" ? r.obra_id : null,
+      colaborador_id: tipoPessoa === "c" ? idPessoa : null, trabalhador_id: tipoPessoa === "t" ? idPessoa : null,
+    });
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Essa pessoa já tem horas nesse dia nessa obra.") };
+  }
+  revalidatePath("/horas");
+  if (r.obra_id) revalidatePath(`/obras/${r.obra_id}`);
+  return { ok: `Horas registadas (${totalHoras(r).toLocaleString("pt-PT")} h).` };
+}
+
+export async function apagarHoras(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("horas", "editar", "proprio");
+  const v = lerForm(z.object({ id: uuid }), fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await apagarRegisto(s, v.dados.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/horas");
+  return { ok: "Registo apagado." };
+}
+
+// ---------- Acréscimos das horas (BACKOFFICE) ----------
+
+const fator = z.preprocess(numero, z.number({ error: "Fator inválido." }).min(0, "Fator negativo.").max(5, "Fator máximo 5.")
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Use no máximo 2 casas decimais."));
+const esquemaFatores = z.object(Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, fator])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof fator>);
+
+export async function guardarFatores(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("custos", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaFatores, fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarFatoresBD(v.dados, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("fatores_horas_alterados", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: v.dados });
+  revalidatePath("/fatores-horas");
+  return { ok: "Acréscimos guardados. Valem para as horas lançadas a partir de agora." };
+}

@@ -5,7 +5,8 @@ import { PERFIS } from "@/lib/permissoes";
 import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 import { semReiniciar } from "@/lib/formulario";
 
-type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean }>;
+type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean;
+  custo_hora: number | null; categoria: string | null }>;
 
 export function FormColaborador({ c = {} }: { c?: C }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarColaborador, {});
@@ -37,6 +38,16 @@ export function FormColaborador({ c = {} }: { c?: C }) {
             <option value="sim">Sim</option>
             <option value="nao">Não</option>
           </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="rotulo" htmlFor="categoria">Categoria</label>
+          <input id="categoria" name="categoria" defaultValue={c.categoria ?? ""} placeholder="Ex.: Oficial eletricista" className="campo" />
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="custo_hora">Custo/hora (€)</label>
+          <input id="custo_hora" name="custo_hora" inputMode="decimal" defaultValue={c.custo_hora ?? ""} className="campo" />
         </div>
       </div>
       <div className="flex items-center gap-3 sm:col-span-2">

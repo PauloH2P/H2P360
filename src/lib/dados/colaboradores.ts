@@ -5,6 +5,7 @@ import type { Perfil } from "@/lib/permissoes";
 export type Colaborador = {
   id: string; nome: string; email: string | null; telefone: string | null;
   perfil: Perfil; ativo: boolean; tem_conta: boolean;
+  custo_hora?: number | null; categoria?: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,12 +25,16 @@ export async function obterColaborador(id: string) {
   if (!eUuid(id)) return null;
   const [c] = await sql<Colaborador[]>`
     select c.id, c.nome, c.email, c.telefone, c.perfil_codigo as perfil, c.ativo,
-           exists (select 1 from contas ct where ct.colaborador_id = c.id) as tem_conta
+           exists (select 1 from contas ct where ct.colaborador_id = c.id) as tem_conta,
+           c.custo_hora::float8 as custo_hora, c.categoria
       from colaboradores c where c.id = ${id}`;
   return c ?? null;
 }
 
-export type DadosColaborador = { nome: string; email: string | null; telefone: string | null; perfil: Perfil; ativo: boolean };
+export type DadosColaborador = {
+  nome: string; email: string | null; telefone: string | null; perfil: Perfil; ativo: boolean;
+  custo_hora: number | null; categoria: string | null;
+};
 
 /** O campo antigo colaboradores.perfil (admin/colaborador) acompanha o novo até deixar de ser usado. */
 const perfilAntigo = (p: Perfil) => (p === "ADMIN" ? "admin" : "colaborador");
@@ -41,10 +46,11 @@ export async function alterarPerfil(id: string, p: Perfil) {
 export async function guardarColaboradorBD(id: string | null, d: DadosColaborador) {
   if (id) {
     await sql`update colaboradores set nome = ${d.nome}, email = ${d.email}, telefone = ${d.telefone},
-              perfil_codigo = ${d.perfil}, perfil = ${perfilAntigo(d.perfil)}, ativo = ${d.ativo} where id = ${id}`;
+              perfil_codigo = ${d.perfil}, perfil = ${perfilAntigo(d.perfil)}, ativo = ${d.ativo},
+              custo_hora = ${d.custo_hora}, categoria = ${d.categoria} where id = ${id}`;
   } else {
-    await sql`insert into colaboradores (nome, email, telefone, perfil_codigo, perfil, ativo)
-              values (${d.nome}, ${d.email}, ${d.telefone}, ${d.perfil}, ${perfilAntigo(d.perfil)}, ${d.ativo})`;
+    await sql`insert into colaboradores (nome, email, telefone, perfil_codigo, perfil, ativo, custo_hora, categoria)
+              values (${d.nome}, ${d.email}, ${d.telefone}, ${d.perfil}, ${perfilAntigo(d.perfil)}, ${d.ativo}, ${d.custo_hora}, ${d.categoria})`;
   }
 }
 

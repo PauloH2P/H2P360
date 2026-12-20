@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Testes de ponta a ponta das compras (encomendas, guias, faturas, fornecedores, artigos, custos).
 // Uso: BASE=http://localhost:3000 PGHOST=/tmp/pg PGPORT=5433 node testes/compras-e2e.mjs
-// Precisa da BD de teste com as migrações até à 0013 e uma obra IE117 (tabela da 0012).
+// Precisa da BD de teste com as migrações até à 0013 (scripts/bd-teste-local.sh + testes/semear.sql).
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import postgres from "postgres";
@@ -36,6 +36,11 @@ async function sessao(email) {
   return p;
 }
 await db`truncate limites_pedidos`.catch(() => {});
+// Obra de teste com 15 000 € de mão de obra
+await db`insert into obras (codigo, nome, estado, valor_adjudicado, margem_prevista_pct) values ('IE117', 'Escola Teste', 'em_curso', 100000, 20) on conflict (codigo) do nothing`;
+await db`insert into registos_horas (obra_id, colaborador_id, data, tipo, custo)
+         select id, '22222222-2222-2222-2222-222222222222', current_date, 'obra', 15000 from obras o
+          where codigo = 'IE117' and not exists (select 1 from registos_horas h where h.obra_id = o.id)`;
 const prod = await sessao("producao@teste.pt");
 const ok = async (p, texto) => p.waitForSelector(`text=${texto}`, { timeout: 8000 });
 

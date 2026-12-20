@@ -103,6 +103,9 @@ const esquemaColaborador = z.object({
     z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
   perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+  categoria: textoOpc(80),
+  custo_hora: z.preprocess((v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); return t === "" ? null : Number(t); },
+    z.number({ error: "Valor/hora inválido." }).min(0, "Valor/hora negativo.").max(1000, "Valor/hora demasiado alto.").nullable()),
 });
 
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
