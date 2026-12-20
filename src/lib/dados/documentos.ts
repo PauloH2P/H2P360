@@ -19,7 +19,7 @@ export type Documento = {
   colaborador_id: string | null;
 };
 
-const SELECT = sql`
+const SELECT = () => sql`
   select d.id, d.tipo_codigo, td.nome as tipo, d.descricao, d.link, d.nome_ficheiro, d.data_emissao, d.data_validade, d.notas, d.criado_em,
          case when d.obra_id is not null then 'obra' when d.empresa_id is not null then 'empresa'
               when d.colaborador_id is not null then 'colaborador' else 'trabalhador' end as entidade,
@@ -39,7 +39,7 @@ export async function listarDocumentos(f: {
   soColaborador?: string; entidade?: Entidade; estado?: "expirado" | "a_expirar" | "ok" | "sem_validade";
 }) {
   return sql<Documento[]>`
-    ${SELECT}
+    ${SELECT()}
      where true
        ${f.soColaborador ? sql`and d.colaborador_id = ${f.soColaborador}` : sql``}
        ${f.entidade === "obra" ? sql`and d.obra_id is not null` : sql``}
@@ -56,7 +56,7 @@ export async function listarDocumentos(f: {
 /** Documentos de uma obra, de uma empresa (inclui os dos seus trabalhadores) ou de um colaborador. */
 export async function documentosDe(ent: "obra" | "empresa" | "colaborador", id: string) {
   return sql<Documento[]>`
-    ${SELECT}
+    ${SELECT()}
      where ${ent === "obra" ? sql`d.obra_id = ${id}` : ent === "colaborador" ? sql`d.colaborador_id = ${id}` : sql`(d.empresa_id = ${id} or w.empresa_id = ${id})`}
      order by d.data_validade nulls last, td.ordem`;
 }
@@ -82,7 +82,7 @@ export async function criarDocumento(d: DadosDocumento, por: string) {
   await sql`insert into documentos ${sql({ ...resto, [COLUNA[entidade]]: entidade_id, criado_por: por })}`;
 }
 
-export const obterDocumento = async (id: string) => (await sql<Documento[]>`${SELECT} where d.id = ${id}`)[0] ?? null;
+export const obterDocumento = async (id: string) => (await sql<Documento[]>`${SELECT()} where d.id = ${id}`)[0] ?? null;
 
 export async function apagarDocumento(id: string) {
   await sql`delete from documentos where id = ${id}`;
