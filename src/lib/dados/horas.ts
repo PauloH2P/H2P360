@@ -1,7 +1,7 @@
 import "server-only";
 import { pode, podeTodos, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
-import { custoHoras, type Horas } from "@/lib/obras";
+import { CAMPOS_HORAS, FATORES_PADRAO, custoHoras, type CampoHoras, type Fatores, type Horas } from "@/lib/obras";
 import { ErroApp } from "./erros";
 
 export type Registo = Horas & {
@@ -70,7 +70,7 @@ export async function criarRegisto(eu: Quem, r: NovoRegisto) {
       if (!w) throw new ErroApp("Trabalhador inválido.");
       custoHora = w.custo_hora;
     }
-    const custo = r.tipo === "obra" ? custoHoras(r, custoHora) : null;
+    const custo = r.tipo === "obra" ? custoHoras(r, custoHora, await lerFatores()) : null;
     await tx`insert into registos_horas ${tx({ ...r, custo_hora: custoHora, custo, criado_por: eu.colaborador.id })}`;
   });
 }
@@ -82,4 +82,21 @@ export async function apagarRegisto(eu: Quem, id: string) {
   if (!pode(eu, "horas", "editar", r.criado_por)) throw new ErroApp("Só pode apagar os registos que lançou.");
   if (r.obra_estado === "fechada") throw new ErroApp("A obra está fechada: os registos já não se alteram.");
   await sql`delete from registos_horas where id = ${id}`;
+}
+
+/** Acréscimos em uso (os de origem para algum campo que falte na tabela). */
+export async function lerFatores(): Promise<Fatores> {
+  const r = await sql<{ campo: string; fator: number }[]>`select campo, fator::float8 as fator from fatores_horas`;
+  const f = { ...FATORES_PADRAO };
+  for (const x of r) if (x.campo in f) f[x.campo as CampoHoras] = x.fator;
+  return f;
+}
+
+export async function guardarFatoresBD(f: Fatores, por: string) {
+  await sql.begin(async (tx) => {
+    for (const c of CAMPOS_HORAS) {
+      await tx`insert into fatores_horas (campo, fator, atualizado_em, atualizado_por) values (${c.campo}, ${f[c.campo]}, now(), ${por})
+               on conflict (campo) do update set fator = excluded.fator, atualizado_em = now(), atualizado_por = excluded.atualizado_por`;
+    }
+  });
 }

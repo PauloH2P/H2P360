@@ -32,20 +32,20 @@ export const CAMPOS_HORAS = [
 export type CampoHoras = (typeof CAMPOS_HORAS)[number]["campo"];
 export type Horas = Record<CampoHoras, number>;
 
+export type Fatores = Record<CampoHoras, number>;
 /**
- * Fator de custo de cada tipo de hora sobre o valor/hora.
- * Por agora todas valem 1 (custo = horas × valor/hora). A confirmar com o Paulo se as extra,
- * noturnas e fins de semana devem ter acréscimo (ex.: 1,25 / 1,5).
+ * Acréscimo de cada tipo de hora sobre o valor/hora. Os valores em uso estão na tabela fatores_horas
+ * e editam-se em BACKOFFICE > Acréscimos das horas; estes são os de origem (decisão do Paulo, 2026-12-20).
  */
-export const FATORES_HORAS: Record<CampoHoras, number> = {
-  h_normal: 1, h_extra: 1, h_noturna: 1, h_sab: 1, h_sab_extra: 1, h_sab_noturna: 1, h_dom: 1, h_dom_extra: 1, h_dom_noturna: 1,
+export const FATORES_PADRAO: Fatores = {
+  h_normal: 1, h_extra: 1.38, h_noturna: 1.38, h_sab: 1.5, h_sab_extra: 1.5, h_sab_noturna: 1.5, h_dom: 1.5, h_dom_extra: 1.5, h_dom_noturna: 1.5,
 };
 
 export const totalHoras = (h: Partial<Horas>) => CAMPOS_HORAS.reduce((t, c) => t + (Number(h[c.campo]) || 0), 0);
 
-export function custoHoras(h: Partial<Horas>, custoHora: number | null): number | null {
+export function custoHoras(h: Partial<Horas>, custoHora: number | null, fatores: Fatores = FATORES_PADRAO): number | null {
   if (custoHora == null) return null;
-  const ponderadas = CAMPOS_HORAS.reduce((t, c) => t + (Number(h[c.campo]) || 0) * FATORES_HORAS[c.campo], 0);
+  const ponderadas = CAMPOS_HORAS.reduce((t, c) => t + (Number(h[c.campo]) || 0) * fatores[c.campo], 0);
   return Math.round(ponderadas * custoHora * 100) / 100;
 }
 

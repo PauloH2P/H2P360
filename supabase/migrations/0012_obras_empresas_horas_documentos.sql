@@ -167,10 +167,25 @@ create unique index if not exists registos_horas_unico on public.registos_horas
 create index if not exists registos_horas_obra on public.registos_horas (obra_id, data);
 create index if not exists registos_horas_data on public.registos_horas (data);
 
+-- Acréscimos de cada tipo de hora sobre o valor/hora (BACKOFFICE > Acréscimos das horas).
+-- DECISÃO Paulo 2026-12-20: extra e noturna 1,38×; fim de semana 1,5×.
+create table if not exists public.fatores_horas (
+  campo text primary key check (campo in ('h_normal', 'h_extra', 'h_noturna', 'h_sab', 'h_sab_extra', 'h_sab_noturna', 'h_dom', 'h_dom_extra', 'h_dom_noturna')),
+  fator numeric(4,2) not null check (fator between 0 and 5),
+  atualizado_em timestamptz not null default now(),
+  atualizado_por uuid references public.colaboradores(id) on delete set null
+);
+insert into public.fatores_horas (campo, fator) values
+  ('h_normal', 1), ('h_extra', 1.38), ('h_noturna', 1.38),
+  ('h_sab', 1.5), ('h_sab_extra', 1.5), ('h_sab_noturna', 1.5),
+  ('h_dom', 1.5), ('h_dom_extra', 1.5), ('h_dom_noturna', 1.5)
+on conflict (campo) do nothing;
+
 -- ---------- Acesso da app ----------
 grant select, insert, update, delete on public.empresas, public.trabalhadores, public.obras, public.obra_empresas,
   public.documentos, public.registos_horas to h2p360_app;
 grant select on public.tipos_documento to h2p360_app;
+grant select, update on public.fatores_horas to h2p360_app;
 do $$
 declare t text;
 begin
@@ -180,6 +195,10 @@ begin
       execute format('create policy app_tudo on public.%I for all to h2p360_app using (true) with check (true)', t);
     end if;
   end loop;
+  alter table public.fatores_horas enable row level security;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'fatores_horas' and policyname = 'app_tudo') then
+    create policy app_tudo on public.fatores_horas for all to h2p360_app using (true) with check (true);
+  end if;
   alter table public.tipos_documento enable row level security;
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'tipos_documento' and policyname = 'app_ler') then
     create policy app_ler on public.tipos_documento for select to h2p360_app using (true);
@@ -227,7 +246,8 @@ select v.area, v.rotulo, v.pagina, v.modulo, v.ordem,
     ('producao', 'Registo de horas', 'horas', 'horas', 15),
     ('producao', 'Subempreiteiros', 'subempreiteiros', 'empresas', 50),
     ('comercial', 'Clientes e donos de obra', 'clientes', 'empresas', 30),
-    ('qas', 'Documentos e registos', 'documentos', 'qas', 30)
+    ('qas', 'Documentos e registos', 'documentos', 'qas', 30),
+    ('backoffice', 'Acréscimos das horas', 'fatores-horas', 'custos', 35)
   ) as v(area, rotulo, pagina, modulo, ordem)
  where exists (select 1 from public.menu_areas a where a.codigo = v.area)
    and not exists (select 1 from public.menu_itens m where m.pagina = v.pagina);
@@ -237,3 +257,8 @@ update public.menu_itens m
    set perfis = coalesce((select array_agg(p.codigo order by p.ordem) from public.perfis p
                            where exists (select 1 from public.permissoes x where x.perfil_codigo = p.codigo and x.modulo = m.modulo and x.acao = 'ver')), '{ADMIN}')
  where m.pagina in ('obras', 'horas', 'subempreiteiros', 'clientes');
+-- Acréscimos das horas: quem gere custos com âmbito "todos".
+update public.menu_itens m
+   set perfis = coalesce((select array_agg(p.codigo order by p.ordem) from public.perfis p
+                           where exists (select 1 from public.permissoes x where x.perfil_codigo = p.codigo and x.modulo = 'custos' and x.acao = 'gerir' and x.ambito = 'todos')), '{ADMIN}')
+ where m.pagina = 'fatores-horas';

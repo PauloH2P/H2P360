@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
   apagarDocumentoAcao, apagarHoras, guardarDocumento, guardarEmpresa, guardarObra, guardarTrabalhador, juntarSubempreiteiroAcao,
-  lancarHoras, retirarSubempreiteiroAcao,
+  guardarFatores, lancarHoras, retirarSubempreiteiroAcao,
 } from "@/app/(app)/acoes-obras";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
@@ -328,6 +328,37 @@ export function BotaoApagarHoras({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <button className="text-xs text-negative hover:underline" disabled={pendente} aria-label="Apagar registo">Apagar</button>
       {estado.erro && <span className="ml-2 text-xs text-negative">{estado.erro}</span>}
+    </form>
+  );
+}
+
+// ---------- Acréscimos das horas ----------
+
+export function FormFatores({ fatores }: { fatores: Record<string, number> }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarFatores, {});
+  const dias = ["Dia útil", "Sábado", "Domingo"] as const;
+  return (
+    <form onSubmit={semReiniciar(acao)} className="space-y-3">
+      <table className="tabela max-w-xl">
+        <thead><tr><th /><th>Normais</th><th>Extra</th><th>Noturnas</th></tr></thead>
+        <tbody>
+          {dias.map((d) => (
+            <tr key={d}>
+              <td className="font-medium">{d}</td>
+              {CAMPOS_HORAS.filter((c) => c.dia === d).map((c) => (
+                <td key={c.campo}>
+                  <input name={c.campo} inputMode="decimal" defaultValue={String(fatores[c.campo]).replace(".", ",")}
+                         aria-label={`${d}, ${c.tipo}`} className="campo w-24 tabular-nums" required />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex items-center gap-3">
+        <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : "Guardar"}</button>
+        <Msg e={estado} />
+      </div>
     </form>
   );
 }

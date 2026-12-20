@@ -10,6 +10,7 @@ export const PAGINAS = {
   clientes: { href: "/clientes", nome: "Clientes e donos de obra", modulo: "empresas", soTodos: "ver" },
   subempreiteiros: { href: "/subempreiteiros", nome: "Subempreiteiros", modulo: "empresas", soTodos: "ver" },
   documentos: { href: "/documentos", nome: "Documentos e registos", modulo: "qas", rotuloProprio: "Os meus documentos" },
+  "fatores-horas": { href: "/fatores-horas", nome: "Acréscimos das horas", modulo: "custos", soTodos: "gerir" },
   ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", rotuloProprio: "As minhas ferramentas" },
   viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", rotuloProprio: "A minha viatura" },
   colaboradores: { href: "/colaboradores", nome: "Colaboradores", modulo: "utilizadores", soTodos: "ver" },
@@ -48,7 +49,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
     ["financeiro", "Custos e margem por obra", null, "custos"], ["financeiro", "Faturação", null, "autos"],
     ["backoffice", "Colaboradores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
-    ["backoffice", "Segurança", "seguranca", "seguranca"],
+    ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Acréscimos das horas", "fatores-horas", "custos"],
     ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
   ];
   return {

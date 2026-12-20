@@ -11,7 +11,7 @@ import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro } from "@/lib/dados/obras";
 import { atualizarEmpresa, criarEmpresa, guardarTrabalhadorBD } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
-import { apagarRegisto, criarRegisto } from "@/lib/dados/horas";
+import { apagarRegisto, criarRegisto, guardarFatoresBD } from "@/lib/dados/horas";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, nifValido, totalHoras } from "@/lib/obras";
 import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
@@ -285,4 +285,26 @@ export async function apagarHoras(_: Resultado, fd: FormData): Promise<Resultado
   }
   revalidatePath("/horas");
   return { ok: "Registo apagado." };
+}
+
+// ---------- Acréscimos das horas (BACKOFFICE) ----------
+
+const fator = z.preprocess(numero, z.number({ error: "Fator inválido." }).min(0, "Fator negativo.").max(5, "Fator máximo 5.")
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Use no máximo 2 casas decimais."));
+const esquemaFatores = z.object(Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, fator])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof fator>);
+
+export async function guardarFatores(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("custos", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaFatores, fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarFatoresBD(v.dados, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("fatores_horas_alterados", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: v.dados });
+  revalidatePath("/fatores-horas");
+  return { ok: "Acréscimos guardados. Valem para as horas lançadas a partir de agora." };
 }

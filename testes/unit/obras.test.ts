@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { custoHoras, diasDoMes, diaSemana, estadoDocumento, mesValido, nifValido, totalHoras } from "@/lib/obras";
+import { FATORES_PADRAO, custoHoras, diasDoMes, diaSemana, estadoDocumento, mesValido, nifValido, totalHoras } from "@/lib/obras";
 import { menuPara } from "@/lib/menu";
 import type { Permissoes } from "@/lib/permissoes";
 
@@ -20,7 +20,10 @@ describe("obras, documentos e horas", () => {
   it("soma as 9 colunas de horas e calcula o custo", () => {
     const h = { h_normal: 8, h_extra: 1.5, h_sab: 0 };
     expect(totalHoras(h)).toBe(9.5);
-    expect(custoHoras(h, 12.5)).toBe(118.75);
+    expect(custoHoras(h, 12.5, { ...FATORES_PADRAO, h_extra: 1 })).toBe(118.75);
+    // acréscimos de origem: extra 1,38×, fim de semana 1,5×
+    expect(custoHoras(h, 12.5)).toBe(125.88);
+    expect(custoHoras({ h_sab: 4 }, 10)).toBe(60);
     expect(custoHoras(h, null)).toBeNull();
   });
   it("mês: só AAAA-MM dentro de ± 2 anos", () => {
