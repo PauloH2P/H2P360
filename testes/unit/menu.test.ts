@@ -14,8 +14,8 @@ describe("menu", () => {
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["As minhas ferramentas", "A minha viatura"]);
   });
   it("área sem páginas prontas aponta para /modulo/<id>", () => {
-    const m = menu(quem({ "qas.ver": "todos" }));
-    expect(m[0]).toMatchObject({ id: "qas", href: "/modulo/qas" });
+    const m = menu(quem({ "mapas.ver": "todos" }));
+    expect(m[0]).toMatchObject({ id: "comercial", href: "/modulo/comercial" });
     expect(m[0].itens.every((i) => i.href === null)).toBe(true);
   });
   it("Utilizadores e Menus exigem gerir com âmbito todos", () => {
