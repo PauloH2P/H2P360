@@ -1,16 +1,8 @@
-// H2P360 — esquema da base de dados para Microsoft SQL Server (fase 1).
-//
-// Regras de conversão a partir das migrações Postgres (supabase/migrations):
-//   uuid         -> @db.UniqueIdentifier, gerado pela app (uuid())
-//   enum         -> String curto; os valores válidos estão em src/lib/permissoes e src/lib/validacao (zod)
-//   timestamptz  -> DateTime @db.DateTime2, sempre em UTC
-//   text         -> String @db.NVarChar(n)   (NVarChar(Max) para textos longos)
-//   jsonb        -> String @db.NVarChar(Max) com JSON (o SQL Server não tem tipo JSON no Prisma)
-//   RLS          -> não existe: todas as regras de acesso estão na app (src/lib/permissoes)
-//
-// Tabelas novas nesta fase: perfis, permissoes (iguais à migração 0007 do PR 3) e obras.
-// Níveis de acesso: 4 perfis (ADMIN, PRODUCAO, ENCARREGADO, COLABORADOR), um por pessoa;
-// âmbito proprio | todos. Fonte de verdade: supabase/migrations/0007_perfis_permissoes.sql e src/lib/permissoes.ts.
+// H2P360 — esquema para Microsoft SQL Server.
+// GERADO por scripts/sqlserver/gerar-schema-prisma.sh a partir de supabase/migrations (fonte de verdade).
+// Não editar à mão: alterar a migração Postgres e voltar a gerar.
+// Índices filtrados, vistas e regras que o Prisma não exprime estão em prisma/sqlserver-extra.sql.
+// Não há RLS no SQL Server: todas as regras de acesso estão na app (src/lib/permissoes.ts).
 
 generator client {
   provider = "prisma-client"
@@ -21,300 +13,614 @@ datasource db {
   provider = "sqlserver"
 }
 
-// ---------------------------------------------------------------------------
-// Pessoas, contas e níveis de acesso
-// ---------------------------------------------------------------------------
+model artigos {
+  id                  String             @id @default(uuid()) @db.UniqueIdentifier
+  referencia          String             @unique @db.NVarChar(450)
+  designacao          String             @db.NVarChar(1000)
+  familia_codigo      String?            @db.NVarChar(450)
+  unidade             String             @default("un") @db.NVarChar(1000)
+  preco_custo         Decimal?           @db.Decimal(12, 4)
+  preco_atualizado_em DateTime?          @db.Date
+  visivel_app         Boolean            @default(true)
+  ativo               Boolean            @default(true)
+  created_at          DateTime           @default(now()) @db.DateTime2
+  updated_at          DateTime           @default(now()) @updatedAt @db.DateTime2
+  familias            familias?          @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
+  encomenda_linhas    encomenda_linhas[]
 
-model Colaborador {
-  id        String   @id @default(uuid()) @db.UniqueIdentifier
-  nome      String   @db.NVarChar(200)
-  email     String?  @unique @db.NVarChar(320)
-  telefone  String?  @db.NVarChar(30)
-  funcao    String?  @db.NVarChar(100) // texto livre: "Eletricista", "Diretor de obra"…
-  ativo     Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.DateTime2
-  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime2
-
-  perfilCodigo String @default("COLABORADOR") @map("perfil_codigo") @db.VarChar(40)
-  perfil       Perfil @relation(fields: [perfilCodigo], references: [codigo], onUpdate: NoAction)
-
-  conta            Conta?
-  obrasResponsavel Obra[] @relation("responsavel_obra")
-
-  sessoes        Sessao[]
-  tokensPassword TokenPassword[]   @relation("tokens_do_colaborador")
-  tokensCriados  TokenPassword[]   @relation("tokens_criados_por")
-  eventosSeg     EventoSeguranca[]
-
-  ferramentas          Ferramenta[]
-  movFerramentaDe      MovimentoFerramenta[] @relation("mov_ferr_de")
-  movFerramentaPara    MovimentoFerramenta[] @relation("mov_ferr_para")
-  movFerramentaCriados MovimentoFerramenta[] @relation("mov_ferr_criado_por")
-
-  viaturas          Viatura[]
-  eventosViatura    EventoViatura[]
-  movViaturaDe      MovimentoViatura[] @relation("mov_viat_de")
-  movViaturaPara    MovimentoViatura[] @relation("mov_viat_para")
-  movViaturaCriados MovimentoViatura[] @relation("mov_viat_criado_por")
-
-  @@index([perfilCodigo])
-  @@map("colaboradores")
+  @@index([familia_codigo], map: "artigos_familia")
 }
 
-/// Credenciais. Com o login Microsoft 365 a password deixa de ser obrigatória:
-/// a pessoa é identificada pelo entraOid (id do utilizador no Entra ID da H2P).
-model Conta {
-  colaboradorId      String    @id @map("colaborador_id") @db.UniqueIdentifier
-  passwordHash       String?   @map("password_hash") @db.NVarChar(300)
-  entraOid           String?   @unique @map("entra_oid") @db.UniqueIdentifier
-  falhasSeguidas     Int       @default(0) @map("falhas_seguidas")
-  bloqueadaAte       DateTime? @map("bloqueada_ate") @db.DateTime2
-  passwordAlteradaEm DateTime  @default(now()) @map("password_alterada_em") @db.DateTime2
-  ultimoAcesso       DateTime? @map("ultimo_acesso") @db.DateTime2
-  criadaEm           DateTime  @default(now()) @map("criada_em") @db.DateTime2
+model colaboradores {
+  id                                                                             String                      @id @default(uuid()) @db.UniqueIdentifier
+  nome                                                                           String                      @db.NVarChar(1000)
+  email                                                                          String?                     @db.NVarChar(450)
+  telefone                                                                       String?                     @db.NVarChar(1000)
+  perfil                                                                         String                      @default("colaborador") @db.VarChar(30) // admin | colaborador
+  ativo                                                                          Boolean                     @default(true)
+  created_at                                                                     DateTime                    @default(now()) @db.DateTime2
+  updated_at                                                                     DateTime                    @default(now()) @updatedAt @db.DateTime2
+  perfil_codigo                                                                  String                      @default("COLABORADOR") @db.NVarChar(450)
+  custo_hora                                                                     Decimal?                    @db.Decimal(8, 2)
+  categoria                                                                      String?                     @db.NVarChar(1000)
+  empresa_id                                                                     String                      @db.UniqueIdentifier
+  nif                                                                            String?                     @db.NVarChar(1000)
+  notas                                                                          String?                     @db.NVarChar(Max)
+  empresas_colaboradores_empresa_idToempresas                                    empresas                    @relation("colaboradores_empresa_idToempresas", fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  perfis                                                                         perfis                      @relation(fields: [perfil_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
+  contas                                                                         contas?
+  dashboard_preferencias                                                         dashboard_preferencias?
+  documentos_obra                                                                documentos_obra[]
+  documentos_subempreiteiro                                                      documentos_subempreiteiro[]
+  documentos_trabalhador_documentos_trabalhador_colaborador_idTocolaboradores    documentos_trabalhador[]    @relation("documentos_trabalhador_colaborador_idTocolaboradores")
+  documentos_trabalhador_documentos_trabalhador_criado_porTocolaboradores        documentos_trabalhador[]    @relation("documentos_trabalhador_criado_porTocolaboradores")
+  empresas_empresas_criado_porTocolaboradores                                    empresas[]                  @relation("empresas_criado_porTocolaboradores")
+  encomendas                                                                     encomendas[]
+  eventos_seguranca                                                              eventos_seguranca[]
+  eventos_viatura                                                                eventos_viatura[]
+  fatores_horas                                                                  fatores_horas[]
+  faturas_fornecedor                                                             faturas_fornecedor[]
+  ferramentas                                                                    ferramentas[]
+  guias_entrada                                                                  guias_entrada[]
+  movimentos_ferramenta_movimentos_ferramenta_criado_porTocolaboradores          movimentos_ferramenta[]     @relation("movimentos_ferramenta_criado_porTocolaboradores")
+  movimentos_ferramenta_movimentos_ferramenta_de_colaborador_idTocolaboradores   movimentos_ferramenta[]     @relation("movimentos_ferramenta_de_colaborador_idTocolaboradores")
+  movimentos_ferramenta_movimentos_ferramenta_para_colaborador_idTocolaboradores movimentos_ferramenta[]     @relation("movimentos_ferramenta_para_colaborador_idTocolaboradores")
+  movimentos_viatura_movimentos_viatura_criado_porTocolaboradores                movimentos_viatura[]        @relation("movimentos_viatura_criado_porTocolaboradores")
+  movimentos_viatura_movimentos_viatura_de_colaborador_idTocolaboradores         movimentos_viatura[]        @relation("movimentos_viatura_de_colaborador_idTocolaboradores")
+  movimentos_viatura_movimentos_viatura_para_colaborador_idTocolaboradores       movimentos_viatura[]        @relation("movimentos_viatura_para_colaborador_idTocolaboradores")
+  obra_trabalhadores_obra_trabalhadores_colaborador_idTocolaboradores            obra_trabalhadores[]        @relation("obra_trabalhadores_colaborador_idTocolaboradores")
+  obra_trabalhadores_obra_trabalhadores_criado_porTocolaboradores                obra_trabalhadores[]        @relation("obra_trabalhadores_criado_porTocolaboradores")
+  obras_obras_criado_porTocolaboradores                                          obras[]                     @relation("obras_criado_porTocolaboradores")
+  obras_obras_diretor_obra_idTocolaboradores                                     obras[]                     @relation("obras_diretor_obra_idTocolaboradores")
+  obras_obras_encarregado_idTocolaboradores                                      obras[]                     @relation("obras_encarregado_idTocolaboradores")
+  registos_horas_registos_horas_colaborador_idTocolaboradores                    registos_horas[]            @relation("registos_horas_colaborador_idTocolaboradores")
+  registos_horas_registos_horas_criado_porTocolaboradores                        registos_horas[]            @relation("registos_horas_criado_porTocolaboradores")
+  sessoes                                                                        sessoes[]
+  tokens_password_tokens_password_colaborador_idTocolaboradores                  tokens_password[]           @relation("tokens_password_colaborador_idTocolaboradores")
+  tokens_password_tokens_password_criado_porTocolaboradores                      tokens_password[]           @relation("tokens_password_criado_porTocolaboradores")
+  viaturas                                                                       viaturas[]
 
-  colaborador Colaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
-
-  @@map("contas")
+  @@index([empresa_id], map: "colaboradores_empresa")
+  @@index([perfil_codigo], map: "colaboradores_perfil")
 }
 
-/// Perfil = conjunto de permissões. Cada pessoa tem um só perfil (colaboradores.perfil_codigo).
-model Perfil {
-  codigo    String  @id @db.VarChar(40) // ADMIN | PRODUCAO | ENCARREGADO | COLABORADOR
-  nome      String  @db.NVarChar(100)
-  descricao String? @db.NVarChar(500)
-  ordem     Int     @default(0)
-
-  permissoes    Permissao[]
-  colaboradores Colaborador[]
-
-  @@map("perfis")
+model contas {
+  colaborador_id       String        @id @db.UniqueIdentifier
+  password_hash        String        @db.NVarChar(1000)
+  falhas_seguidas      Int           @default(0)
+  bloqueada_ate        DateTime?     @db.DateTime2
+  password_alterada_em DateTime      @default(now()) @db.DateTime2
+  ultimo_acesso        DateTime?     @db.DateTime2
+  criada_em            DateTime      @default(now()) @db.DateTime2
+  colaboradores        colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
-/// Uma linha = "este perfil pode fazer AÇÃO no MÓDULO, com este ÂMBITO".
-/// modulo: ver src/lib/permissoes.ts
-/// acao:   ver | criar | editar | aprovar | anular | exportar | gerir
-/// ambito: proprio (registos criados por si ou atribuídos a si: colaborador_id, criado_por, obras.responsavel_id) | todos
-model Permissao {
-  perfilCodigo String @map("perfil_codigo") @db.VarChar(40)
-  modulo       String @db.VarChar(30)
-  acao         String @db.VarChar(20)
-  ambito       String @db.VarChar(10)
-
-  perfil Perfil @relation(fields: [perfilCodigo], references: [codigo], onDelete: Cascade)
-
-  @@id([perfilCodigo, modulo, acao])
-  @@map("permissoes")
+model dashboard_preferencias {
+  colaborador_id String        @id @db.UniqueIdentifier
+  indicadores    String        @default("[]") @db.NVarChar(Max) // lista JSON de String
+  atualizado_em  DateTime      @default(now()) @updatedAt @db.DateTime2
+  colaboradores  colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
-// ---------------------------------------------------------------------------
-// Obras
-// ---------------------------------------------------------------------------
+model documentos_obra {
+  id              String          @id @default(uuid()) @db.UniqueIdentifier
+  tipo_codigo     String          @db.NVarChar(450)
+  obra_id         String          @db.UniqueIdentifier
+  descricao       String?         @db.NVarChar(Max)
+  link            String?         @db.NVarChar(1000)
+  nome_ficheiro   String?         @db.NVarChar(1000)
+  data_emissao    DateTime?       @db.Date
+  data_validade   DateTime?       @db.Date
+  notas           String?         @db.NVarChar(Max)
+  criado_em       DateTime        @default(now()) @db.DateTime2
+  criado_por      String?         @db.UniqueIdentifier
+  colaboradores   colaboradores?  @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obras           obras           @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tipos_documento tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
 
-model Obra {
-  id            String    @id @default(uuid()) @db.UniqueIdentifier
-  codigo        String    @unique @db.VarChar(20) // IExxx
-  nome          String    @db.NVarChar(200)
-  cliente       String?   @db.NVarChar(200) // passa a FK quando existir a tabela de clientes (comercial)
-  local         String?   @db.NVarChar(200)
-  estado        String    @default("em_curso") @db.VarChar(20) // orcamento | adjudicada | em_curso | concluida | cancelada
-  responsavelId String?   @map("responsavel_id") @db.UniqueIdentifier // conta para o âmbito "proprio"
-  dataInicio    DateTime? @map("data_inicio") @db.Date
-  dataFimPrev   DateTime? @map("data_fim_prevista") @db.Date
-  valorAdjudic  Decimal?  @map("valor_adjudicado") @db.Decimal(14, 2)
-  erpRef        String?   @map("erp_ref") @db.NVarChar(50) // ligação ao PHC, quando existir
-  createdAt     DateTime  @default(now()) @map("created_at") @db.DateTime2
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.DateTime2
-
-  responsavel Colaborador? @relation("responsavel_obra", fields: [responsavelId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([estado])
-  @@index([responsavelId])
-  @@map("obras")
+  @@index([obra_id], map: "documentos_obra_obra")
 }
 
-// ---------------------------------------------------------------------------
-// Segurança (iguais às do PR 2, convertidas)
-// ---------------------------------------------------------------------------
+model documentos_subempreiteiro {
+  id              String          @id @default(uuid()) @db.UniqueIdentifier
+  tipo_codigo     String          @db.NVarChar(450)
+  empresa_id      String          @db.UniqueIdentifier
+  descricao       String?         @db.NVarChar(Max)
+  link            String?         @db.NVarChar(1000)
+  nome_ficheiro   String?         @db.NVarChar(1000)
+  data_emissao    DateTime?       @db.Date
+  data_validade   DateTime?       @db.Date
+  notas           String?         @db.NVarChar(Max)
+  criado_em       DateTime        @default(now()) @db.DateTime2
+  criado_por      String?         @db.UniqueIdentifier
+  colaboradores   colaboradores?  @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  empresas        empresas        @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tipos_documento tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
 
-model Sessao {
-  tokenHash     String   @id @map("token_hash") @db.VarChar(64)
-  colaboradorId String   @map("colaborador_id") @db.UniqueIdentifier
-  criadaEm      DateTime @default(now()) @map("criada_em") @db.DateTime2
-  expiraEm      DateTime @map("expira_em") @db.DateTime2
-  ultimoUso     DateTime @default(now()) @map("ultimo_uso") @db.DateTime2
-  ip            String?  @db.VarChar(45)
-  userAgent     String?  @map("user_agent") @db.NVarChar(500)
-
-  colaborador Colaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
-
-  @@index([colaboradorId])
-  @@index([expiraEm])
-  @@map("sessoes")
+  @@index([empresa_id], map: "documentos_sub_empresa")
 }
 
-model TokenPassword {
-  tokenHash     String    @id @map("token_hash") @db.VarChar(64)
-  colaboradorId String    @map("colaborador_id") @db.UniqueIdentifier
-  tipo          String    @db.VarChar(20) // redefinir | primeiro
-  criadoEm      DateTime  @default(now()) @map("criado_em") @db.DateTime2
-  expiraEm      DateTime  @map("expira_em") @db.DateTime2
-  usadoEm       DateTime? @map("usado_em") @db.DateTime2
-  criadoPor     String?   @map("criado_por") @db.UniqueIdentifier
+model documentos_trabalhador {
+  id                                                                 String          @id @default(uuid()) @db.UniqueIdentifier
+  tipo_codigo                                                        String          @db.NVarChar(450)
+  colaborador_id                                                     String          @db.UniqueIdentifier
+  descricao                                                          String?         @db.NVarChar(Max)
+  link                                                               String?         @db.NVarChar(1000)
+  nome_ficheiro                                                      String?         @db.NVarChar(1000)
+  data_emissao                                                       DateTime?       @db.Date
+  data_validade                                                      DateTime?       @db.Date
+  notas                                                              String?         @db.NVarChar(Max)
+  criado_em                                                          DateTime        @default(now()) @db.DateTime2
+  criado_por                                                         String?         @db.UniqueIdentifier
+  colaboradores_documentos_trabalhador_colaborador_idTocolaboradores colaboradores   @relation("documentos_trabalhador_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_documentos_trabalhador_criado_porTocolaboradores     colaboradores?  @relation("documentos_trabalhador_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tipos_documento                                                    tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
 
-  colaborador Colaborador  @relation("tokens_do_colaborador", fields: [colaboradorId], references: [id], onDelete: Cascade)
-  autor       Colaborador? @relation("tokens_criados_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([colaboradorId])
-  @@map("tokens_password")
+  @@index([colaborador_id], map: "documentos_trab_colab")
 }
 
-model EventoSeguranca {
-  id            BigInt   @id @default(autoincrement())
-  tipo          String   @db.VarChar(50)
-  nivel         String   @default("info") @db.VarChar(10) // info | aviso | critico
-  colaboradorId String?  @map("colaborador_id") @db.UniqueIdentifier
-  email         String?  @db.NVarChar(320)
-  ip            String?  @db.VarChar(45)
-  userAgent     String?  @map("user_agent") @db.NVarChar(500)
-  detalhe       String?  @db.NVarChar(Max) // JSON
-  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime2
-
-  colaborador Colaborador? @relation(fields: [colaboradorId], references: [id], onDelete: SetNull)
-
-  @@index([createdAt(sort: Desc)])
-  @@index([tipo, createdAt(sort: Desc)])
-  @@map("eventos_seguranca")
+model empresas {
+  id                                               String                      @id @default(uuid()) @db.UniqueIdentifier
+  nome                                             String                      @db.NVarChar(450)
+  nif                                              String?                     @db.NVarChar(450)
+  morada                                           String?                     @db.NVarChar(Max)
+  codigo_postal                                    String?                     @db.NVarChar(1000)
+  localidade                                       String?                     @db.NVarChar(1000)
+  email                                            String?                     @db.NVarChar(1000)
+  telefone                                         String?                     @db.NVarChar(1000)
+  contacto                                         String?                     @db.NVarChar(1000)
+  e_cliente                                        Boolean                     @default(false)
+  e_dono_obra                                      Boolean                     @default(false)
+  e_subempreiteiro                                 Boolean                     @default(false)
+  alvara                                           String?                     @db.NVarChar(1000)
+  custo_hora                                       Decimal?                    @db.Decimal(8, 2)
+  ativa                                            Boolean                     @default(true)
+  notas                                            String?                     @db.NVarChar(Max)
+  criado_em                                        DateTime                    @default(now()) @db.DateTime2
+  criado_por                                       String?                     @db.UniqueIdentifier
+  e_propria                                        Boolean                     @default(false)
+  colaboradores_colaboradores_empresa_idToempresas colaboradores[]             @relation("colaboradores_empresa_idToempresas")
+  documentos_subempreiteiro                        documentos_subempreiteiro[]
+  colaboradores_empresas_criado_porTocolaboradores colaboradores?              @relation("empresas_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obra_empresas                                    obra_empresas[]
+  obras_obras_cliente_idToempresas                 obras[]                     @relation("obras_cliente_idToempresas")
+  obras_obras_dono_obra_idToempresas               obras[]                     @relation("obras_dono_obra_idToempresas")
 }
 
-model LimitePedidos {
-  chave        String   @id @db.VarChar(200)
-  janelaInicio DateTime @default(now()) @map("janela_inicio") @db.DateTime2
-  contagem     Int      @default(0)
+model encomenda_linhas {
+  id             String        @id @default(uuid()) @db.UniqueIdentifier
+  encomenda_id   String        @db.UniqueIdentifier
+  ordem          Int           @default(0)
+  artigo_id      String?       @db.UniqueIdentifier
+  descricao      String        @db.NVarChar(Max)
+  unidade        String        @default("un") @db.NVarChar(1000)
+  quantidade     Decimal       @db.Decimal(12, 3)
+  preco_unitario Decimal       @default(0) @db.Decimal(12, 4)
+  desconto_pct   Decimal       @default(0) @db.Decimal(5, 2)
+  total          Decimal?      @db.Decimal(14, 2) // calculado pela app (no Postgres: round(((quantidade * preco_unitario) * ((1)::numeric - (desconto_pct / (100)::numeric))), 2))
+  artigos        artigos?      @relation(fields: [artigo_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  encomendas     encomendas    @relation(fields: [encomenda_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  guia_linhas    guia_linhas[]
 
-  @@map("limites_pedidos")
+  @@index([encomenda_id, ordem], map: "encomenda_linhas_enc")
 }
 
-// ---------------------------------------------------------------------------
-// Máquinas e ferramentas
-// ---------------------------------------------------------------------------
+model encomendas {
+  id                    String               @id @default(uuid()) @db.UniqueIdentifier
+  ano                   Int                  @db.SmallInt
+  numero                Int
+  obra_id               String?              @db.UniqueIdentifier
+  fornecedor_id         String               @db.UniqueIdentifier
+  data                  DateTime             @default(now()) @db.Date
+  data_entrega_prevista DateTime?            @db.Date
+  local_entrega         String?              @db.NVarChar(1000)
+  contacto_obra         String?              @db.NVarChar(1000)
+  condicoes             String?              @db.NVarChar(Max)
+  estado                String               @default("rascunho") @db.NVarChar(450)
+  enviada_em            DateTime?            @db.DateTime2
+  notas                 String?              @db.NVarChar(Max)
+  criado_por            String?              @db.UniqueIdentifier
+  created_at            DateTime             @default(now()) @db.DateTime2
+  updated_at            DateTime             @default(now()) @updatedAt @db.DateTime2
+  encomenda_linhas      encomenda_linhas[]
+  colaboradores         colaboradores?       @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fornecedores          fornecedores         @relation(fields: [fornecedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obras                 obras?               @relation(fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  faturas_fornecedor    faturas_fornecedor[]
+  guias_entrada         guias_entrada[]
 
-model Ferramenta {
-  id            String    @id @default(uuid()) @db.UniqueIdentifier
-  nInventario   String?   @unique @map("n_inventario") @db.NVarChar(50)
-  marca         String?   @db.NVarChar(100)
-  prefixo       String?   @db.NVarChar(20)
-  nSerie        String?   @map("n_serie") @db.NVarChar(100)
-  refProduto    String?   @map("ref_produto") @db.NVarChar(100)
-  nome          String    @db.NVarChar(200)
-  categoria     String?   @db.NVarChar(100)
-  garantia      String?   @db.NVarChar(100)
-  dataCompra    DateTime? @map("data_compra") @db.Date
-  etiqueta      String?   @db.NVarChar(100)
-  notas         String?   @db.NVarChar(Max)
-  estado        String    @default("ativa") @db.VarChar(20) // ativa | avariada | em_reparacao | abatida | perdida
-  colaboradorId String?   @map("colaborador_id") @db.UniqueIdentifier
-  atribuidaEm   DateTime? @map("atribuida_em") @db.DateTime2
-  createdAt     DateTime  @default(now()) @map("created_at") @db.DateTime2
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.DateTime2
-
-  colaborador Colaborador?          @relation(fields: [colaboradorId], references: [id], onDelete: SetNull)
-  movimentos  MovimentoFerramenta[]
-
-  @@index([colaboradorId])
-  @@index([estado])
-  @@map("ferramentas")
+  @@unique([ano, numero])
+  @@index([estado, data(sort: Desc)], map: "encomendas_estado")
+  @@index([fornecedor_id], map: "encomendas_fornecedor")
+  @@index([obra_id], map: "encomendas_obra")
 }
 
-model MovimentoFerramenta {
-  id                BigInt   @id @default(autoincrement())
-  ferramentaId      String   @map("ferramenta_id") @db.UniqueIdentifier
-  tipo              String   @db.VarChar(20) // registo | atribuicao | transferencia | devolucao | estado
-  deColaboradorId   String?  @map("de_colaborador_id") @db.UniqueIdentifier
-  paraColaboradorId String?  @map("para_colaborador_id") @db.UniqueIdentifier
-  notas             String?  @db.NVarChar(Max)
-  criadoPor         String?  @map("criado_por") @db.UniqueIdentifier
-  createdAt         DateTime @default(now()) @map("created_at") @db.DateTime2
+model eventos_seguranca {
+  id             BigInt         @id @default(autoincrement())
+  tipo           String         @db.NVarChar(450)
+  nivel          String         @default("info") @db.NVarChar(1000)
+  colaborador_id String?        @db.UniqueIdentifier
+  email          String?        @db.NVarChar(1000)
+  ip             String?        @db.NVarChar(1000)
+  user_agent     String?        @db.NVarChar(1000)
+  detalhe        String?        @db.NVarChar(Max) // JSON
+  created_at     DateTime       @default(now()) @db.DateTime2
+  colaboradores  colaboradores? @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
-  // O SQL Server não aceita vários caminhos de ON DELETE para a mesma tabela:
-  // só a ferramenta apaga em cascata; os colaboradores ficam NoAction (desativam-se, não se apagam).
-  ferramenta Ferramenta   @relation(fields: [ferramentaId], references: [id], onDelete: Cascade)
-  de         Colaborador? @relation("mov_ferr_de", fields: [deColaboradorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  para       Colaborador? @relation("mov_ferr_para", fields: [paraColaboradorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  autor      Colaborador? @relation("mov_ferr_criado_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([ferramentaId, createdAt(sort: Desc)])
-  @@map("movimentos_ferramenta")
+  @@index([created_at(sort: Desc)], map: "eventos_seguranca_data")
+  @@index([tipo, created_at(sort: Desc)], map: "eventos_seguranca_tipo")
 }
 
-// ---------------------------------------------------------------------------
-// Frota
-// ---------------------------------------------------------------------------
+model eventos_viatura {
+  id            BigInt         @id @default(autoincrement())
+  viatura_id    String         @db.UniqueIdentifier
+  tipo          String         @db.VarChar(30) // km | revisao | inspecao | reparacao | pneus | avaria | seguro | iuc | nota
+  data          DateTime       @default(now()) @db.Date
+  km            Int?
+  custo         Decimal?       @db.Decimal(10, 2)
+  descricao     String?        @db.NVarChar(Max)
+  criado_por    String?        @db.UniqueIdentifier
+  created_at    DateTime       @default(now()) @db.DateTime2
+  colaboradores colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  viaturas      viaturas       @relation(fields: [viatura_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-model Viatura {
-  id               String    @id @default(uuid()) @db.UniqueIdentifier
-  matricula        String    @unique @db.VarChar(12)
-  marca            String?   @db.NVarChar(100)
-  modelo           String?   @db.NVarChar(100)
-  dataMatricula    DateTime? @map("data_matricula") @db.Date
-  mesIuc           Int?      @map("mes_iuc") @db.TinyInt // 1..12 (validado na app)
-  dataAquisicao    DateTime? @map("data_aquisicao") @db.Date
-  kmAquisicao      Int?      @map("km_aquisicao")
-  kmAtual          Int?      @map("km_atual")
-  kmProximaRevisao Int?      @map("km_proxima_revisao")
-  dataProximaIpo   DateTime? @map("data_proxima_ipo") @db.Date
-  dataSeguro       DateTime? @map("data_seguro") @db.Date
-  estado           String    @default("ativa") @db.VarChar(20) // ativa | inativa | vendida | abatida
-  colaboradorId    String?   @map("colaborador_id") @db.UniqueIdentifier
-  localizacao      String?   @db.NVarChar(100)
-  atribuidaEm      DateTime? @map("atribuida_em") @db.DateTime2
-  notas            String?   @db.NVarChar(Max)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.DateTime2
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.DateTime2
-
-  colaborador Colaborador?       @relation(fields: [colaboradorId], references: [id], onDelete: SetNull)
-  eventos     EventoViatura[]
-  movimentos  MovimentoViatura[]
-
-  @@index([colaboradorId])
-  @@map("viaturas")
+  @@index([viatura_id, data(sort: Desc)])
 }
 
-model EventoViatura {
-  id        BigInt   @id @default(autoincrement())
-  viaturaId String   @map("viatura_id") @db.UniqueIdentifier
-  tipo      String   @db.VarChar(20) // km | revisao | inspecao | reparacao | pneus | avaria | seguro | iuc | nota
-  data      DateTime @default(now()) @db.Date
-  km        Int?
-  custo     Decimal? @db.Decimal(10, 2)
-  descricao String?  @db.NVarChar(Max)
-  criadoPor String?  @map("criado_por") @db.UniqueIdentifier
-  createdAt DateTime @default(now()) @map("created_at") @db.DateTime2
-
-  viatura Viatura      @relation(fields: [viaturaId], references: [id], onDelete: Cascade)
-  autor   Colaborador? @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@index([viaturaId, data(sort: Desc)])
-  @@map("eventos_viatura")
+model familias {
+  codigo              String                @id @db.NVarChar(450)
+  nome                String                @db.NVarChar(1000)
+  ativa               Boolean               @default(true)
+  created_at          DateTime              @default(now()) @db.DateTime2
+  artigos             artigos[]
+  fornecedor_familias fornecedor_familias[]
 }
 
-model MovimentoViatura {
-  id                BigInt   @id @default(autoincrement())
-  viaturaId         String   @map("viatura_id") @db.UniqueIdentifier
-  data              DateTime @default(now()) @db.DateTime2
-  deColaboradorId   String?  @map("de_colaborador_id") @db.UniqueIdentifier
-  paraColaboradorId String?  @map("para_colaborador_id") @db.UniqueIdentifier
-  paraTexto         String?  @map("para_texto") @db.NVarChar(200)
-  km                Int?
-  notas             String?  @db.NVarChar(Max)
-  criadoPor         String?  @map("criado_por") @db.UniqueIdentifier
-  createdAt         DateTime @default(now()) @map("created_at") @db.DateTime2
+model fatores_horas {
+  campo          String         @id @db.NVarChar(450)
+  fator          Decimal        @db.Decimal(4, 2)
+  atualizado_em  DateTime       @default(now()) @updatedAt @db.DateTime2
+  atualizado_por String?        @db.UniqueIdentifier
+  colaboradores  colaboradores? @relation(fields: [atualizado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
 
-  viatura Viatura      @relation(fields: [viaturaId], references: [id], onDelete: Cascade)
-  de      Colaborador? @relation("mov_viat_de", fields: [deColaboradorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  para    Colaborador? @relation("mov_viat_para", fields: [paraColaboradorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  autor   Colaborador? @relation("mov_viat_criado_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+model faturas_fornecedor {
+  id            String         @id @default(uuid()) @db.UniqueIdentifier
+  encomenda_id  String         @db.UniqueIdentifier
+  numero        String         @db.NVarChar(450)
+  data          DateTime       @db.Date
+  valor         Decimal        @db.Decimal(14, 2)
+  notas         String?        @db.NVarChar(Max)
+  criado_por    String?        @db.UniqueIdentifier
+  created_at    DateTime       @default(now()) @db.DateTime2
+  colaboradores colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  encomendas    encomendas     @relation(fields: [encomenda_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([viaturaId, data(sort: Desc)])
-  @@map("movimentos_viatura")
+  @@unique([encomenda_id, numero])
+}
+
+model ferramentas {
+  id                    String                  @id @default(uuid()) @db.UniqueIdentifier
+  n_inventario          String?                 @db.NVarChar(450)
+  marca                 String?                 @db.NVarChar(1000)
+  prefixo               String?                 @db.NVarChar(1000)
+  n_serie               String?                 @db.NVarChar(1000)
+  ref_produto           String?                 @db.NVarChar(1000)
+  nome                  String                  @db.NVarChar(1000)
+  categoria             String?                 @db.NVarChar(450)
+  garantia              String?                 @db.NVarChar(1000)
+  data_compra           DateTime?               @db.Date
+  etiqueta              String?                 @db.NVarChar(1000)
+  notas                 String?                 @db.NVarChar(Max)
+  estado                String                  @default("ativa") @db.VarChar(30) // ativa | avariada | em_reparacao | abatida | perdida
+  colaborador_id        String?                 @db.UniqueIdentifier
+  atribuida_em          DateTime?               @db.DateTime2
+  created_at            DateTime                @default(now()) @db.DateTime2
+  updated_at            DateTime                @default(now()) @updatedAt @db.DateTime2
+  colaboradores         colaboradores?          @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  movimentos_ferramenta movimentos_ferramenta[]
+
+  @@index([categoria])
+  @@index([colaborador_id])
+}
+
+model fornecedor_familias {
+  fornecedor_id  String       @db.UniqueIdentifier
+  familia_codigo String       @db.NVarChar(450)
+  familias       familias     @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
+  fornecedores   fornecedores @relation(fields: [fornecedor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([fornecedor_id, familia_codigo])
+  @@index([familia_codigo], map: "fornecedor_familias_fam")
+}
+
+model fornecedores {
+  id                  String                @id @default(uuid()) @db.UniqueIdentifier
+  codigo_erp          String?               @db.NVarChar(450)
+  nome                String                @db.NVarChar(450)
+  nif                 String?               @db.NVarChar(450)
+  email               String?               @db.NVarChar(1000)
+  telemovel           String?               @db.NVarChar(1000)
+  telefone            String?               @db.NVarChar(1000)
+  contacto            String?               @db.NVarChar(1000)
+  morada              String?               @db.NVarChar(Max)
+  codigo_postal       String?               @db.NVarChar(1000)
+  localidade          String?               @db.NVarChar(1000)
+  condicoes_pagamento String?               @db.NVarChar(Max)
+  ativo               Boolean               @default(true)
+  notas               String?               @db.NVarChar(Max)
+  created_at          DateTime              @default(now()) @db.DateTime2
+  updated_at          DateTime              @default(now()) @updatedAt @db.DateTime2
+  encomendas          encomendas[]
+  fornecedor_familias fornecedor_familias[]
+}
+
+model guia_linhas {
+  guia_id          String           @db.UniqueIdentifier
+  linha_id         String           @db.UniqueIdentifier
+  quantidade       Decimal          @db.Decimal(12, 3)
+  guias_entrada    guias_entrada    @relation(fields: [guia_id], references: [id], onDelete: NoAction, onUpdate: NoAction) // sem cascata no SQL Server
+  encomenda_linhas encomenda_linhas @relation(fields: [linha_id], references: [id], onDelete: NoAction, onUpdate: NoAction) // sem cascata no SQL Server
+
+  @@id([guia_id, linha_id])
+  @@index([linha_id], map: "guia_linhas_linha")
+}
+
+model guias_entrada {
+  id            String         @id @default(uuid()) @db.UniqueIdentifier
+  encomenda_id  String         @db.UniqueIdentifier
+  numero_guia   String         @db.NVarChar(450)
+  data          DateTime       @default(now()) @db.Date
+  notas         String?        @db.NVarChar(Max)
+  criado_por    String?        @db.UniqueIdentifier
+  created_at    DateTime       @default(now()) @db.DateTime2
+  guia_linhas   guia_linhas[]
+  colaboradores colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  encomendas    encomendas     @relation(fields: [encomenda_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([encomenda_id, numero_guia])
+}
+
+model limites_pedidos {
+  chave         String   @id @db.NVarChar(450)
+  janela_inicio DateTime @default(now()) @db.DateTime2
+  contagem      Int      @default(0)
+}
+
+model menu_areas {
+  codigo     String       @id @db.NVarChar(450)
+  rotulo     String       @db.NVarChar(1000)
+  titulo     String       @db.NVarChar(1000)
+  ordem      Int          @default(0)
+  visivel    Boolean      @default(true)
+  menu_itens menu_itens[]
+}
+
+model menu_itens {
+  id            String     @id @default(uuid()) @db.UniqueIdentifier
+  area_codigo   String     @db.NVarChar(450)
+  rotulo        String     @db.NVarChar(1000)
+  pagina        String?    @db.NVarChar(450)
+  modulo        String     @db.NVarChar(1000)
+  ordem         Int        @default(0)
+  visivel       Boolean    @default(true)
+  atualizado_em DateTime   @default(now()) @updatedAt @db.DateTime2
+  perfis        String     @default("[\"ADMIN\"]") @db.NVarChar(Max) // lista JSON de String
+  menu_areas    menu_areas @relation(fields: [area_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([area_codigo, ordem], map: "menu_itens_area")
+}
+
+model movimentos_ferramenta {
+  id                                                                     BigInt         @id @default(autoincrement())
+  ferramenta_id                                                          String         @db.UniqueIdentifier
+  tipo                                                                   String         @db.VarChar(30) // registo | atribuicao | transferencia | devolucao | estado
+  de_colaborador_id                                                      String?        @db.UniqueIdentifier
+  para_colaborador_id                                                    String?        @db.UniqueIdentifier
+  notas                                                                  String?        @db.NVarChar(Max)
+  criado_por                                                             String?        @db.UniqueIdentifier
+  created_at                                                             DateTime       @default(now()) @db.DateTime2
+  colaboradores_movimentos_ferramenta_criado_porTocolaboradores          colaboradores? @relation("movimentos_ferramenta_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_movimentos_ferramenta_de_colaborador_idTocolaboradores   colaboradores? @relation("movimentos_ferramenta_de_colaborador_idTocolaboradores", fields: [de_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ferramentas                                                            ferramentas    @relation(fields: [ferramenta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  colaboradores_movimentos_ferramenta_para_colaborador_idTocolaboradores colaboradores? @relation("movimentos_ferramenta_para_colaborador_idTocolaboradores", fields: [para_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([ferramenta_id, created_at(sort: Desc)])
+}
+
+model movimentos_viatura {
+  id                                                                  BigInt         @id @default(autoincrement())
+  viatura_id                                                          String         @db.UniqueIdentifier
+  data                                                                DateTime       @default(now()) @db.DateTime2
+  de_colaborador_id                                                   String?        @db.UniqueIdentifier
+  para_colaborador_id                                                 String?        @db.UniqueIdentifier
+  para_texto                                                          String?        @db.NVarChar(Max)
+  km                                                                  Int?
+  notas                                                               String?        @db.NVarChar(Max)
+  criado_por                                                          String?        @db.UniqueIdentifier
+  created_at                                                          DateTime       @default(now()) @db.DateTime2
+  colaboradores_movimentos_viatura_criado_porTocolaboradores          colaboradores? @relation("movimentos_viatura_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_movimentos_viatura_de_colaborador_idTocolaboradores   colaboradores? @relation("movimentos_viatura_de_colaborador_idTocolaboradores", fields: [de_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_movimentos_viatura_para_colaborador_idTocolaboradores colaboradores? @relation("movimentos_viatura_para_colaborador_idTocolaboradores", fields: [para_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  viaturas                                                            viaturas       @relation(fields: [viatura_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([viatura_id, data(sort: Desc)])
+}
+
+model obra_empresas {
+  obra_id          String   @db.UniqueIdentifier
+  empresa_id       String   @db.UniqueIdentifier
+  trabalhos        String?  @db.NVarChar(1000)
+  valor_contratado Decimal? @db.Decimal(14, 2)
+  criado_em        DateTime @default(now()) @db.DateTime2
+  empresas         empresas @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obras            obras    @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([obra_id, empresa_id])
+}
+
+model obra_trabalhadores {
+  obra_id                                                        String         @db.UniqueIdentifier
+  colaborador_id                                                 String         @db.UniqueIdentifier
+  funcao                                                         String?        @db.NVarChar(1000)
+  criado_em                                                      DateTime       @default(now()) @db.DateTime2
+  criado_por                                                     String?        @db.UniqueIdentifier
+  colaboradores_obra_trabalhadores_colaborador_idTocolaboradores colaboradores  @relation("obra_trabalhadores_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_obra_trabalhadores_criado_porTocolaboradores     colaboradores? @relation("obra_trabalhadores_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obras                                                          obras          @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([obra_id, colaborador_id])
+  @@index([colaborador_id], map: "obra_trabalhadores_colab")
+}
+
+model obras {
+  id                                                 String               @id @default(uuid()) @db.UniqueIdentifier
+  codigo                                             String               @unique @db.NVarChar(450)
+  nome                                               String               @db.NVarChar(1000)
+  cliente_id                                         String?              @db.UniqueIdentifier
+  dono_obra_id                                       String?              @db.UniqueIdentifier
+  morada                                             String?              @db.NVarChar(Max)
+  localidade                                         String?              @db.NVarChar(1000)
+  diretor_obra_id                                    String?              @db.UniqueIdentifier
+  encarregado_id                                     String?              @db.UniqueIdentifier
+  estado                                             String               @default("em_curso") @db.NVarChar(450)
+  data_adjudicacao                                   DateTime?            @db.Date
+  data_inicio                                        DateTime?            @db.Date
+  data_fim_prevista                                  DateTime?            @db.Date
+  data_fecho                                         DateTime?            @db.Date
+  valor_adjudicado                                   Decimal?             @db.Decimal(14, 2)
+  margem_prevista_pct                                Decimal?             @db.Decimal(5, 2)
+  pasta_sharepoint                                   String?              @db.NVarChar(1000)
+  notas                                              String?              @db.NVarChar(Max)
+  criado_em                                          DateTime             @default(now()) @db.DateTime2
+  criado_por                                         String?              @db.UniqueIdentifier
+  documentos_obra                                    documentos_obra[]
+  encomendas                                         encomendas[]
+  obra_empresas                                      obra_empresas[]
+  obra_trabalhadores                                 obra_trabalhadores[]
+  empresas_obras_cliente_idToempresas                empresas?            @relation("obras_cliente_idToempresas", fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_obras_criado_porTocolaboradores      colaboradores?       @relation("obras_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_obras_diretor_obra_idTocolaboradores colaboradores?       @relation("obras_diretor_obra_idTocolaboradores", fields: [diretor_obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  empresas_obras_dono_obra_idToempresas              empresas?            @relation("obras_dono_obra_idToempresas", fields: [dono_obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_obras_encarregado_idTocolaboradores  colaboradores?       @relation("obras_encarregado_idTocolaboradores", fields: [encarregado_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  registos_horas                                     registos_horas[]
+
+  @@index([estado], map: "obras_estado")
+}
+
+model perfis {
+  codigo        String          @id @db.NVarChar(450)
+  nome          String          @db.NVarChar(1000)
+  descricao     String?         @db.NVarChar(Max)
+  ordem         Int             @default(0)
+  colaboradores colaboradores[]
+  permissoes    permissoes[]
+}
+
+model permissoes {
+  perfil_codigo String @db.NVarChar(450)
+  modulo        String @db.NVarChar(450)
+  acao          String @db.NVarChar(450)
+  ambito        String @db.NVarChar(1000)
+  perfis        perfis @relation(fields: [perfil_codigo], references: [codigo], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([perfil_codigo, modulo, acao])
+}
+
+model registos_horas {
+  id                                                         String         @id @default(uuid()) @db.UniqueIdentifier
+  data                                                       DateTime       @db.Date
+  tipo                                                       String         @default("obra") @db.NVarChar(1000)
+  obra_id                                                    String?        @db.UniqueIdentifier
+  colaborador_id                                             String         @db.UniqueIdentifier
+  h_normal                                                   Decimal        @default(0) @db.Decimal(4, 2)
+  h_extra                                                    Decimal        @default(0) @db.Decimal(4, 2)
+  h_noturna                                                  Decimal        @default(0) @db.Decimal(4, 2)
+  h_sab                                                      Decimal        @default(0) @db.Decimal(4, 2)
+  h_sab_extra                                                Decimal        @default(0) @db.Decimal(4, 2)
+  h_sab_noturna                                              Decimal        @default(0) @db.Decimal(4, 2)
+  h_dom                                                      Decimal        @default(0) @db.Decimal(4, 2)
+  h_dom_extra                                                Decimal        @default(0) @db.Decimal(4, 2)
+  h_dom_noturna                                              Decimal        @default(0) @db.Decimal(4, 2)
+  estadia                                                    Boolean        @default(false)
+  obs                                                        String?        @db.NVarChar(1000)
+  custo_hora                                                 Decimal?       @db.Decimal(8, 2)
+  custo                                                      Decimal?       @db.Decimal(12, 2)
+  criado_em                                                  DateTime       @default(now()) @db.DateTime2
+  criado_por                                                 String?        @db.UniqueIdentifier
+  colaboradores_registos_horas_colaborador_idTocolaboradores colaboradores  @relation("registos_horas_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_registos_horas_criado_porTocolaboradores     colaboradores? @relation("registos_horas_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  obras                                                      obras?         @relation(fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([data], map: "registos_horas_data")
+  @@index([obra_id, data], map: "registos_horas_obra")
+}
+
+model sessoes {
+  token_hash     String        @id @db.NVarChar(450)
+  colaborador_id String        @db.UniqueIdentifier
+  criada_em      DateTime      @default(now()) @db.DateTime2
+  expira_em      DateTime      @db.DateTime2
+  ultimo_uso     DateTime      @default(now()) @db.DateTime2
+  ip             String?       @db.NVarChar(1000)
+  user_agent     String?       @db.NVarChar(1000)
+  colaboradores  colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([colaborador_id], map: "sessoes_colaborador")
+  @@index([expira_em], map: "sessoes_expira")
+}
+
+model tipos_documento {
+  codigo                    String                      @id @db.NVarChar(450)
+  nome                      String                      @db.NVarChar(1000)
+  aplica_a                  String                      @db.NVarChar(1000)
+  tem_validade              Boolean                     @default(true)
+  ordem                     Int                         @default(0)
+  ativo                     Boolean                     @default(true)
+  dias_aviso                Int                         @default(30)
+  obrigatorio               Boolean                     @default(false)
+  documentos_obra           documentos_obra[]
+  documentos_subempreiteiro documentos_subempreiteiro[]
+  documentos_trabalhador    documentos_trabalhador[]
+}
+
+model tokens_password {
+  token_hash                                                  String         @id @db.NVarChar(450)
+  colaborador_id                                              String         @db.UniqueIdentifier
+  tipo                                                        String         @db.NVarChar(1000)
+  criado_em                                                   DateTime       @default(now()) @db.DateTime2
+  expira_em                                                   DateTime       @db.DateTime2
+  usado_em                                                    DateTime?      @db.DateTime2
+  criado_por                                                  String?        @db.UniqueIdentifier
+  colaboradores_tokens_password_colaborador_idTocolaboradores colaboradores  @relation("tokens_password_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_tokens_password_criado_porTocolaboradores     colaboradores? @relation("tokens_password_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([colaborador_id], map: "tokens_password_colaborador")
+}
+
+model viaturas {
+  id                 String               @id @default(uuid()) @db.UniqueIdentifier
+  matricula          String               @unique @db.NVarChar(450)
+  marca              String?              @db.NVarChar(1000)
+  modelo             String?              @db.NVarChar(1000)
+  data_matricula     DateTime?            @db.Date
+  mes_iuc            Int?                 @db.SmallInt
+  data_aquisicao     DateTime?            @db.Date
+  km_aquisicao       Int?
+  km_atual           Int?
+  km_proxima_revisao Int?
+  data_proxima_ipo   DateTime?            @db.Date
+  data_seguro        DateTime?            @db.Date
+  estado             String               @default("ativa") @db.VarChar(30) // ativa | inativa | vendida | abatida
+  colaborador_id     String?              @db.UniqueIdentifier
+  localizacao        String?              @db.NVarChar(1000)
+  atribuida_em       DateTime?            @db.DateTime2
+  notas              String?              @db.NVarChar(Max)
+  created_at         DateTime             @default(now()) @db.DateTime2
+  updated_at         DateTime             @default(now()) @updatedAt @db.DateTime2
+  eventos_viatura    eventos_viatura[]
+  movimentos_viatura movimentos_viatura[]
+  colaboradores      colaboradores?       @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([colaborador_id])
 }

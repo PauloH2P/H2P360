@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// Gera prisma/schema.prisma (SQL Server) a partir das migrações Postgres, que continuam a ser a fonte de verdade.
+//
+// Passos (ver gerar-schema-prisma.sh):
+//   1. aplica todas as migrações numa BD Postgres local (scripts/bd-teste-local.sh)
+//   2. `prisma db pull` dessa BD para um schema Postgres temporário
+//   3. este script converte esse schema para SQL Server
+//
+// Uso: node scripts/sqlserver/gerar-schema-prisma.mjs <schema-postgres.prisma> <saida.prisma>
+//
+// Conversões:
+//   uuid -> UniqueIdentifier · timestamptz -> DateTime2 (UTC) · enum -> VarChar(30)
+//   text -> NVarChar(450) se fizer parte de chave/índice, senão NVarChar(Max) para notas/descrições, NVarChar(1000) no resto
+//   text[] -> NVarChar(Max) com uma lista JSON · jsonb -> NVarChar(Max) com JSON
+//   gen_random_uuid() -> uuid() · CURRENT_DATE -> now() · colunas calculadas -> calculadas pela app
+//   UNIQUE em colunas opcionais e índices parciais/expressões -> prisma/sqlserver-extra.sql (índices filtrados),
+//   porque no SQL Server um UNIQUE normal só aceita um NULL.
+import { readFileSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
+
+const src = readFileSync(process.argv[2], "utf8");
+
+// Ligações em que o SQL Server recusa ON DELETE CASCADE/SET NULL por haver "vários caminhos" até à mesma tabela.
+// Formato: "modelo.campo_da_relacao". Passam a NoAction (a app trata; colaboradores e obras desativam-se, não se apagam).
+const SEM_CASCATA = new Set(
+  (process.env.SEM_CASCATA ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+);
+
+const modelos = new Set([...src.matchAll(/^model (\w+) \{/gm)].map((m) => m[1]));
+const INDICES_EXPRESSAO = { empresas: ["nome"], fornecedores: ["nome"], colaboradores: ["email"] };
+const enums = {};
+for (const m of src.matchAll(/^enum (\w+) \{([^}]*)\}/gm)) {
+  enums[m[1]] = m[2].split("\n").map((s) => s.trim()).filter(Boolean);
+}
+
+const TEXTO_LONGO = /(notas|descricao|detalhe|observac|texto|conteudo|motivo|mensagem|morada|condicoes)/;
+const extra = []; // SQL a correr depois da migração Prisma
+const out = [];
+
+const blocos = src.split(/\n(?=model |enum |view |generator |datasource )/);
+for (const bloco of blocos) {
+  if (/^(generator|datasource|enum)/.test(bloco.trimStart())) continue;
+  const mm = bloco.match(/^model (\w+) \{/m);
+  if (!mm) continue;
+  const modelo = mm[1];
+  const linhas = bloco.split("\n").filter((l) => !/^\/\/\/ This (table|model) contains/.test(l));
+
+  // campos que entram em chaves/índices (não podem ser NVarChar(Max))
+  // campos com índices de expressão no Postgres (lower(nome)…), que o db pull não vê: ver prisma/sqlserver-extra.sql
+  const indexados = new Set(INDICES_EXPRESSAO[modelo] ?? []);
+  for (const l of linhas) {
+    const b = l.match(/@@(id|unique|index)\(\[([^\]]*)\]/);
+    if (b) b[2].split(",").forEach((c) => indexados.add(c.trim().replace(/\(.*$/, "")));
+    const f = l.match(/^\s+(\w+)\s+\S+.*@(id|unique)\b/);
+    if (f) indexados.add(f[1]);
+    const rel = l.match(/@relation\([^)]*fields: \[([^\]]*)\]/);
+    if (rel) rel[1].split(",").forEach((c) => indexados.add(c.trim()));
+  }
+
+  const res = [];
+  for (let l of linhas) {
+    const f = l.match(/^(\s+)(\w+)(\s+)(\w+)(\[\])?(\?)?(.*)$/);
+    if (!f || l.trim().startsWith("@@") || l.trim().startsWith("//")) {
+      // @@unique / @@index com where: parcial -> índice filtrado em SQL
+      const p = l.match(/^\s+@@(unique|index)\(\[([^\]]*)\],\s*map: "(\w+)",\s*where: raw\("(.*)"\)\)/);
+      if (p) {
+        extra.push(filtrado(modelo, p[3], p[2], p[4], p[1] === "unique"));
+        continue;
+      }
+      res.push(l);
+      continue;
+    }
+    let [, ind, nome, esp, tipo, lista, opc, resto] = f;
+    const comentarios = [];
+
+    // @unique(where: raw(...)) parcial, ou @unique num campo opcional -> índice filtrado
+    const uw = resto.match(/\s*@unique\((?:map: "(\w+)", )?where: raw\("(.*?)"\)\)/);
+    if (uw) {
+      extra.push(filtrado(modelo, uw[1] ?? `${modelo}_${nome}_key`, nome, uw[2], true));
+      resto = resto.replace(uw[0], "");
+    } else if (opc && /@unique\b/.test(resto)) {
+      const um = resto.match(/\s*@unique(\(map: "(\w+)"\))?/);
+      extra.push(filtrado(modelo, um[2] ?? `${modelo}_${nome}_key`, nome, `${nome} IS NOT NULL`, true));
+      resto = resto.replace(um[0], "");
+    }
+
+    if (enums[tipo]) {
+      comentarios.push(enums[tipo].join(" | "));
+      resto = resto.replace(/@default\((\w+)\)/, '@default("$1")');
+      tipo = "String";
+      resto += " @db.VarChar(30)";
+    } else if (lista && !modelos.has(tipo)) {
+      // listas -> JSON em texto
+      comentarios.push(`lista JSON de ${tipo}`);
+      resto = resto.replace(/@default\(\[(.*?)\]\)/, (_, v) => `@default("[${v.replace(/"/g, '\\"')}]")`);
+      tipo = "String";
+      lista = "";
+      resto += " @db.NVarChar(Max)";
+    } else if (tipo === "Json") {
+      comentarios.push("JSON");
+      tipo = "String";
+      resto += " @db.NVarChar(Max)";
+    } else if (tipo === "String" && !/@db\./.test(resto)) {
+      if (indexados.has(nome)) resto += " @db.NVarChar(450)";
+      else if (TEXTO_LONGO.test(nome)) resto += " @db.NVarChar(Max)";
+      else resto += " @db.NVarChar(1000)";
+    }
+
+    resto = resto
+      .replace(/@db\.Uuid\b/, "@db.UniqueIdentifier")
+      .replace(/@db\.Timestamptz\(\d\)/, "@db.DateTime2")
+      .replace(/@db\.Timestamp\(\d\)/, "@db.DateTime2")
+      .replace('@default(dbgenerated("gen_random_uuid()"))', "@default(uuid())")
+      .replace('@default(dbgenerated("CURRENT_DATE"))', "@default(now())");
+
+    // triggers set_updated_at do Postgres -> @updatedAt (o Prisma atualiza a data em cada update)
+    if (/^(updated_at|atualizado_em)$/.test(nome) && tipo === "DateTime" && !/@updatedAt/.test(resto)) resto += " @updatedAt";
+
+    const calc = resto.match(/\s*@default\(dbgenerated\("(.*?)"\)\)/);
+    if (calc) {
+      comentarios.push(`calculado pela app (no Postgres: ${calc[1]})`);
+      resto = resto.replace(calc[0], "");
+    }
+
+    // Relações: no SQL Server não pode haver dois caminhos de cascata até à mesma tabela.
+    // Regra: onUpdate sempre NoAction (as chaves são uuid e não mudam); onDelete SetNull/Restrict -> NoAction;
+    // ligações a colaboradores -> NoAction (colaboradores desativam-se, não se apagam).
+    // Só fica Cascade de pai para filho (ex.: encomenda -> linhas), e o ciclo final em corrigirCiclos() trata o resto.
+    if (/@relation\([^)]*fields:/.test(resto)) {
+      resto = resto.replace(/,?\s*onUpdate: \w+/, "").replace(/,?\s*onDelete: (SetNull|Restrict|NoAction|SetDefault)/, "");
+      if (tipo === "colaboradores" || SEM_CASCATA.has(`${modelo}.${nome}`)) resto = resto.replace(/,?\s*onDelete: Cascade/, "");
+      const cascata = /onDelete: Cascade/.test(resto);
+      resto = resto.replace(/@relation\((.*?)\)(?=\s|$)/, (_, a) =>
+        `@relation(${a}${cascata ? "" : ", onDelete: NoAction"}, onUpdate: NoAction)`);
+    }
+
+    res.push(`${ind}${nome}${esp}${tipo}${lista ?? ""}${opc ?? ""}${resto}${comentarios.length ? " // " + comentarios.join("; ") : ""}`);
+  }
+  out.push(res.join("\n").trim());
+}
+
+function filtrado(modelo, nomeIdx, cols, where, unico) {
+  // traduz o essencial do Postgres para T-SQL
+  const w = where
+    .replace(/\(|\)/g, "")
+    .replace(/\btrue\b/gi, "1")
+    .replace(/\bfalse\b/gi, "0");
+  return `CREATE ${unico ? "UNIQUE " : ""}INDEX [${nomeIdx}] ON [dbo].[${modelo}] (${cols
+    .split(",")
+    .map((c) => `[${c.trim()}]`)
+    .join(", ")}) WHERE ${w};`;
+}
+
+const cabecalho = `// H2P360 — esquema para Microsoft SQL Server.
+// GERADO por scripts/sqlserver/gerar-schema-prisma.sh a partir de supabase/migrations (fonte de verdade).
+// Não editar à mão: alterar a migração Postgres e voltar a gerar.
+// Índices filtrados, vistas e regras que o Prisma não exprime estão em prisma/sqlserver-extra.sql.
+// Não há RLS no SQL Server: todas as regras de acesso estão na app (src/lib/permissoes.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+`;
+
+const destino = process.argv[3];
+writeFileSync(destino, cabecalho + "\n" + out.join("\n\n") + "\n");
+corrigirCiclos(destino);
+process.stdout.write(extra.join("\n") + "\n");
+
+// Pede ao Prisma para validar e, enquanto houver "multiple paths", tira a cascata das linhas indicadas.
+function corrigirCiclos(ficheiro) {
+  for (let volta = 0; volta < 20; volta++) {
+    let erro = "";
+    try {
+      execSync(`npx prisma validate --schema ${ficheiro}`, { stdio: "pipe" });
+      return;
+    } catch (e) {
+      erro = (e.stdout?.toString() ?? "") + (e.stderr?.toString() ?? "");
+    }
+    erro = erro.replace(/\x1b\[[0-9;]*m/g, "");
+    const linhas = [...erro.matchAll(/multiple paths[\s\S]*?-->\s+\S+:(\d+)/g)].map((m) => Number(m[1]));
+    if (!linhas.length) throw new Error("Schema inválido:\n" + erro);
+    const txt = readFileSync(ficheiro, "utf8").split("\n");
+    for (const n of new Set(linhas)) {
+      txt[n - 1] = txt[n - 1].replace("onDelete: Cascade", "onDelete: NoAction") + (txt[n - 1].includes("//") ? "" : " // sem cascata no SQL Server");
+    }
+    writeFileSync(ficheiro, txt.join("\n"));
+  }
+  throw new Error("Não foi possível eliminar os ciclos de cascata.");
+}
