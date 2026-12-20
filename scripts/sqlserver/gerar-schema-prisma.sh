@@ -25,6 +25,7 @@ cd "$DIR"
 {
   echo "-- GERADO por scripts/sqlserver/gerar-schema-prisma.sh. Não editar à mão."
   echo "-- Índices únicos filtrados: no SQL Server um UNIQUE normal só aceita um NULL."
+  echo "SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;"
   node scripts/sqlserver/gerar-schema-prisma.mjs "$TMP/schema.prisma" prisma/schema.prisma
 } > prisma/sqlserver-indices.sql
 npx prisma format >/dev/null

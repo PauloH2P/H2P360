@@ -2,9 +2,13 @@
 -- e de prisma/sqlserver-indices.sql. Mantido à mão: rever sempre que entrar uma migração Postgres
 -- com índices de expressão, vistas ou triggers.
 
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
 -- ---------- Índices de expressão (no Postgres: lower(...)) ----------
 -- No SQL Server a collation por omissão já não distingue maiúsculas, por isso basta o índice na coluna.
-CREATE INDEX [colaboradores_email_idx] ON [dbo].[colaboradores] ([email]);
+-- colaboradores lower(email): coberto pelo índice único filtrado colaboradores_email_key.
 CREATE UNIQUE INDEX [empresas_nome] ON [dbo].[empresas] ([nome]);  -- Postgres: lower(btrim(nome)); a app faz trim
 CREATE INDEX [fornecedores_nome] ON [dbo].[fornecedores] ([nome]);
 CREATE UNIQUE INDEX [empresas_uma_propria] ON [dbo].[empresas] ([e_propria]) WHERE [e_propria] = 1;
