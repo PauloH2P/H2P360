@@ -1,0 +1,86 @@
+/* Cópia de project/tokens.css do artefacto "H2P Processo de Obra" (https://claude.ai/artifact/SCkPSDpqRALKsbYwnWLGyK).
+   Não editar aqui: mudar as cores no artefacto e voltar a copiar este ficheiro. */
+/* H2P Processo de Obra — generated from tokens.json */
+:root, [data-theme="light"] {
+  --surface-100: #f6f5f1; /* Fundo das páginas (painel de margem, relatórios). */
+  --surface-200: #ffffff; /* Cartões, tabelas e painéis sobre surface-100. */
+  --ink: #14202b; /* Texto principal e números. 15:1 sobre surface-100. Também o fundo do cabeçalho das tabelas Excel. */
+  --muted: #56616b; /* Texto secundário, legendas, datas, fonte dos dados. 5,8:1 sobre surface-100. */
+  --line: #dedbd2; /* Linhas finas entre linhas de tabela e contornos de cartões. Decorativo, nunca para controlos. */
+  --line-strong: #868b90; /* Contorno de campos e botões (3:1). */
+  --brand: #9caf88; /* Verde-sálvia H2P: barra do topo da app, botão principal, blocos de marca. Nunca como cor de texto; texto por cima em ink (7:1). O logótipo (#00843d) sobre brand só dá 2:1: pô-lo num bloco surface-200. */
+  --brand-ink: #00843d; /* Verde do logótipo: ligações e destaques de marca em texto. 4,4:1 sobre surface-100 e 4,8:1 sobre surface-200 (usar a partir de 14px sobre surface-100). Não serve para estados: Atenção usa warning. */
+  --brand-tint: #d6e3c9; /* Fundo da linha selecionada e do item ativo do menu lateral. Texto por cima em ink. */
+  --positive: #00843d; /* Verde do logótipo: margem dentro do alvo, compra abaixo do Objetivo. 4,4:1 sobre surface-100. Distingue-se de negative pela luminosidade, não só pelo tom. */
+  --positive-tint: #d6e3c9; /* Fundo de estado OK (igual a brand-tint). */
+  --warning: #8a5a00; /* Âmbar escuro: texto de Atenção (mão de obra > 80 % da orçada, família por adjudicar com obra arrancada, avisos). 5,2:1 sobre warning-tint, 5,4:1 sobre surface-100. */
+  --warning-tint: #fbefcf; /* Fundo de Atenção (chips, avisos). */
+  --negative: #c2410c; /* Laranja-tijolo: margem abaixo do alvo, compra acima do Objetivo, valores negativos. 4,8:1 — usar a partir de 14px. */
+  --negative-tint: #fde7dc; /* Fundo de Alerta. */
+}
+:root {
+  --space-1: 4px; /* Entre rótulo e número; dentro de chips. */
+  --space-2: 8px; /* Padding de célula de tabela; entre elementos inline. */
+  --space-4: 16px; /* Padding de cartão; espaço entre cartões. */
+  --space-6: 24px; /* Entre secções; margem da página. */
+  --radius-sm: 2px; /* Barras de custo, chips de família. */
+  --radius-md: 6px; /* Cartões, alertas, campos. */
+  --radius-pill: 999px; /* Chip de estado da obra. */
+  --font-sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  --text-display: 700 32px/38px var(--font-sans); /* Título de página. */
+  --text-heading: 700 20px/26px var(--font-sans); /* Nome da obra, título de secção. */
+  --text-subheading: 600 15px/20px var(--font-sans); /* Título de cartão ou tabela. */
+  --text-body: 400 14px/20px var(--font-sans); /* Texto corrido e células de tabela. */
+  --text-figure: 700 28px/32px var(--font-sans); /* Número principal de um indicador. Sempre com algarismos tabulares. */
+  --text-small: 400 12px/16px var(--font-sans); /* Legendas, fonte dos dados, notas. */
+  --text-label: 600 11px/14px var(--font-sans); /* Rótulo em maiúsculas por cima de um número; cabeçalho de coluna. */
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.heading {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.subheading {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.figure {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}

@@ -49,7 +49,7 @@ async function entrar(ctx, email, pw) {
   await p.fill("#email", email);
   await p.fill("#password", pw);
   await p.click("button");
-  await Promise.race([p.waitForURL(/\/ferramentas/, { timeout: 8000 }), p.waitForSelector("[data-erro]", { timeout: 8000 })]).catch(() => {});
+  await Promise.race([p.waitForURL((u) => !/^\/(login|$)/.test(u.pathname), { timeout: 8000 }), p.waitForSelector("[data-erro]", { timeout: 8000 })]).catch(() => {});
   return p;
 }
 
@@ -154,7 +154,7 @@ await teste("Login com password errada falha com mensagem genérica", async () =
 
 await teste("Login correto cria sessão com cookie HttpOnly + SameSite=Lax", async () => {
   paginaAdmin = await entrar(ctxAdmin, "admin@teste.pt", PW_ADMIN);
-  assert(paginaAdmin.url().includes("/ferramentas"), "não entrou: " + paginaAdmin.url());
+  assert(!paginaAdmin.url().includes("/login"), "não entrou: " + paginaAdmin.url());
   const ck = (await ctxAdmin.cookies()).find((c) => c.name.includes("h2p360_sessao"));
   assert(ck && ck.httpOnly && ck.sameSite === "Lax" && ck.path === "/", JSON.stringify(ck));
   assert(!(await paginaAdmin.evaluate(() => document.cookie)).includes("sessao"), "cookie visível em JavaScript");
@@ -166,7 +166,7 @@ await teste("Login correto cria sessão com cookie HttpOnly + SameSite=Lax", asy
 await teste("Senha antiga do Supabase (bcrypt) continua a funcionar e é convertida", async () => {
   const ctx = await novoContexto("10.0.0.9");
   const p = await entrar(ctx, "bcrypt@teste.pt", "Password-antiga-1");
-  assert(p.url().includes("/ferramentas"), "login bcrypt falhou");
+  assert(!p.url().includes("/login"), "login bcrypt falhou");
   const [c] = await db`select password_hash from contas where colaborador_id = '33333333-3333-3333-3333-333333333333'`;
   assert(c.password_hash.startsWith("scrypt$"), "não converteu para scrypt");
   await ctx.close();
@@ -197,7 +197,7 @@ const ctxColab = await novoContexto("10.0.0.2");
 let paginaColab;
 await teste("Rotas de admin trancadas para colaboradores", async () => {
   paginaColab = await entrar(ctxColab, "colab@teste.pt", PW_COLAB);
-  assert(paginaColab.url().includes("/ferramentas"), "colab não entrou");
+  assert(!paginaColab.url().includes("/login"), "colab não entrou");
   for (const c of ["/utilizadores", "/seguranca", "/colaboradores", "/ferramentas/nova", "/viaturas/nova", "/colaboradores/11111111-1111-1111-1111-111111111111"]) {
     await paginaColab.goto(BASE + c);
     assert(!paginaColab.url().includes(c), `colab acedeu a ${c}`);
@@ -229,12 +229,11 @@ async function definirPassword(ctx, email, pw) {
 const PW_ENC = "girafa telhado amarelo depressa";
 const PW_PROD = "montanha caneca violeta sossego";
 
-await teste("Colaborador: só vê as suas ferramentas e não as transfere (V·P)", async () => {
+await teste("Colaborador: só vê as suas ferramentas e pode passá-las a um colega (E·P)", async () => {
   await paginaColab.goto(`${BASE}/ferramentas`);
   assert((await paginaColab.textContent("h1")).includes("As minhas ferramentas"), "título errado");
-  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "mostra formulário de transferência");
-  await paginaColab.goto(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1`);
-  assert((await paginaColab.locator('select[name="para"]').count()) === 0, "ficha mostra transferência");
+  assert((await paginaColab.locator('select[name="para"]').count()) === 1, "devia poder transferir a sua ferramenta");
+  assert(!(await paginaColab.textContent("main")).includes("Nova ferramenta"), "pode criar ferramentas");
 });
 
 const ctxEnc = await novoContexto("10.0.0.5");
@@ -242,7 +241,8 @@ let paginaEnc;
 await teste("Encarregado: vê todos os equipamentos, só transfere os seus, sem gestão", async () => {
   await definirPassword(ctxEnc, "encarregado@teste.pt", PW_ENC);
   paginaEnc = await entrar(ctxEnc, "encarregado@teste.pt", PW_ENC);
-  assert(paginaEnc.url().includes("/ferramentas"), "não entrou");
+  assert(!paginaEnc.url().includes("/login"), "não entrou");
+  await paginaEnc.goto(`${BASE}/ferramentas`);
   const t = await paginaEnc.textContent("main");
   assert(t.includes("Berbequim") && t.includes("Rebarbadora") && t.includes("Nível laser"), "não vê todos os equipamentos");
   assert(!t.includes("Nova ferramenta"), "pode criar ferramentas");
@@ -273,7 +273,8 @@ const ctxProd = await novoContexto("10.0.0.6");
 await teste("Produção: trabalha em tudo, mas não gere utilizadores nem vê o registo de segurança", async () => {
   await definirPassword(ctxProd, "producao@teste.pt", PW_PROD);
   const p = await entrar(ctxProd, "producao@teste.pt", PW_PROD);
-  assert(p.url().includes("/ferramentas"), "não entrou");
+  assert(!p.url().includes("/login"), "não entrou");
+  await p.goto(`${BASE}/ferramentas`);
   assert((await p.textContent("main")).includes("Nova ferramenta"), "não pode criar ferramentas");
   await p.goto(`${BASE}/viaturas`);
   const t = await p.textContent("main");

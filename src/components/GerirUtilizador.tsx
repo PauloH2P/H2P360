@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { PERFIS } from "@/lib/permissoes";
 import { gerirUtilizador, type ResultadoUtilizador } from "@/app/(app)/utilizadores/acoes";
+import { semReiniciar } from "@/lib/formulario";
 
 export type Utilizador = {
   id: string;
@@ -17,11 +18,11 @@ export type Utilizador = {
 };
 
 function Mensagem({ estado }: { estado: ResultadoUtilizador }) {
-  if (estado.erro) return <p className="w-full text-sm text-red-600">{estado.erro}</p>;
+  if (estado.erro) return <p className="w-full text-sm text-negative">{estado.erro}</p>;
   if (!estado.ok) return null;
   return (
     <div className="w-full space-y-1">
-      <p className="text-sm text-green-700">{estado.ok}</p>
+      <p className="text-sm text-positive">{estado.ok}</p>
       {estado.link && (
         <input readOnly value={estado.link} className="campo font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Link para definir a password" />
       )}
@@ -34,11 +35,11 @@ function Acao({ u, acao, children, rotulo, perigo }: {
 }) {
   const [estado, enviar, pendente] = useActionState<ResultadoUtilizador, FormData>(gerirUtilizador, {});
   return (
-    <form action={enviar} className="flex flex-wrap items-end gap-2">
+    <form onSubmit={semReiniciar(enviar)} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="colaborador_id" value={u.id} />
       <input type="hidden" name="acao" value={acao} />
       {children}
-      <button className={perigo ? "btn bg-red-600 hover:bg-red-700" : "btn-sec"} disabled={pendente}>
+      <button className={perigo ? "btn bg-negative text-white hover:bg-negative/90" : "btn-sec"} disabled={pendente}>
         {pendente ? "A guardar…" : rotulo}
       </button>
       <Mensagem estado={estado} />
@@ -49,18 +50,18 @@ function Acao({ u, acao, children, rotulo, perigo }: {
 export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: boolean }) {
   return (
     <details className="group">
-      <summary className="cursor-pointer text-sm font-medium text-marca hover:underline">Gerir</summary>
-      <div className="mt-3 space-y-4 rounded-lg bg-slate-50 p-3">
+      <summary className="cursor-pointer text-sm font-medium text-brand-ink hover:underline">Gerir</summary>
+      <div className="mt-3 space-y-4 rounded-md bg-surface-100 p-3">
         {u.email ? (
           <div className="space-y-2">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               {u.temConta ? "Redefinir a password" : "Dar acesso"}: a pessoa recebe um link de uso único e escolhe ela própria a password.
             </p>
             <Acao u={u} acao="link" rotulo="Gerar link" />
             {comEmail && <Acao u={u} acao="email" rotulo={`Enviar link para ${u.email}`} />}
           </div>
         ) : (
-          <p className="text-sm text-amber-700">Sem email. Adicione-o na ficha do colaborador.</p>
+          <p className="text-sm text-warning">Sem email. Adicione-o na ficha do colaborador.</p>
         )}
 
         {u.bloqueada && <Acao u={u} acao="desbloquear" rotulo="Desbloquear (tentativas falhadas)" />}
@@ -81,7 +82,7 @@ export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: bool
 
             {u.temConta && (
               <Acao u={u} acao="remover" rotulo="Remover conta" perigo>
-                <label className="flex items-center gap-2 text-sm text-slate-700">
+                <label className="flex items-center gap-2 text-sm text-muted">
                   <input type="checkbox" name="confirmar" value="sim" required />
                   Confirmo: apagar a conta de login (o colaborador e o histórico ficam)
                 </label>
@@ -89,7 +90,7 @@ export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: bool
             )}
           </>
         )}
-        {u.proprio && <p className="text-xs text-slate-500">É a sua conta: perfil, estado e remoção só podem ser alterados por outro administrador.</p>}
+        {u.proprio && <p className="text-xs text-muted">É a sua conta: perfil, estado e remoção só podem ser alterados por outro administrador.</p>}
       </div>
     </details>
   );

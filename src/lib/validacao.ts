@@ -59,3 +59,23 @@ export function lerForm<S extends z.ZodType>(esquema: S, fd: FormData): { ok: tr
   const i = r.error.issues[0];
   return { ok: false, erro: i?.message ?? "Dados inválidos." };
 }
+
+/** Número decimal opcional ("1 234,5" ou "1234.5"), com limites e casas decimais. */
+export const decimalOpc = (min: number, max: number, casas: number, nome = "Valor") => z.preprocess((v) => {
+  const s = String(v ?? "").replace(/\s/g, "").replace(",", ".");
+  return s === "" ? null : Number(s);
+}, z.number({ error: `${nome} inválido.` }).min(min, `${nome} abaixo do mínimo (${min}).`).max(max, `${nome} demasiado alto.`)
+  .refine((n) => Math.abs(n * 10 ** casas - Math.round(n * 10 ** casas)) < 1e-6, `Use no máximo ${casas} casas decimais.`)
+  .nullable());
+
+/** NIF português: 9 dígitos com dígito de controlo válido. */
+export function nifValido(nif: string) {
+  if (!/^[0-9]{9}$/.test(nif)) return false;
+  const soma = [...nif.slice(0, 8)].reduce((s, d, i) => s + Number(d) * (9 - i), 0);
+  const ctrl = 11 - (soma % 11);
+  return (ctrl >= 10 ? 0 : ctrl) === Number(nif[8]);
+}
+export const nifOpc = z.preprocess(
+  (v) => (typeof v === "string" ? v.replace(/\s/g, "").replace(/^PT/i, "") : v) || null,
+  z.string().refine(nifValido, "NIF inválido.").nullable(),
+);

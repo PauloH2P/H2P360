@@ -4,17 +4,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigir, getSessao } from "@/lib/auth";
-import { CODIGOS_PERFIL, podeTodos } from "@/lib/permissoes";
+import { ACOES, CODIGOS_PERFIL, MODULOS, PERFIS, ePerfil, podeTodos, type Acao, type Modulo } from "@/lib/permissoes";
+import { guardarPermissoesBD } from "@/lib/dados/permissoes";
 import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
-import { guardarColaboradorBD } from "@/lib/dados/colaboradores";
+import { guardarColaboradorBD, obterColaborador } from "@/lib/dados/colaboradores";
+import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
 import { ESTADOS } from "@/lib/tipos";
+import { PAGINAS, eModulo, ePagina, type Pagina } from "@/lib/menu";
+import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
+import { guardarEscolhaBD } from "@/lib/dados/dashboard";
+import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
-import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
 export type Resultado = { ok?: string; erro?: string };
 
@@ -88,35 +94,63 @@ export async function guardarFerramenta(_: Resultado, formData: FormData): Promi
   redirect(`/ferramentas/${novo}`);
 }
 
-// ---------- Colaboradores ----------
+// ---------- Colaboradores / trabalhadores ----------
 
 const esquemaColaborador = z.object({
   id: uuidOpc,
+  empresa_id: uuid,
   nome: textoObrig(150, "O nome é obrigatório."),
   email: emailOpc,
-  telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : v),
+  telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""),
     z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
   perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+  nif: nifOpc,
+  categoria: textoOpc(80),
+  custo_hora: z.preprocess((v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); return t === "" ? null : Number(t); },
+    z.number({ error: "Valor/hora inválido." }).min(0, "Valor/hora negativo.").max(1000, "Valor/hora demasiado alto.").nullable()),
+  notas: textoOpc(2000),
 });
 
+/**
+ * Quem gere utilizadores altera tudo. Quem edita empresas gere os trabalhadores dos subempreiteiros,
+ * mas não lhes muda o perfil nem o email (o login).
+ */
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const gerirUtilizadores = podeTodos(await getSessao(), "utilizadores", "gerir");
+  const s = await exigir(gerirUtilizadores ? "utilizadores" : "empresas", gerirUtilizadores ? "gerir" : "editar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaColaborador, formData);
   if (!v.ok) return { erro: v.erro };
   const { id, ...dados } = v.dados;
+  const gerir = gerirUtilizadores;
+  const atual = id ? await obterColaborador(id) : null;
+  if (id && !atual) return { erro: "Trabalhador não encontrado." };
+  const destino = (await empresasDeTrabalhadores()).find((e) => e.id === dados.empresa_id);
+  if (!destino) return { erro: "Escolha a empresa (a H2P ou um subempreiteiro ativo)." };
+  if (!gerir) {
+    if (!podeTodos(s, "empresas", "editar") || destino.e_propria || atual?.empresa_propria) {
+      return { erro: "Só quem gere utilizadores altera os colaboradores da H2P." };
+    }
+    dados.perfil = atual?.perfil ?? "COLABORADOR";
+    dados.email = atual?.email ?? null;
+  }
   if (id === s.colaborador.id && (dados.perfil !== s.colaborador.perfil || !dados.ativo)) {
     return { erro: "Não pode alterar o seu próprio perfil nem desativar-se." };
   }
+  let novo: string;
   try {
-    await guardarColaboradorBD(id, dados);
+    novo = await guardarColaboradorBD(id, dados);
   } catch (e) {
-    return { erro: mensagemErro(e).replace("registo com esse valor", "colaborador com esse email") };
+    return { erro: mensagemErro(e).replace("registo com esse valor", "trabalhador com esse email") };
   }
   revalidatePath("/colaboradores");
-  return { ok: id ? "Colaborador atualizado." : "Colaborador adicionado." };
+  revalidatePath(`/empresas/${dados.empresa_id}`);
+  if (atual && atual.empresa_id !== dados.empresa_id) revalidatePath(`/empresas/${atual.empresa_id}`);
+  if (!id) redirect(`/colaboradores/${novo}`);
+  revalidatePath(`/colaboradores/${novo}`);
+  return { ok: "Trabalhador atualizado." };
 }
 
 // ---------- Frota ----------
@@ -220,4 +254,106 @@ export async function guardarViatura(_: Resultado, formData: FormData): Promise<
     return { erro: mensagemErro(e).replace("registo com esse valor", "viatura com essa matrícula") };
   }
   redirect(`/viaturas/${novo}`);
+}
+
+// ---------------- Menus (BACKOFFICE > Menus) ----------------
+const esquemaArea = z.object({
+  nova: z.preprocess((v) => v === "1", z.boolean()),
+  codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+    z.string().regex(/^[a-z][a-z0-9-]{1,30}$/, "Código: letras minúsculas, números e hífen (ex.: compras).")),
+  rotulo: textoObrig(30, "Indique o nome no topo."),
+  titulo: textoObrig(80, "Indique o título."),
+  ordem: z.coerce.number({ error: "Ordem inválida." }).int().min(0).max(9999),
+  visivel: z.preprocess((v) => v === "on" || v === "1", z.boolean()),
+});
+
+const esquemaItem = z.object({
+  id: uuidOpc,
+  area_codigo: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().regex(/^[a-z][a-z0-9-]{1,30}$/, "Área inválida.")),
+  rotulo: textoObrig(60, "Indique o nome do submenu."),
+  pagina: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().refine(ePagina, "Página inválida.").nullable()),
+  modulo: z.string().refine(eModulo, "Permissão inválida.").catch("utilizadores"),
+  ordem: z.coerce.number({ error: "Ordem inválida." }).int().min(0).max(9999),
+  visivel: z.preprocess((v) => v === "on" || v === "1", z.boolean()),
+});
+
+export async function guardarArea(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaArea, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { nova, ...a } = v.dados;
+  try {
+    await guardarAreaBD(nova, { ...a, rotulo: a.rotulo.toUpperCase() });
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "área com esse código") };
+  }
+  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { area: a.codigo } });
+  revalidatePath("/", "layout");
+  return { ok: nova ? "Área criada." : "Área guardada." };
+}
+
+export async function guardarItem(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaItem, formData);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...i } = v.dados;
+  // Um item com página usa a permissão da página.
+  const modulo = i.pagina ? PAGINAS[i.pagina as Pagina].modulo : i.modulo;
+  const perfis = CODIGOS_PERFIL.filter((p) => formData.getAll("perfis").includes(p));
+  if (i.pagina === "menus" && (!i.visivel || !perfis.includes("ADMIN"))) return { erro: "O submenu Menus tem de ficar visível para o ADMIN." };
+  try {
+    await guardarItemBD(id, { ...i, modulo, perfis });
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "submenu para essa página") };
+  }
+  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { item: id ?? "novo", rotulo: i.rotulo } });
+  revalidatePath("/", "layout");
+  return { ok: id ? "Submenu guardado." : "Submenu acrescentado." };
+}
+
+export async function guardarIndicadores(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await getSessao();
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const perm = indicadoresPermitidos(s);
+  const escolhidos = formData.getAll("indicador").filter(eIndicador).filter((i) => perm.includes(i));
+  try {
+    await guardarEscolhaBD(s.colaborador.id, [...new Set(escolhidos)]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return { erro: "Ainda não é possível guardar a escolha (falta atualizar a base de dados)." };
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/dashboard");
+  return { ok: "Indicadores guardados." };
+}
+
+const AMBITOS_FORM = ["", "proprio", "todos"] as const;
+
+export async function guardarNiveis(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const perfil = formData.get("perfil");
+  if (!ePerfil(perfil)) return { erro: "Perfil inválido." };
+  if (perfil === "ADMIN") return { erro: "O perfil ADMIN tem sempre acesso a tudo e não se altera aqui." };
+  const linhas: { modulo: Modulo; acao: Acao; ambito: "proprio" | "todos" }[] = [];
+  for (const modulo of MODULOS) {
+    for (const acao of ACOES) {
+      const v = formData.get(`${modulo}.${acao}`) ?? "";
+      if (!(AMBITOS_FORM as readonly unknown[]).includes(v)) return { erro: "Valor inválido." };
+      if (v) linhas.push({ modulo, acao, ambito: v as "proprio" | "todos" });
+    }
+  }
+  try {
+    await guardarPermissoesBD(perfil, linhas);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("permissoes_alteradas", "aviso", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, n: linhas.length } });
+  revalidatePath("/", "layout");
+  return { ok: `Permissões de ${PERFIS[perfil]} guardadas. Valem já no próximo pedido de cada pessoa.` };
 }

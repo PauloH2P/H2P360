@@ -32,20 +32,20 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-bold">As minhas ferramentas</h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted">
           Tem {lista.length} {lista.length === 1 ? "ferramenta" : "ferramentas"} consigo.
           {podeMoverMinhas && " Para passar uma ferramenta a um colega ou devolvê-la ao armazém, escolha o destino e carregue em Transferir."}
         </p>
-        {lista.length === 0 && <div className="cartao text-sm text-slate-500">Não tem ferramentas atribuídas.</div>}
+        {lista.length === 0 && <div className="cartao text-sm text-muted">Não tem ferramentas atribuídas.</div>}
         <div className="grid gap-3 sm:grid-cols-2">
           {lista.map((f) => (
             <div key={f.id} className="cartao space-y-3">
               <div>
-                <div className="text-xs text-slate-500">N.º {f.n_inventario} · {f.categoria}</div>
+                <div className="text-xs text-muted">N.º {f.n_inventario} · {f.categoria}</div>
                 <Link href={`/ferramentas/${f.id}`} className="font-semibold hover:underline">
                   {f.marca} {f.nome}
                 </Link>
-                <div className="text-xs text-slate-500">Série {f.n_serie ?? "—"} · consigo desde {dataPt(f.atribuida_em)}</div>
+                <div className="text-xs text-muted">Série {f.n_serie ?? "—"} · consigo desde {dataPt(f.atribuida_em)}</div>
               </div>
               {podeMoverMinhas && <FormMovimento ferramentaId={f.id} atualId={s.colaborador.id} colaboradores={outros} compacto />}
             </div>
@@ -80,7 +80,7 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
         </div>
       </form>
 
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-muted">
         {lista.length} ferramentas · {lista.length - emArmazem} com colaboradores · {emArmazem} em armazém
       </p>
 
@@ -93,9 +93,9 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
           </thead>
           <tbody>
             {lista.map((f) => (
-              <tr key={f.id} className="hover:bg-slate-50">
+              <tr key={f.id} className="hover:bg-brand-tint/40">
                 <td className="font-mono text-xs">{f.n_inventario}</td>
-                <td><Link href={`/ferramentas/${f.id}`} className="font-medium text-marca hover:underline">{f.marca} {f.nome}</Link></td>
+                <td><Link href={`/ferramentas/${f.id}`} className="font-medium text-brand-ink hover:underline">{f.marca} {f.nome}</Link></td>
                 <td className="text-xs">{f.categoria}</td>
                 <td className="font-mono text-xs">{f.n_serie ?? "—"}</td>
                 <td className="text-xs">{ESTADOS[f.estado] ?? f.estado}</td>
@@ -105,13 +105,13 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
                       ? <Link href={`/colaboradores/${f.colaborador.id}`} className="hover:underline">{f.colaborador.nome}</Link>
                       : f.colaborador.nome
                   ) : (
-                    <span className="text-slate-400">Armazém</span>
+                    <span className="text-muted/70">Armazém</span>
                   )}
                 </td>
                 <td className="min-w-56">
                   {(podeMoverTodas || (podeMoverMinhas && f.colaborador?.id === s.colaborador.id)) ? (
                     <FormMovimento ferramentaId={f.id} atualId={f.colaborador?.id ?? null} colaboradores={outros} compacto />
-                  ) : <span className="text-xs text-slate-400">—</span>}
+                  ) : <span className="text-xs text-muted/70">—</span>}
                 </td>
               </tr>
             ))}

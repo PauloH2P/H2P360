@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { exigir } from "@/lib/auth";
+import { exigir, getSessao } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
+import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
+import { obrasDoTrabalhador } from "@/lib/dados/obras";
+import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
+import { ESTADOS_OBRA } from "@/lib/obras";
+import { FormDocumento } from "@/components/FormsObras";
+import { TabelaDocumentos } from "@/components/Documentos";
 import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
 import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
 import { viaturasDoColaborador } from "@/lib/dados/viaturas";
@@ -9,21 +15,50 @@ import { dataPt } from "@/lib/tipos";
 import { FormColaborador } from "@/components/FormColaborador";
 import { FormMovimento } from "@/components/FormMovimento";
 
+/** Ficha do trabalhador. Quem gere utilizadores vê todos; quem vê empresas vê os dos subempreiteiros. */
 export default async function ColaboradorPage({ params }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
-  const s = await exigir("utilizadores", "ver");
-  const gerir = podeTodos(s, "utilizadores", "gerir");
-  const moverFerramentas = podeTodos(s, "equipamentos", "editar");
+  const s0 = await getSessao();
+  // Sem nenhuma das duas permissões: regista o acesso negado e volta ao início.
+  const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
   const c = await obterColaborador(id);
-  if (!c) notFound();
-  const [ferramentas, colaboradores, viaturas] = await Promise.all([
-    ferramentasDoColaborador(id), listaColaboradores(), viaturasDoColaborador(id),
+  const verTodos = podeTodos(s, "utilizadores", "ver");
+  if (!c || !(verTodos || (!c.empresa_propria && podeTodos(s, "empresas", "ver")))) notFound();
+  const gerir = podeTodos(s, "utilizadores", "gerir");
+  const editar = gerir || (!c.empresa_propria && podeTodos(s, "empresas", "editar"));
+  const moverFerramentas = podeTodos(s, "equipamentos", "editar");
+  const docsQas = podeTodos(s, "qas", "criar");
+  const [ferramentas, colaboradores, viaturas, obras, docs, emFalta, tipos, empresas] = await Promise.all([
+    ferramentasDoColaborador(id), listaColaboradores(), viaturasDoColaborador(id), obrasDoTrabalhador(id),
+    documentosDe("trabalhador", id), obrigatoriosEmFalta("trabalhador", id), docsQas ? tiposDocumento() : [],
+    editar ? empresasDeTrabalhadores() : [],
   ]);
+  const voltar = verTodos ? ["/colaboradores", "Trabalhadores"] : [`/empresas/${c.empresa_id}`, c.empresa];
 
   return (
     <div className="space-y-4">
-      <Link href="/colaboradores" className="text-sm text-marca hover:underline">← Colaboradores</Link>
-      <h1 className="text-2xl font-bold">{c.nome}</h1>
+      <Link href={voltar[0]} className="text-sm text-brand-ink hover:underline">← {voltar[1]}</Link>
+      <div>
+        <h1 className="text-2xl font-bold">{c.nome}</h1>
+        <p className="text-muted">
+          {c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}
+          {c.categoria && <> · {c.categoria}</>}{!c.ativo && " · inativo"}
+        </p>
+      </div>
+
+      <div className="cartao space-y-2">
+        <h2 className="font-semibold">Obras ({obras.length})</h2>
+        {obras.length === 0 ? <p className="text-sm text-muted">Não está atribuído a nenhuma obra. Atribua-o na ficha da obra.</p> : (
+          <ul className="space-y-1 text-sm">
+            {obras.map((o) => (
+              <li key={o.id}>
+                <Link href={`/obras/${o.id}`} className="font-mono text-brand-ink hover:underline">{o.codigo}</Link> · {o.nome}
+                <span className="text-xs text-muted"> · {ESTADOS_OBRA[o.estado]}{o.funcao && ` · ${o.funcao}`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {!!viaturas?.length && (
         <div className="cartao">
@@ -31,7 +66,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           <ul className="text-sm">
             {viaturas.map((v) => (
               <li key={v.id}>
-                <Link href={`/viaturas/${v.id}`} className="font-mono text-marca hover:underline">{v.matricula}</Link> · {v.marca} {v.modelo}
+                <Link href={`/viaturas/${v.id}`} className="font-mono text-brand-ink hover:underline">{v.matricula}</Link> · {v.marca} {v.modelo}
               </li>
             ))}
           </ul>
@@ -41,7 +76,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
       <div className="cartao">
         <h2 className="mb-3 font-semibold">Ferramentas consigo ({ferramentas?.length ?? 0})</h2>
         {!ferramentas?.length ? (
-          <p className="text-sm text-slate-500">Nenhuma ferramenta atribuída.</p>
+          <p className="text-sm text-muted">Nenhuma ferramenta atribuída.</p>
         ) : (
           <table className="tabela">
             <thead><tr><th>N.º</th><th>Ferramenta</th><th>Categoria</th><th>Desde</th>{moverFerramentas && <th>Transferir</th>}</tr></thead>
@@ -49,7 +84,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
               {ferramentas.map((f) => (
                 <tr key={f.id}>
                   <td className="font-mono text-xs">{f.n_inventario}</td>
-                  <td><Link href={`/ferramentas/${f.id}`} className="text-marca hover:underline">{f.marca} {f.nome}</Link></td>
+                  <td><Link href={`/ferramentas/${f.id}`} className="text-brand-ink hover:underline">{f.marca} {f.nome}</Link></td>
                   <td className="text-xs">{f.categoria}</td>
                   <td className="text-xs">{dataPt(f.atribuida_em)}</td>
                   {moverFerramentas && <td className="min-w-56"><FormMovimento ferramentaId={f.id} atualId={id} colaboradores={colaboradores} compacto /></td>}
@@ -60,22 +95,33 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         )}
       </div>
 
-      {gerir && <div className="cartao">
+      <div className="cartao space-y-3">
+        <h2 className="font-semibold">Documentos</h2>
+        {emFalta.length > 0 && (
+          <p className="rounded-md bg-warning-tint px-3 py-2 text-sm text-warning">
+            Em falta ou expirados: {emFalta.map((t) => t.nome).join(", ")}
+          </p>
+        )}
+        <TabelaDocumentos docs={docs} apagar={docsQas} />
+        {docsQas && <FormDocumento tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} />}
+      </div>
+
+      {editar && <div className="cartao">
         <h2 className="mb-3 font-semibold">Dados</h2>
-        <FormColaborador c={c} />
+        <FormColaborador c={c} empresas={empresas} gerir={gerir} />
       </div>}
 
       {gerir && <div className="cartao">
         <h2 className="mb-1 font-semibold">Acesso à app</h2>
         {c.tem_conta ? (
-          <p className="text-sm text-green-700">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
+          <p className="text-sm text-positive">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
         ) : c.email ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-muted">
             Ainda sem conta. O colaborador pode usar “Primeiro acesso” com {c.email}, ou gere um link em{" "}
-            <Link href="/utilizadores" className="text-marca underline">Utilizadores</Link>.
+            <Link href="/utilizadores" className="text-brand-ink underline">Utilizadores</Link>.
           </p>
         ) : (
-          <p className="text-sm text-amber-700">Adicione um email para este colaborador poder entrar na app.</p>
+          <p className="text-sm text-warning">Adicione um email para este trabalhador poder entrar na app.</p>
         )}
       </div>}
     </div>
