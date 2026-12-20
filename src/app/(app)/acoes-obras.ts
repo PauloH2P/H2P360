@@ -11,8 +11,8 @@ import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
 import { atualizarEmpresa, criarEmpresa } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
-import { apagarRegisto, criarRegisto, guardarFatoresBD } from "@/lib/dados/horas";
-import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, nifValido, totalHoras } from "@/lib/obras";
+import { apagarRegisto, criarRegisto, criarRegistosObra, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
+import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
 import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
@@ -305,9 +305,52 @@ export async function lancarHoras(_: Resultado, fd: FormData): Promise<Resultado
   } catch (e) {
     return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Essa pessoa já tem horas nesse dia nessa obra.") };
   }
-  revalidatePath("/horas");
+  revalidatePath("/horas", "layout");
   if (r.obra_id) revalidatePath(`/obras/${r.obra_id}`);
   return { ok: `Horas registadas (${totalHoras(r).toLocaleString("pt-PT")} h).` };
+}
+
+const dataHoras = z.preprocess(vazioNull, z.string({ error: "Indique a data." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."))
+  .refine((d) => d <= new Date(Date.now() + 86400000).toISOString().slice(0, 10), "A data não pode ser no futuro.")
+  .refine((d) => d >= `${new Date().getFullYear() - 2}-01-01`, "Data demasiado antiga.");
+
+/**
+ * Folha diária da obra: horas normais, extra e noturnas de cada trabalhador num dia.
+ * Os campos chegam como n_<id>, x_<id>, t_<id> (e e_<id> para a estadia); linhas a zero não se gravam.
+ */
+export async function lancarFolhaObra(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("horas", "criar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const base = lerForm(z.object({ data: dataHoras, obra_id: uuid, obs: textoOpc(500) }), fd);
+  if (!base.ok) return { erro: base.erro };
+  const [normal, extra, noturna] = camposDoDia(base.dados.data);
+  const ids = [...new Set([...fd.keys()].filter((k) => /^n_[0-9a-f-]{36}$/i.test(k)).map((k) => k.slice(2)))];
+  const regs: NovoRegisto[] = [];
+  for (const id of ids) {
+    const h = [fd.get(`n_${id}`), fd.get(`x_${id}`), fd.get(`t_${id}`)].map((v) => horasCampo.safeParse(v));
+    const erro = h.find((x) => !x.success);
+    if (erro && !erro.success) return { erro: erro.error.issues[0].message };
+    const [hn, hx, ht] = h.map((x) => (x.success ? x.data : 0));
+    if (hn + hx + ht === 0) continue;
+    if (hn + hx + ht > 24) return { erro: "Mais de 24 horas no mesmo dia." };
+    const zero = Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, 0])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], number>;
+    regs.push({
+      ...zero, [normal]: hn, [extra]: hx, [noturna]: ht,
+      data: base.dados.data, tipo: "obra", obra_id: base.dados.obra_id, colaborador_id: id,
+      estadia: fd.get(`e_${id}`) === "on", obs: base.dados.obs,
+    });
+  }
+  if (!regs.length) return { erro: "Indique as horas de pelo menos um trabalhador." };
+  try {
+    await criarRegistosObra(s, base.dados.obra_id, regs);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/horas", "layout");
+  revalidatePath(`/obras/${base.dados.obra_id}`);
+  const total = regs.reduce((t, r) => t + totalHoras(r), 0);
+  return { ok: `Horas registadas: ${regs.length} trabalhador${regs.length > 1 ? "es" : ""}, ${total.toLocaleString("pt-PT")} h.` };
 }
 
 export async function apagarHoras(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -319,7 +362,7 @@ export async function apagarHoras(_: Resultado, fd: FormData): Promise<Resultado
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
-  revalidatePath("/horas");
+  revalidatePath("/horas", "layout");
   return { ok: "Registo apagado." };
 }
 

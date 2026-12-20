@@ -70,7 +70,8 @@ export async function obrasParaEscolher(q: Quem) {
   return sql<{ id: string; codigo: string; nome: string }[]>`
     select id, codigo, nome from obras
      where estado in ('em_preparacao', 'em_curso', 'suspensa')
-       ${todas ? sql`` : sql`and (diretor_obra_id = ${eu} or encarregado_id = ${eu})`}
+       ${todas ? sql`` : sql`and (diretor_obra_id = ${eu} or encarregado_id = ${eu}
+              or exists (select 1 from obra_trabalhadores ot where ot.obra_id = obras.id and ot.colaborador_id = ${eu}))`}
      order by codigo desc`;
 }
 

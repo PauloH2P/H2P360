@@ -10,7 +10,7 @@ import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
-import { guardarColaboradorBD, obterColaborador } from "@/lib/dados/colaboradores";
+import { guardarColaboradorBD, mudarEmpresaBD, obterColaborador } from "@/lib/dados/colaboradores";
 import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
@@ -151,6 +151,29 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
   if (!id) redirect(`/colaboradores/${novo}`);
   revalidatePath(`/colaboradores/${novo}`);
   return { ok: "Trabalhador atualizado." };
+}
+
+/** Mudar vários trabalhadores de empresa de uma vez (lista de Trabalhadores). */
+export async function mudarEmpresaVarios(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(z.object({ empresa_id: uuid }), formData);
+  if (!v.ok) return { erro: v.erro };
+  const ids = formData.getAll("ids").map(String);
+  if (!ids.length) return { erro: "Escolha pelo menos um trabalhador." };
+  if (ids.length > 500 || !ids.every((i) => z.guid().safeParse(i).success)) return { erro: "Seleção inválida." };
+  const destino = (await empresasDeTrabalhadores()).find((e) => e.id === v.dados.empresa_id);
+  if (!destino) return { erro: "Escolha a empresa (a H2P ou um subempreiteiro ativo)." };
+  let n: number;
+  try {
+    n = await mudarEmpresaBD(ids, destino.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("trabalhadores_empresa", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { empresa: destino.nome, n } });
+  revalidatePath("/colaboradores");
+  return { ok: `${n} trabalhador${n === 1 ? "" : "es"} passa${n === 1 ? "" : "m"} para ${destino.e_propria ? "a H2P" : destino.nome}.` };
 }
 
 // ---------- Frota ----------

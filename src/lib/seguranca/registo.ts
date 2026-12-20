@@ -9,7 +9,7 @@ export type TipoEvento =
   | "logout" | "sessao_terminada" | "csrf_bloqueado" | "acesso_admin_negado" | "acesso_negado"
   | "password_alterada" | "redefinicao_pedida" | "redefinicao_usada" | "link_gerado" | "link_invalido"
   | "password_vazada" | "admin_perfil" | "admin_ativar" | "admin_desativar" | "admin_remover_conta"
-  | "admin_terminar_sessoes" | "origem_bloqueada" | "menu_alterado" | "permissoes_alteradas" | "fatores_horas_alterados";
+  | "admin_terminar_sessoes" | "origem_bloqueada" | "menu_alterado" | "permissoes_alteradas" | "fatores_horas_alterados" | "trabalhadores_empresa";
 
 export type Nivel = "info" | "aviso" | "critico";
 

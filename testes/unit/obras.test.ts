@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FATORES_PADRAO, custoHoras, diasDoMes, diaSemana, estadoDocumento, mesValido, nifValido, totalHoras } from "@/lib/obras";
+import { FATORES_PADRAO, camposDoDia, custoHoras, diasDoMes, diaSemana, estadoDocumento, mesValido, nifValido, semanasDoMes, totalHoras } from "@/lib/obras";
 import { menuPara } from "@/lib/menu";
 import type { Permissoes } from "@/lib/permissoes";
 
@@ -42,5 +42,15 @@ describe("obras, documentos e horas", () => {
   it("clientes e subempreiteiros exigem empresas.ver a todos", () => {
     const m = menuPara({ colaborador: { id: "x" }, permissoes: { "empresas.ver": "todos" } });
     expect(m.flatMap((a) => a.itens.map((i) => i.href))).toEqual(["/clientes", "/subempreiteiros"]);
+  });
+
+  it("calendário: semanas de segunda a domingo e campos do dia", () => {
+    const s = semanasDoMes("2026-12");  // 1 de dezembro de 2026 é terça
+    expect(s[0]).toEqual([null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(s.every((w) => w.length === 7)).toBe(true);
+    expect(s.flat().filter(Boolean)).toHaveLength(31);
+    expect(camposDoDia("2026-12-21")).toEqual(["h_normal", "h_extra", "h_noturna"]);
+    expect(camposDoDia("2026-12-19")).toEqual(["h_sab", "h_sab_extra", "h_sab_noturna"]);
+    expect(camposDoDia("2026-12-20")).toEqual(["h_dom", "h_dom_extra", "h_dom_noturna"]);
   });
 });

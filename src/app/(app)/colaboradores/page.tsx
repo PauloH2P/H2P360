@@ -3,7 +3,7 @@ import { exigir } from "@/lib/auth";
 import { PERFIS, podeTodos } from "@/lib/permissoes";
 import { listarColaboradores } from "@/lib/dados/colaboradores";
 import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
-import { FormColaborador } from "@/components/FormColaborador";
+import { FormColaborador, FormMudarEmpresa } from "@/components/FormColaborador";
 
 /** Lista única de trabalhadores: os da H2P e os dos subempreiteiros. */
 export default async function TrabalhadoresPage({ searchParams }: PageProps<"/colaboradores">) {
@@ -22,12 +22,19 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
         <Link href="/colaboradores" className={chip(!filtro)}>Todos</Link>
         {empresas.map((e) => <Link key={e.id} href={`/colaboradores?empresa=${e.id}`} className={chip(filtro === e.id)}>{e.e_propria ? "H2P" : e.nome}</Link>)}
       </div>
+      {gerir && (
+        <div className="cartao space-y-1">
+          <FormMudarEmpresa empresas={empresas} />
+          <p className="text-xs text-muted">Marque os trabalhadores na lista. A outra empresa tem de existir em Subempreiteiros.</p>
+        </div>
+      )}
       <div className="cartao overflow-x-auto p-0">
         <table className="tabela">
-          <thead><tr><th>Nome</th><th>Empresa</th><th>Categoria</th><th>Perfil</th><th>Acesso</th><th className="text-right">Ferramentas</th><th className="text-right">Viaturas</th></tr></thead>
+          <thead><tr>{gerir && <th className="w-8"><span className="sr-only">Marcar</span></th>}<th>Nome</th><th>Empresa</th><th>Categoria</th><th>Perfil</th><th>Acesso</th><th className="text-right">Ferramentas</th><th className="text-right">Viaturas</th></tr></thead>
           <tbody>
             {lista.map((c) => (
               <tr key={c.id} className={c.ativo ? "hover:bg-brand-tint/40" : "text-muted/70"}>
+                {gerir && <td><input type="checkbox" name="ids" value={c.id} form="mudar-empresa" aria-label={`Marcar ${c.nome}`} /></td>}
                 <td><Link href={`/colaboradores/${c.id}`} className="font-medium text-brand-ink hover:underline">{c.nome}</Link>{!c.ativo && " (inativo)"}</td>
                 <td className="text-xs">{c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}</td>
                 <td className="text-xs">{c.categoria ?? "—"}</td>

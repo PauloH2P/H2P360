@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { PERFIS } from "@/lib/permissoes";
-import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
+import { guardarColaborador, mudarEmpresaVarios, type Resultado } from "@/app/(app)/acoes";
 import { semReiniciar } from "@/lib/formulario";
 
 type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean;
@@ -74,6 +74,25 @@ export function FormColaborador({ c = {}, empresas, gerir = true }: {
         {estado.erro && <p className="text-sm text-negative">{estado.erro}</p>}
         {estado.ok && <p className="text-sm text-positive">{estado.ok}</p>}
       </div>
+    </form>
+  );
+}
+
+/** Barra para mudar de empresa os trabalhadores marcados na lista (as caixas usam form="mudar-empresa"). */
+export function FormMudarEmpresa({ empresas }: { empresas: { id: string; nome: string; e_propria: boolean }[] }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(mudarEmpresaVarios, {});
+  return (
+    <form id="mudar-empresa" action={acao} className="flex flex-wrap items-end gap-2">
+      <div>
+        <label className="rotulo" htmlFor="me-empresa">Passar os marcados para</label>
+        <select id="me-empresa" name="empresa_id" required defaultValue="" className="campo">
+          <option value="" disabled>Escolha a empresa…</option>
+          {empresas.map((e) => <option key={e.id} value={e.id}>{e.e_propria ? `${e.nome} (H2P)` : e.nome}</option>)}
+        </select>
+      </div>
+      <button className="btn-sec" disabled={pendente}>{pendente ? "A mudar…" : "Mudar empresa"}</button>
+      {estado.erro && <p className="text-sm text-negative">{estado.erro}</p>}
+      {estado.ok && <p className="text-sm text-positive">{estado.ok}</p>}
     </form>
   );
 }

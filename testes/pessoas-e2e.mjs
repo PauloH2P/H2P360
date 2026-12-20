@@ -96,6 +96,44 @@ await teste("Horas do trabalhador do subempreiteiro usam o valor/hora da empresa
   assert(r && r.h === 20 && r.c === 160, `custo ${r?.c} / ${r?.h}`);
 });
 
+const diaUtil = (n) => { const d = new Date(Date.now() - n * 86400000); while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
+
+await teste("Folha diária da obra lança as horas da equipa de uma vez", async () => {
+  const dia = diaUtil(3);
+  await prod.goto(`${BASE}/horas/obra?obra=${obra.id}&data=${dia}`);
+  await prod.fill(`input[name=n_${trabId}]`, "7"); await prod.fill(`input[name=x_${trabId}]`, "2");
+  await prod.fill("input[name='n_22222222-2222-2222-2222-222222222222']", "8");
+  await prod.click("button:has-text('Registar horas da equipa')"); await ok(prod, "2 trabalhadores, 17 h");
+  const r = await db`select colaborador_id, (h_normal + h_extra)::float8 h, custo::float8 c from registos_horas where obra_id = ${obra.id} and data = ${dia} order by h`;
+  assert(r.length === 2 && r[1].h === 9 && r[1].c === Math.round((7 + 2 * 1.38) * 20 * 100) / 100, JSON.stringify(r));
+  await prod.goto(`${BASE}/horas/obra?obra=${obra.id}&data=${dia}`);
+  await ok(prod, "já lançado (9 h)");
+});
+
+await teste("Encarregado lança para a equipa da sua obra, mas não noutras", async () => {
+  await db`update obras set encarregado_id = '55555555-5555-5555-5555-555555555555' where id = ${obra.id}`;
+  await db`insert into obras (codigo, nome, estado) values ('IE201', 'Outra Obra', 'em_curso')`;
+  const enc = await sessao("encarregado@teste.pt");
+  await enc.goto(`${BASE}/horas/obra?obra=${obra.id}&data=${diaUtil(4)}`);
+  await enc.fill(`input[name=n_${trabId}]`, "8"); await enc.fill("input[name='n_22222222-2222-2222-2222-222222222222']", "0");
+  await enc.click("button:has-text('Registar horas da equipa')"); await ok(enc, "1 trabalhador, 8 h");
+  const opcoes = await enc.locator("#fo-obra option").allTextContents();
+  assert(opcoes.length === 1 && opcoes[0].startsWith("IE200"), `obras: ${opcoes}`);
+  await enc.goto(`${BASE}/horas/calendario?pessoa=${trabId}&dia=${diaUtil(4)}`);
+  await ok(enc, "Joaquim Sub (Sub Teste Lda) ·"); await ok(enc, "IE200");
+  await enc.context().close();
+});
+
+await teste("Calendário mostra as horas do trabalhador por dia", async () => {
+  const dia = diaUtil(3);
+  await prod.goto(`${BASE}/horas/calendario?pessoa=${trabId}&mes=${dia.slice(0, 7)}`);
+  const celula = prod.locator(`a[href*="dia=${dia}"]`);
+  assert((await celula.textContent()).includes("9 h"), await celula.textContent());
+  await celula.click(); await prod.waitForURL(new RegExp(`dia=${dia}`));
+  await ok(prod, "Joaquim Sub (Sub Teste Lda) ·");
+  assert(await prod.locator("#h-pessoa option:not([disabled])").count() === 1, "deveria ter só o trabalhador escolhido");
+});
+
 await teste("Tipo obrigatório novo aparece em falta e some com o documento", async () => {
   await prod.goto(`${BASE}/tipos-documento`);
   const f = prod.locator("form:has(button:has-text('Criar'))");
@@ -135,6 +173,17 @@ await teste("Retirar o subempreiteiro da obra retira os seus trabalhadores", asy
   await prod.waitForSelector("div.cartao:has(h2:has-text('Subempreiteiros na obra')) td:has-text('Sub Teste Lda')", { state: "detached" });
   const r = await db`select colaborador_id from obra_trabalhadores where obra_id = ${obra.id}`;
   assert(r.length === 1 && r[0].colaborador_id === "22222222-2222-2222-2222-222222222222", `${r.length} na obra`);
+});
+
+await teste("Admin muda vários trabalhadores de empresa de uma vez", async () => {
+  const adm = await sessao("admin@teste.pt");
+  await adm.goto(`${BASE}/colaboradores`);
+  await adm.check("input[aria-label='Marcar Outro Colab']"); await adm.check("input[aria-label='Marcar Encarregado Teste']");
+  await adm.selectOption("#me-empresa", sub.id); await adm.click("button:has-text('Mudar empresa')");
+  await ok(adm, "2 trabalhadores passam para Sub Teste Lda");
+  const [n] = await db`select count(*)::int n from colaboradores where empresa_id = ${sub.id}`;
+  assert(n.n === 3, `${n.n} no sub`);
+  await adm.context().close();
 });
 
 await teste("Admin vê a lista única de trabalhadores com a empresa", async () => {

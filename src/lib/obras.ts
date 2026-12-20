@@ -93,3 +93,18 @@ export function diasDoMes(mes: string): string[] {
 
 /** 0 = domingo … 6 = sábado. */
 export const diaSemana = (data: string) => new Date(`${data}T12:00:00Z`).getUTCDay();
+
+/** Campos de horas normais, extra e noturnas para o dia da semana da data (dia útil, sábado ou domingo). */
+export function camposDoDia(data: string): [CampoHoras, CampoHoras, CampoHoras] {
+  const d = diaSemana(data);
+  return d === 6 ? ["h_sab", "h_sab_extra", "h_sab_noturna"] : d === 0 ? ["h_dom", "h_dom_extra", "h_dom_noturna"] : ["h_normal", "h_extra", "h_noturna"];
+}
+
+/** Semanas do mês (segunda a domingo) para a vista de calendário; null = dia de outro mês. */
+export function semanasDoMes(mes: string): (string | null)[][] {
+  const dias = diasDoMes(mes);
+  const antes = (diaSemana(dias[0]) + 6) % 7;
+  const celulas: (string | null)[] = [...Array(antes).fill(null), ...dias];
+  while (celulas.length % 7) celulas.push(null);
+  return Array.from({ length: celulas.length / 7 }, (_, i) => celulas.slice(i * 7, i * 7 + 7));
+}

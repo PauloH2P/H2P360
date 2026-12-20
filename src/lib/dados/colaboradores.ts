@@ -61,6 +61,11 @@ export async function guardarColaboradorBD(id: string | null, d: DadosColaborado
   return c.id;
 }
 
+export async function mudarEmpresaBD(ids: string[], empresaId: string) {
+  const r = await sql`update colaboradores set empresa_id = ${empresaId} where id = any(${ids}::uuid[]) and empresa_id <> ${empresaId}`;
+  return r.count;
+}
+
 /** Contas para a página Utilizadores. */
 export const listarUtilizadores = () => sql<(Colaborador & {
   ultimo_acesso: string | null; bloqueada: boolean; sessoes_ativas: number;
