@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/acoes-obras";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
+import { BotaoNif } from "@/components/BotaoNif";
 
 type Opcao = { id: string; nome: string };
 
@@ -178,7 +179,10 @@ export function FormEmpresa({ e = {} }: { e?: EmpresaForm }) {
     <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-3">
       {e.id && <input type="hidden" name="id" value={e.id} />}
       <div className="sm:col-span-2"><Campo nome="nome" rotulo="Nome *" valor={e.nome} required /></div>
-      <Campo nome="nif" rotulo={sub ? "NIF *" : "NIF"} valor={e.nif} inputMode="numeric" maxLength={11} required={sub} />
+      <div>
+        <Campo nome="nif" rotulo={sub ? "NIF *" : "NIF"} valor={e.nif} inputMode="numeric" maxLength={11} required={sub} />
+        <BotaoNif />
+      </div>
       <fieldset className="flex flex-wrap gap-4 text-sm sm:col-span-3">
         <legend className="rotulo">Tipo *</legend>
         <label className="flex items-center gap-2"><input type="checkbox" name="e_cliente" defaultChecked={e.e_cliente} /> Cliente</label>
