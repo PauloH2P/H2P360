@@ -2,7 +2,7 @@
 // Novo documento num só passo (cabeçalho + linhas + totais), Importar linhas XLS e zona para largar ficheiros.
 // Corre depois de compras-e2e.mjs (usa a obra IE117, o "Fornecedor Teste Lda" e o artigo CAB-3G2,5).
 // A leitura de PDF usa uma API do Claude simulada: arrancar a app com ANTHROPIC_API_KEY=... ANTHROPIC_BASE_URL=http://localhost:4010
-// e correr um servidor que responde como a API (ver o PR). Sem isso, o teste da leitura de PDF é saltado.
+// e correr testes/mock-claude.mjs. Sem isso, o teste da leitura de PDF é saltado.
 // Uso: BASE=http://localhost:3000 PGHOST=/tmp/pg PGPORT=5433 [MOCK=http://localhost:4010] node testes/novo-documento-e2e.mjs
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
