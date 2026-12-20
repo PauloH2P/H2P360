@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { guardarViatura, registarEventoViatura, trocarViatura, type Resultado } from "@/app/(app)/acoes";
 import { ESTADOS_VIATURA, MESES, TIPOS_EVENTO } from "@/lib/frota";
+import { semReiniciar } from "@/lib/formulario";
 
 function Msg({ e }: { e: Resultado }) {
   return (
@@ -107,7 +108,7 @@ export function FormViatura({ v = {} }: { v?: V }) {
     </div>
   );
   return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-3">
       {v.id && <input type="hidden" name="id" value={v.id} />}
       {campo("matricula", "Matrícula *", { required: true, placeholder: "AA-00-BB" })}
       {campo("marca", "Marca")}

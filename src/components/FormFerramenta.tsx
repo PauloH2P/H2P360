@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { guardarFerramenta, type Resultado } from "@/app/(app)/acoes";
 import { ESTADOS } from "@/lib/tipos";
+import { semReiniciar } from "@/lib/formulario";
 
 type F = Partial<{
   id: string; n_inventario: string | null; marca: string | null; nome: string; categoria: string | null;
@@ -19,7 +20,7 @@ export function FormFerramenta({ f = {}, categorias }: { f?: F; categorias: stri
     </div>
   );
   return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
       {f.id && <input type="hidden" name="id" value={f.id} />}
       {campo("nome", "Nome / modelo *", { required: true, placeholder: "Ex.: GSB 18V-55" })}
       {campo("marca", "Marca", { placeholder: "BOSCH" })}

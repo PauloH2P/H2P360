@@ -2,13 +2,14 @@
 
 import { useActionState } from "react";
 import { guardarIndicadores, type Resultado } from "@/app/(app)/acoes";
+import { semReiniciar } from "@/lib/formulario";
 
 type Opcao = { id: string; titulo: string; descricao: string; ativo: boolean };
 
 export function EscolherIndicadores({ opcoes }: { opcoes: Opcao[] }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarIndicadores, {});
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={semReiniciar(acao)} className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-2">
         {opcoes.map((o) => (
           <label key={o.id} className="flex cursor-pointer items-start gap-2 rounded-md border border-line bg-surface-200 p-3 hover:bg-surface-100">
