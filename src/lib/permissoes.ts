@@ -16,12 +16,12 @@ export const ePerfil = (v: unknown): v is Perfil => typeof v === "string" && v i
 
 export const MODULOS = [
   "obras", "comercial", "mapas", "requisicoes", "encomendas", "autos", "custos",
-  "equipamentos", "frota", "qas", "utilizadores", "seguranca",
+  "horas", "empresas", "equipamentos", "frota", "qas", "utilizadores", "seguranca",
 ] as const;
 export type Modulo = (typeof MODULOS)[number];
 export const NOMES_MODULO: Record<Modulo, string> = {
   obras: "Obras", comercial: "Comercial", mapas: "Mapas comparativos", requisicoes: "Requisições", encomendas: "Encomendas",
-  autos: "Autos de medição", custos: "Custos e margem", equipamentos: "Ferramentas e máquinas", frota: "Frota automóvel", qas: "QAS",
+  autos: "Autos de medição", custos: "Custos e margem", horas: "Registo de horas", empresas: "Clientes e subempreiteiros", equipamentos: "Ferramentas e máquinas", frota: "Frota automóvel", qas: "QAS",
   utilizadores: "Colaboradores e utilizadores", seguranca: "Registo de segurança",
 };
 
