@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigir, getSessao } from "@/lib/auth";
-import { CODIGOS_PERFIL, podeTodos } from "@/lib/permissoes";
+import { ACOES, CODIGOS_PERFIL, MODULOS, PERFIS, ePerfil, podeTodos, type Acao, type Modulo } from "@/lib/permissoes";
+import { guardarPermissoesBD } from "@/lib/dados/permissoes";
 import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
@@ -242,7 +243,7 @@ const esquemaItem = z.object({
   area_codigo: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().regex(/^[a-z][a-z0-9-]{1,30}$/, "Área inválida.")),
   rotulo: textoObrig(60, "Indique o nome do submenu."),
   pagina: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().refine(ePagina, "Página inválida.").nullable()),
-  modulo: z.string().refine(eModulo, "Permissão inválida."),
+  modulo: z.string().refine(eModulo, "Permissão inválida.").catch("utilizadores"),
   ordem: z.coerce.number({ error: "Ordem inválida." }).int().min(0).max(9999),
   visivel: z.preprocess((v) => v === "on" || v === "1", z.boolean()),
 });
@@ -271,11 +272,12 @@ export async function guardarItem(_: Resultado, formData: FormData): Promise<Res
   const v = lerForm(esquemaItem, formData);
   if (!v.ok) return { erro: v.erro };
   const { id, ...i } = v.dados;
-  // Um item com página usa a permissão da página; "em breve" usa a escolhida.
+  // Um item com página usa a permissão da página.
   const modulo = i.pagina ? PAGINAS[i.pagina as Pagina].modulo : i.modulo;
-  if (i.pagina === "menus" && !i.visivel) return { erro: "O submenu Menus não pode ficar escondido." };
+  const perfis = CODIGOS_PERFIL.filter((p) => formData.getAll("perfis").includes(p));
+  if (i.pagina === "menus" && (!i.visivel || !perfis.includes("ADMIN"))) return { erro: "O submenu Menus tem de ficar visível para o ADMIN." };
   try {
-    await guardarItemBD(id, { ...i, modulo });
+    await guardarItemBD(id, { ...i, modulo, perfis });
   } catch (e) {
     return { erro: mensagemErro(e).replace("registo com esse valor", "submenu para essa página") };
   }
@@ -298,4 +300,31 @@ export async function guardarIndicadores(_: Resultado, formData: FormData): Prom
   }
   revalidatePath("/dashboard");
   return { ok: "Indicadores guardados." };
+}
+
+const AMBITOS_FORM = ["", "proprio", "todos"] as const;
+
+export async function guardarNiveis(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const perfil = formData.get("perfil");
+  if (!ePerfil(perfil)) return { erro: "Perfil inválido." };
+  if (perfil === "ADMIN") return { erro: "O perfil ADMIN tem sempre acesso a tudo e não se altera aqui." };
+  const linhas: { modulo: Modulo; acao: Acao; ambito: "proprio" | "todos" }[] = [];
+  for (const modulo of MODULOS) {
+    for (const acao of ACOES) {
+      const v = formData.get(`${modulo}.${acao}`) ?? "";
+      if (!(AMBITOS_FORM as readonly unknown[]).includes(v)) return { erro: "Valor inválido." };
+      if (v) linhas.push({ modulo, acao, ambito: v as "proprio" | "todos" });
+    }
+  }
+  try {
+    await guardarPermissoesBD(perfil, linhas);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("permissoes_alteradas", "aviso", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, n: linhas.length } });
+  revalidatePath("/", "layout");
+  return { ok: `Permissões de ${PERFIS[perfil]} guardadas. Valem já no próximo pedido de cada pessoa.` };
 }

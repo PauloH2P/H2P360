@@ -22,7 +22,7 @@ describe("menu", () => {
     const m = menu(quem({ "utilizadores.ver": "todos" }));
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores"]);
     const admin = menu(quem({ "utilizadores.ver": "todos", "utilizadores.gerir": "todos" }));
-    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores", "Utilizadores", "Menus"]);
+    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores", "Utilizadores", "Níveis de acesso", "Menus"]);
   });
   it("respeita nomes, ordem, área e visível vindos da base de dados", () => {
     const d: DadosMenu = {
@@ -49,5 +49,18 @@ describe("menu", () => {
     const m = menuPara(quem({}));
     expect(m).toEqual([{ id: "dashboard", titulo: "Dashboard", rotulo: "DASHBOARD", href: "/dashboard", itens: [] }]);
     expect(areaAtiva(m, "/dashboard")?.id).toBe("dashboard");
+  });
+  it("Quem vê: com perfis guardados, só esses perfis veem o submenu (a página continua a exigir permissão)", () => {
+    const d: DadosMenu = {
+      areas: [{ codigo: "qas", rotulo: "QAS", titulo: "QAS", ordem: 1, visivel: true }],
+      itens: [
+        { id: "1", area_codigo: "qas", rotulo: "EPI", pagina: null, modulo: "qas", ordem: 1, visivel: true, perfis: ["COLABORADOR"] },
+        { id: "2", area_codigo: "qas", rotulo: "Auditorias", pagina: null, modulo: "qas", ordem: 2, visivel: true, perfis: ["ADMIN"] },
+        { id: "3", area_codigo: "qas", rotulo: "Viaturas", pagina: "viaturas", modulo: "frota", ordem: 3, visivel: true, perfis: ["COLABORADOR"] },
+      ],
+    };
+    const colab = (p: Permissoes) => ({ colaborador: { id: "x", perfil: "COLABORADOR" }, permissoes: p });
+    expect(menuPara(colab({}), d)[0].itens.map((i) => i.rotulo)).toEqual(["EPI"]);
+    expect(menuPara(colab({ "frota.ver": "proprio" }), d)[0].itens.map((i) => i.rotulo)).toEqual(["EPI", "A minha viatura"]);
   });
 });

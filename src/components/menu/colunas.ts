@@ -1,1 +1,1 @@
-export const COLUNAS_ITEM = "md:grid-cols-[2fr_1.2fr_1.4fr_1.2fr_5rem_6rem_8rem]";
+export const COLUNAS_ITEM = "md:grid-cols-[1.6fr_1fr_1.2fr_2.4fr_4.5rem_5.5rem_7.5rem]";
