@@ -75,6 +75,16 @@ export function nifValido(nif: string) {
   const ctrl = 11 - (soma % 11);
   return (ctrl >= 10 ? 0 : ctrl) === Number(nif[8]);
 }
+/** IBAN: país + 2 dígitos de controlo + conta, verificado pelo módulo 97 (ISO 13616). */
+export function ibanValido(iban: string) {
+  if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  if (iban.startsWith("PT") && iban.length !== 25) return false;
+  const num = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (l) => String(l.charCodeAt(0) - 55));
+  let resto = 0;
+  for (const d of num) resto = (resto * 10 + Number(d)) % 97;
+  return resto === 1;
+}
+
 export const nifOpc = z.preprocess(
   (v) => (typeof v === "string" ? v.replace(/\s/g, "").replace(/^PT/i, "") : v) || null,
   z.string().refine(nifValido, "NIF inválido.").nullable(),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { dataOpc, emailOpc, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid } from "@/lib/validacao";
+import { ibanValido } from "@/lib/validacao";
 
 const fd = (o: Record<string, string>) => {
   const f = new FormData();
@@ -37,5 +38,13 @@ describe("validação no servidor", () => {
   it("lerForm devolve a primeira mensagem de erro", () => {
     const r = lerForm(z.object({ nome: textoObrig(10, "O nome é obrigatório.") }), fd({ nome: "" }));
     expect(r).toEqual({ ok: false, erro: "O nome é obrigatório." });
+  });
+
+  it("IBAN pelo módulo 97", () => {
+    expect(ibanValido("PT50000201231234567890154")).toBe(true);
+    expect(ibanValido("PT50000201231234567890155")).toBe(false);
+    expect(ibanValido("PT5000020123123456789015")).toBe(false);
+    expect(ibanValido("DE89370400440532013000")).toBe(true);
+    expect(ibanValido("pt50000201231234567890154")).toBe(false);
   });
 });

@@ -44,9 +44,15 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           {c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}
           {c.categoria && <> · {c.categoria}</>}{!c.ativo && " · inativo"}
         </p>
+        <p className="text-sm text-muted">
+          NIF {c.nif ?? "—"} · NISS {c.niss ?? "—"}
+          {c.cc_numero && <> · CC {c.cc_numero}{c.cc_validade && ` (até ${dataPt(c.cc_validade)})`}</>}
+          {c.tr_numero && <> · Título de residência {c.tr_numero}{c.tr_validade && ` (até ${dataPt(c.tr_validade)})`}</>}
+          {c.data_saida && <> · saída {dataPt(c.data_saida)}</>}
+        </p>
       </div>
 
-      <div className="cartao space-y-2">
+      <div id="obras" className="cartao scroll-mt-4 space-y-2">
         <h2 className="font-semibold">Obras ({obras.length})</h2>
         {obras.length === 0 ? <p className="text-sm text-muted">Não está atribuído a nenhuma obra. Atribua-o na ficha da obra.</p> : (
           <ul className="space-y-1 text-sm">
@@ -95,7 +101,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         )}
       </div>
 
-      <div className="cartao space-y-3">
+      <div id="documentos" className="cartao scroll-mt-4 space-y-3">
         <h2 className="font-semibold">Documentos</h2>
         {emFalta.length > 0 && (
           <p className="rounded-md bg-warning-tint px-3 py-2 text-sm text-warning">
@@ -107,8 +113,9 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
       </div>
 
       {editar && <div className="cartao">
-        <h2 className="mb-3 font-semibold">Dados</h2>
-        <FormColaborador c={c} empresas={empresas} gerir={gerir} />
+        <h2 className="mb-3 font-semibold">Editar trabalhador</h2>
+        {/* O IBAN não vai para o browser de quem não o pode ver. */}
+        <FormColaborador c={gerir ? c : { ...c, iban: null }} empresas={empresas} gerir={gerir} />
       </div>}
 
       {gerir && <div className="cartao">

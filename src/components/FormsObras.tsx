@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 import {
   apagarDocumentoAcao, apagarHoras, atribuirTrabalhadorAcao, guardarDocumento, guardarEmpresa, guardarObra, guardarTipoDocumento,
-  juntarSubempreiteiroAcao, guardarFatores, lancarHoras, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
+  juntarSubempreiteiroAcao, guardarFatores, lancarFolhaObra, lancarHoras, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
 } from "@/app/(app)/acoes-obras";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
@@ -226,7 +226,7 @@ export function FormTrabalhador({ empresaId }: { empresaId: string }) {
     <form action={acao} className="grid gap-3 sm:grid-cols-5">
       <input type="hidden" name="empresa_id" value={empresaId} />
       <div className="sm:col-span-2"><Campo nome="nome" rotulo="Nome *" required /></div>
-      <Campo nome="nif" rotulo="NIF" inputMode="numeric" />
+      <Campo nome="nif" rotulo="NIF *" inputMode="numeric" required />
       <Campo nome="categoria" rotulo="Categoria" placeholder="Ex.: Oficial" />
       <Campo nome="custo_hora" rotulo="Valor/hora (€)" inputMode="decimal" placeholder="o da empresa" />
       <div className="flex items-center gap-3 sm:col-span-5">
@@ -294,11 +294,12 @@ export function BotaoApagarDocumento({ id }: { id: string }) {
 
 // ---------- Horas ----------
 
-export function FormHoras({ pessoas, obras, obraPadrao }: {
-  pessoas: { valor: string; nome: string; grupo: string; obras?: string[] }[]; obras: { id: string; codigo: string; nome: string }[]; obraPadrao?: string;
+export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao }: {
+  pessoas: { valor: string; nome: string; grupo: string; obras?: string[] }[]; obras: { id: string; codigo: string; nome: string }[];
+  obraPadrao?: string; dataPadrao?: string; pessoaPadrao?: string;
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(lancarHoras, {});
-  const [data, setData] = useState(hoje());
+  const [data, setData] = useState(dataPadrao ?? hoje());
   const [tipo, setTipo] = useState("obra");
   const dia = diaSemana(data);
   const grupo = dia === 6 ? "Sábado" : dia === 0 ? "Domingo" : "Dia útil";
@@ -313,7 +314,7 @@ export function FormHoras({ pessoas, obras, obraPadrao }: {
       </div>
       <div>
         <label className="rotulo" htmlFor="h-pessoa">Pessoa *</label>
-        <select id="h-pessoa" name="colaborador_id" required defaultValue="" className="campo">
+        <select id="h-pessoa" name="colaborador_id" required defaultValue={pessoaPadrao ?? ""} className="campo">
           <option value="" disabled>Escolha…</option>
           {grupos.map((g) => (
             <optgroup key={g} label={g}>
@@ -415,6 +416,58 @@ export function FormTipoDocumento({ t, aplica }: { t?: TipoDocForm; aplica: Reco
         <button className={t ? "btn-sec" : "btn"} disabled={pendente}>{pendente ? "…" : t ? "Guardar" : "Criar"}</button>
       </div>
       {(estado.erro || estado.ok) && <div className="sm:col-span-9"><Msg e={estado} /></div>}
+    </form>
+  );
+}
+
+// ---------- Folha diária da obra ----------
+
+export function FormFolhaObra({ obraId, data, pessoas, jaLancados }: {
+  obraId: string; data: string; pessoas: { id: string; nome: string; grupo: string }[]; jaLancados: Record<string, number>;
+}) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(lancarFolhaObra, {});
+  const dia = diaSemana(data);
+  const util = dia !== 0 && dia !== 6;
+  const grupos = [...new Set(pessoas.map((p) => p.grupo))];
+  return (
+    <form action={acao} className="space-y-3">
+      <input type="hidden" name="obra_id" value={obraId} />
+      <input type="hidden" name="data" value={data} />
+      <div className="overflow-x-auto">
+        <table className="tabela">
+          <thead><tr><th>Trabalhador</th><th>Normais</th><th>Extra</th><th>Noturnas</th><th>Estadia</th></tr></thead>
+          <tbody>
+            {grupos.map((g) => [
+              <tr key={`g-${g}`}><td colSpan={5} className="bg-surface-100 text-xs font-semibold text-muted">{g}</td></tr>,
+              ...pessoas.filter((p) => p.grupo === g).map((p) => {
+                const ja = jaLancados[p.id];
+                return (
+                  <tr key={p.id} className={ja != null ? "text-muted" : ""}>
+                    <td className="whitespace-nowrap">{p.nome}{ja != null && <span className="ml-2 text-xs">já lançado ({ja.toLocaleString("pt-PT")} h)</span>}</td>
+                    {ja != null ? <td colSpan={4} /> : (
+                      <>
+                        <td><input name={`n_${p.id}`} inputMode="decimal" defaultValue={util ? "8" : ""} placeholder="0" aria-label={`${p.nome}, normais`} className="campo w-20 tabular-nums" /></td>
+                        <td><input name={`x_${p.id}`} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, extra`} className="campo w-20 tabular-nums" /></td>
+                        <td><input name={`t_${p.id}`} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, noturnas`} className="campo w-20 tabular-nums" /></td>
+                        <td className="text-center"><input type="checkbox" name={`e_${p.id}`} aria-label={`${p.nome}, estadia`} /></td>
+                      </>
+                    )}
+                  </tr>
+                );
+              }),
+            ])}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <label className="rotulo" htmlFor="fo-obs">Observações (para todos)</label>
+        <input id="fo-obs" name="obs" className="campo" />
+      </div>
+      <p className="text-xs text-muted">{util ? "Dia útil" : dia === 6 ? "Sábado" : "Domingo"}: as horas entram com o acréscimo desse dia. Deixe a 0 quem não trabalhou.</p>
+      <div className="flex items-center gap-3">
+        <button className="btn w-full sm:w-auto" disabled={pendente}>{pendente ? "A guardar…" : "Registar horas da equipa"}</button>
+        <Msg e={estado} />
+      </div>
     </form>
   );
 }

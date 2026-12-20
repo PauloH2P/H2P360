@@ -7,6 +7,7 @@ import { eUuid } from "@/lib/dados/colaboradores";
 import { TIPOS_REGISTO, diaSemana, diasDoMes, euro, horasPt, mesValido, totalHoras } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { BotaoApagarHoras, FormHoras } from "@/components/FormsObras";
+import { AbasHoras } from "@/components/AbasHoras";
 
 const SIGLA: Record<string, string> = { ferias: "F", falta: "Ft", baixa: "B", formacao: "Fm", feriado: "Fr" };
 
@@ -24,7 +25,7 @@ export default async function HorasPage({ searchParams }: PageProps<"/horas">) {
   const lancar = pode(s, "horas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
   const [registos, obras, pessoas] = await Promise.all([
-    listarRegistos(s, { mes, obraId }), obrasParaEscolher(s), lancar ? pessoasParaHoras() : [],
+    listarRegistos(s, { mes, obraId }), obrasParaEscolher(s), lancar ? pessoasParaHoras(s) : [],
   ]);
   const dias = diasDoMes(mes);
   const linhas = [...new Set(registos.map((r) => r.pessoa))].map((pessoa) => {
@@ -48,6 +49,7 @@ export default async function HorasPage({ searchParams }: PageProps<"/horas">) {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Registo de horas</h1>
+      <AbasHoras atual="mes" q={`mes=${mes}`} />
 
       {lancar && (
         <div className="cartao">
