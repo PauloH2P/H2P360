@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/compras-acoes";
 import { UNIDADES, qtd } from "@/lib/compras";
 import { semReiniciar } from "@/lib/formulario";
+import { BotaoNif } from "@/components/BotaoNif";
 
 type Acao = (s: Resultado, fd: FormData) => Promise<Resultado>;
 
@@ -92,7 +93,7 @@ export function FormFornecedor({ f, familias }: { f?: FornecedorForm; familias: 
     <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
       {f && <input type="hidden" name="id" value={f.id} />}
       <Campo id="nome" rotulo="Nome *" largo><input id="nome" name="nome" required defaultValue={t("nome")} className="campo" /></Campo>
-      <Campo id="nif" rotulo="NIF"><input id="nif" name="nif" inputMode="numeric" defaultValue={t("nif")} className="campo" /></Campo>
+      <Campo id="nif" rotulo="NIF"><input id="nif" name="nif" inputMode="numeric" defaultValue={t("nif")} className="campo" /><BotaoNif /></Campo>
       <Campo id="codigo_erp" rotulo="N.º no ERP"><input id="codigo_erp" name="codigo_erp" defaultValue={t("codigo_erp")} className="campo" /></Campo>
       <Campo id="email" rotulo="Email (obrigatório se ativo)"><input id="email" name="email" type="email" defaultValue={t("email")} className="campo" /></Campo>
       <Campo id="contacto" rotulo="Pessoa de contacto"><input id="contacto" name="contacto" defaultValue={t("contacto")} className="campo" /></Campo>

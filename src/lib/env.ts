@@ -21,6 +21,8 @@ const esquema = z.object({
   ALERTA_EMAIL: z.email().optional(),
   /** Opcional: origens extra autorizadas a chamar /api (CORS), separadas por vírgulas. */
   CORS_ORIGENS: z.string().optional(),
+  /** Opcional: chave da API do NIF.PT para preencher clientes e fornecedores a partir do NIF. */
+  NIFPT_API_KEY: z.string().min(8).max(200).optional(),
 });
 
 export type Env = z.infer<typeof esquema>;
