@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { PERFIS } from "@/lib/permissoes";
 import { gerirUtilizador, type ResultadoUtilizador } from "@/app/(app)/utilizadores/acoes";
+import { semReiniciar } from "@/lib/formulario";
 
 export type Utilizador = {
   id: string;
@@ -34,7 +35,7 @@ function Acao({ u, acao, children, rotulo, perigo }: {
 }) {
   const [estado, enviar, pendente] = useActionState<ResultadoUtilizador, FormData>(gerirUtilizador, {});
   return (
-    <form action={enviar} className="flex flex-wrap items-end gap-2">
+    <form onSubmit={semReiniciar(enviar)} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="colaborador_id" value={u.id} />
       <input type="hidden" name="acao" value={acao} />
       {children}

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { ACOES, MODULOS, NOMES_ACAO, NOMES_MODULO } from "@/lib/permissoes";
 import { guardarNiveis, type Resultado } from "@/app/(app)/acoes";
+import { semReiniciar } from "@/lib/formulario";
 
 const COR = { "": "text-muted", proprio: "bg-warning-tint text-warning", todos: "bg-positive-tint text-positive" } as const;
 const TEXTO = { "": "—", proprio: "Próprio", todos: "Todos" } as const;
@@ -11,7 +12,7 @@ const TEXTO = { "": "—", proprio: "Próprio", todos: "Todos" } as const;
 export function FormNiveis({ perfil, valores, soLeitura }: { perfil: string; valores: Record<string, "proprio" | "todos">; soLeitura: boolean }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarNiveis, {});
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={semReiniciar(acao)} className="space-y-3">
       <input type="hidden" name="perfil" value={perfil} />
       <div className="overflow-x-auto">
         <table className="tabela min-w-[760px]">

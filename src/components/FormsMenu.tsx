@@ -5,6 +5,7 @@ import { PERFIS } from "@/lib/permissoes";
 import { PAGINAS } from "@/lib/menu";
 import { guardarArea, guardarItem, type Resultado } from "@/app/(app)/acoes";
 import { COLUNAS_ITEM } from "@/components/menu/colunas";
+import { semReiniciar } from "@/lib/formulario";
 
 
 function Estado({ e }: { e: Resultado }) {
@@ -19,7 +20,7 @@ export function FormArea({ a }: { a?: Area }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarArea, {});
   const nova = !a;
   return (
-    <form action={acao} className="flex flex-wrap items-end gap-2">
+    <form {...(nova ? { action: acao } : { onSubmit: semReiniciar(acao) })} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="nova" value={nova ? "1" : "0"} />
       {nova ? (
         <div className="w-32"><label className="rotulo">Código</label><input name="codigo" required placeholder="compras" className="campo" /></div>
@@ -40,7 +41,7 @@ export function FormItem({ i, areas, areaPadrao }: { i?: Item; areas: { codigo: 
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarItem, {});
   const novo = !i;
   return (
-    <form action={acao} className={`grid grid-cols-2 items-end gap-2 border-b border-line py-2 last:border-0 ${COLUNAS_ITEM}`}>
+    <form {...(novo ? { action: acao } : { onSubmit: semReiniciar(acao) })} className={`grid grid-cols-2 items-end gap-2 border-b border-line py-2 last:border-0 ${COLUNAS_ITEM}`}>
       {i && <input type="hidden" name="id" value={i.id} />}
       <div className="col-span-2 md:col-span-1"><label className="rotulo md:sr-only">Nome</label><input name="rotulo" required defaultValue={i?.rotulo ?? ""} placeholder="Novo submenu" className="campo" /></div>
       <div><label className="rotulo md:sr-only">Área</label>

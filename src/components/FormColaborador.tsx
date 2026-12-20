@@ -3,13 +3,14 @@
 import { useActionState } from "react";
 import { PERFIS } from "@/lib/permissoes";
 import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
+import { semReiniciar } from "@/lib/formulario";
 
 type C = Partial<{ id: string; nome: string; email: string | null; telefone: string | null; perfil: string; ativo: boolean }>;
 
 export function FormColaborador({ c = {} }: { c?: C }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarColaborador, {});
   return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
       {c.id && <input type="hidden" name="id" value={c.id} />}
       <div>
         <label className="rotulo" htmlFor="nome">Nome *</label>
