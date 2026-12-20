@@ -110,12 +110,47 @@ export async function retirarSubempreiteiro(obraId: string, empresaId: string) {
 export const maoDeObraDaObra = (obraId: string) => sql<{
   mes: string; pessoa: string; empresa: string | null; horas: number; custo: number | null; sem_custo: number;
 }[]>`
-  select to_char(r.data, 'YYYY-MM') as mes, coalesce(c.nome, t.nome) as pessoa, e.nome as empresa,
+  select to_char(r.data, 'YYYY-MM') as mes, c.nome as pessoa, case when e.e_propria then null else e.nome end as empresa,
          sum(r.h_normal + r.h_extra + r.h_noturna + r.h_sab + r.h_sab_extra + r.h_sab_noturna + r.h_dom + r.h_dom_extra + r.h_dom_noturna)::float8 as horas,
          sum(r.custo)::float8 as custo, count(*) filter (where r.custo is null)::int as sem_custo
     from registos_horas r
-    left join colaboradores c on c.id = r.colaborador_id
-    left join trabalhadores t on t.id = r.trabalhador_id
-    left join empresas e on e.id = t.empresa_id
+    join colaboradores c on c.id = r.colaborador_id
+    join empresas e on e.id = c.empresa_id
    where r.obra_id = ${obraId}
    group by 1, 2, 3 order by 1 desc, 2`;
+
+// ---------- Trabalhadores na obra ----------
+
+export const trabalhadoresDaObra = (obraId: string) => sql<{
+  colaborador_id: string; nome: string; categoria: string | null; empresa: string | null; empresa_id: string; funcao: string | null;
+}[]>`
+  select ot.colaborador_id, c.nome, c.categoria, case when e.e_propria then null else e.nome end as empresa, e.id as empresa_id, ot.funcao
+    from obra_trabalhadores ot
+    join colaboradores c on c.id = ot.colaborador_id
+    join empresas e on e.id = c.empresa_id
+   where ot.obra_id = ${obraId}
+   order by e.e_propria desc, e.nome, c.nome`;
+
+/** Quem pode entrar na obra: trabalhadores ativos da H2P e dos subempreiteiros já atribuídos, que ainda lá não estão. */
+export const trabalhadoresParaObra = (obraId: string) => sql<{ id: string; nome: string; grupo: string }[]>`
+  select c.id, c.nome, case when e.e_propria then 'H2P' else e.nome end as grupo
+    from colaboradores c join empresas e on e.id = c.empresa_id
+   where c.ativo
+     and (e.e_propria or exists (select 1 from obra_empresas oe where oe.obra_id = ${obraId} and oe.empresa_id = e.id))
+     and not exists (select 1 from obra_trabalhadores ot where ot.obra_id = ${obraId} and ot.colaborador_id = c.id)
+   order by e.e_propria desc, e.nome, c.nome`;
+
+export async function atribuirTrabalhador(obraId: string, colaboradorId: string, funcao: string | null, por: string) {
+  await sql`insert into obra_trabalhadores (obra_id, colaborador_id, funcao, criado_por) values (${obraId}, ${colaboradorId}, ${funcao}, ${por})`;
+}
+
+export async function retirarTrabalhador(obraId: string, colaboradorId: string) {
+  await sql`delete from obra_trabalhadores where obra_id = ${obraId} and colaborador_id = ${colaboradorId}`;
+}
+
+/** Obras em que um trabalhador está. */
+export const obrasDoTrabalhador = (colaboradorId: string) => sql<{ id: string; codigo: string; nome: string; estado: string; funcao: string | null }[]>`
+  select o.id, o.codigo, o.nome, o.estado, ot.funcao
+    from obra_trabalhadores ot join obras o on o.id = ot.obra_id
+   where ot.colaborador_id = ${colaboradorId}
+   order by o.estado = 'fechada', o.codigo desc`;

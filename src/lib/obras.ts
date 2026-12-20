@@ -52,15 +52,15 @@ export function custoHoras(h: Partial<Horas>, custoHora: number | null, fatores:
 /** Validade de um documento: expirado, expira em 30 dias ou menos, em dia, ou sem validade. */
 export type EstadoDoc = "expirado" | "a_expirar" | "ok" | "sem_validade";
 export const NOMES_ESTADO_DOC: Record<EstadoDoc, string> = {
-  expirado: "Expirado", a_expirar: "Expira em ≤ 30 dias", ok: "Em dia", sem_validade: "Sem validade",
+  expirado: "Expirado", a_expirar: "A expirar", ok: "Em dia", sem_validade: "Sem validade",
 };
 export const DIAS_AVISO = 30;
 
-export function estadoDocumento(validade: string | null, hoje = new Date()): EstadoDoc {
+export function estadoDocumento(validade: string | null, hoje = new Date(), dias = DIAS_AVISO): EstadoDoc {
   if (!validade) return "sem_validade";
   const h = hoje.toISOString().slice(0, 10);
   if (validade < h) return "expirado";
-  const limite = new Date(hoje.getTime() + DIAS_AVISO * 86400000).toISOString().slice(0, 10);
+  const limite = new Date(hoje.getTime() + dias * 86400000).toISOString().slice(0, 10);
   return validade <= limite ? "a_expirar" : "ok";
 }
 

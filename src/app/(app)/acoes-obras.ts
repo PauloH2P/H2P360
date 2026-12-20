@@ -8,9 +8,9 @@ import { pode, podeTodos } from "@/lib/permissoes";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
-import { atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro } from "@/lib/dados/obras";
-import { atualizarEmpresa, criarEmpresa, guardarTrabalhadorBD } from "@/lib/dados/empresas";
-import { apagarDocumento, criarDocumento, eEntidade, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
+import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
+import { atualizarEmpresa, criarEmpresa } from "@/lib/dados/empresas";
+import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { apagarRegisto, criarRegisto, guardarFatoresBD } from "@/lib/dados/horas";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, nifValido, totalHoras } from "@/lib/obras";
 import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
@@ -154,28 +154,36 @@ export async function guardarEmpresa(_: Resultado, fd: FormData): Promise<Result
   redirect(`/empresas/${novo}`);
 }
 
-const esquemaTrabalhador = z.object({
-  id: uuidOpc, empresa_id: uuid,
-  nome: textoObrig(150, "O nome é obrigatório."),
-  nif: nifOpc, categoria: textoOpc(80), custo_hora: custoHoraOpc,
-  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
-  notas: textoOpc(1000),
-});
+// ---------- Trabalhadores na obra ----------
 
-export async function guardarTrabalhador(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("empresas", "editar");
+const esquemaObraTrab = z.object({ obra_id: uuid, colaborador_id: uuid, funcao: textoOpc(100) });
+
+export async function atribuirTrabalhadorAcao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
-  const v = lerForm(esquemaTrabalhador, fd);
+  const v = lerForm(esquemaObraTrab, fd);
   if (!v.ok) return { erro: v.erro };
-  const { id, ...dados } = v.dados;
+  const o = await obterObra(v.dados.obra_id);
+  if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
   try {
-    await guardarTrabalhadorBD(id, dados);
+    await atribuirTrabalhador(o.id, v.dados.colaborador_id, v.dados.funcao, s.colaborador.id);
   } catch (e) {
-    return { erro: mensagemErro(e) };
+    return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Esse trabalhador já está na obra.") };
   }
-  revalidatePath(`/empresas/${dados.empresa_id}`);
-  return { ok: id ? "Trabalhador atualizado." : "Trabalhador adicionado." };
+  revalidatePath(`/obras/${o.id}`);
+  return { ok: "Trabalhador atribuído à obra." };
+}
+
+export async function retirarTrabalhadorAcao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
+  const v = lerForm(z.object({ obra_id: uuid, colaborador_id: uuid }), fd);
+  if (!v.ok) return { erro: v.erro };
+  const o = await obterObra(v.dados.obra_id);
+  if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
+  await retirarTrabalhador(o.id, v.dados.colaborador_id);
+  revalidatePath(`/obras/${o.id}`);
+  return { ok: "Retirado da obra." };
 }
 
 // ---------- Documentos ----------
@@ -192,10 +200,10 @@ const esquemaDocumento = z.object({
   notas: textoOpc(2000),
 }).refine((d) => !d.data_emissao || !d.data_validade || d.data_validade >= d.data_emissao, { message: "A validade é anterior à emissão." });
 
-/** Quem pode juntar documentos: módulo QAS a "todos"; o próprio colaborador nos seus; quem edita a obra nos da obra. */
+/** Quem pode juntar documentos: módulo QAS a "todos"; o próprio trabalhador nos seus; quem edita a obra nos da obra. */
 async function podeDocumento(s: Awaited<ReturnType<typeof exigir>>, ent: Entidade, id: string, acao: "criar" | "editar") {
   if (podeTodos(s, "qas", acao)) return true;
-  if (ent === "colaborador") return pode(s, "qas", acao, id);
+  if (ent === "trabalhador") return pode(s, "qas", acao, id);
   if (ent === "obra") { const o = await obterObra(id); return Boolean(o && podeNaObra(s, o, "editar")); }
   return false;
 }
@@ -210,8 +218,7 @@ export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resu
   try {
     if (!(await podeDocumento(s, d.entidade, d.entidade_id, "criar"))) throw new ErroApp("Sem permissão para juntar documentos aqui.");
     const tipo = (await tiposDocumento()).find((t) => t.codigo === d.tipo_codigo);
-    const aplica = d.entidade === "colaborador" || d.entidade === "trabalhador" ? "pessoa" : d.entidade;
-    if (!tipo || tipo.aplica_a !== aplica) throw new ErroApp("Esse tipo de documento não se aplica aqui.");
+    if (!tipo || tipo.aplica_a !== d.entidade) throw new ErroApp("Esse tipo de documento não se aplica aqui.");
     if (tipo.tem_validade && !d.data_validade) throw new ErroApp("Este documento tem validade: indique a data.");
     await criarDocumento(d, s.colaborador.id);
   } catch (e) {
@@ -220,6 +227,7 @@ export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resu
   revalidatePath("/documentos");
   revalidatePath("/obras", "layout");
   revalidatePath("/empresas", "layout");
+  revalidatePath("/colaboradores", "layout");
   return { ok: "Documento registado." };
 }
 
@@ -230,11 +238,43 @@ export async function apagarDocumentoAcao(_: Resultado, fd: FormData): Promise<R
   const d = await obterDocumento(v.dados.id);
   if (!d) return { erro: "Documento não encontrado." };
   if (!(await podeDocumento(s, d.entidade, d.entidade_id, "editar"))) return { erro: "Sem permissão para apagar este documento." };
-  await apagarDocumento(d.id);
+  await apagarDocumento(d);
   revalidatePath("/documentos");
   revalidatePath("/obras", "layout");
   revalidatePath("/empresas", "layout");
+  revalidatePath("/colaboradores", "layout");
   return { ok: "Documento apagado." };
+}
+
+// ---------- Tipos de documento (BACKOFFICE) ----------
+
+const esquemaTipo = z.object({
+  novo: caixa,
+  codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+    z.string().regex(/^[a-z][a-z0-9_]{1,40}$/, "Código: letras minúsculas, algarismos e _ (ex.: seguro_at).")),
+  nome: textoObrig(120, "O nome é obrigatório."),
+  aplica_a: z.string().refine(eEntidade, "Escolha a quem se aplica."),
+  tem_validade: caixa,
+  dias_aviso: z.preprocess((v) => numero(v) ?? 30, z.number({ error: "Dias de aviso inválidos." }).int("Dias inteiros.").min(0).max(365, "Máximo 365 dias.")),
+  obrigatorio: caixa,
+  ordem: z.preprocess((v) => numero(v) ?? 0, z.number().int().min(0).max(999)),
+  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+});
+
+export async function guardarTipoDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("qas", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaTipo, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { novo, ...d } = v.dados;
+  try {
+    await guardarTipoBD({ ...d, aplica_a: d.aplica_a as Entidade }, novo);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "tipo com esse código") };
+  }
+  revalidatePath("/tipos-documento");
+  return { ok: novo ? "Tipo de documento criado." : "Tipo de documento guardado." };
 }
 
 // ---------- Registo de horas ----------
@@ -243,7 +283,7 @@ const esquemaHoras = z.object({
   data: z.preprocess(vazioNull, z.string({ error: "Indique a data." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")),
   tipo: enumDe(Object.keys(TIPOS_REGISTO) as [string, ...string[]], "obra"),
   obra_id: uuidOpc,
-  pessoa: z.string().regex(/^[ct]:[0-9a-f-]{36}$/i, "Escolha a pessoa."),
+  colaborador_id: z.preprocess(vazioNull, z.guid("Escolha o trabalhador.")),
   ...Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, horasCampo])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof horasCampo>,
   estadia: caixa,
   obs: textoOpc(500),
@@ -259,13 +299,9 @@ export async function lancarHoras(_: Resultado, fd: FormData): Promise<Resultado
   if (lim) return lim;
   const v = lerForm(esquemaHoras, fd);
   if (!v.ok) return { erro: v.erro };
-  const { pessoa, ...r } = v.dados;
-  const [tipoPessoa, idPessoa] = [pessoa.slice(0, 1), pessoa.slice(2)];
+  const r = v.dados;
   try {
-    await criarRegisto(s, {
-      ...r, obra_id: r.tipo === "obra" ? r.obra_id : null,
-      colaborador_id: tipoPessoa === "c" ? idPessoa : null, trabalhador_id: tipoPessoa === "t" ? idPessoa : null,
-    });
+    await criarRegisto(s, { ...r, obra_id: r.tipo === "obra" ? r.obra_id : null });
   } catch (e) {
     return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Essa pessoa já tem horas nesse dia nessa obra.") };
   }

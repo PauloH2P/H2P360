@@ -19,12 +19,12 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
     tiposDocumento(),
     todos && podeTodos(s, "qas", "criar") ? pessoasParaDocumentos() : [],
   ]);
-  const comEstado = docs.map((d) => ({ ...d, estado: estadoDocumento(d.data_validade) }));
+  const comEstado = docs.map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
   const conta = (e: EstadoDoc) => comEstado.filter((d) => d.estado === e).length;
   const mostrados = comEstado.filter((d) =>
     filtro === "todos" ? true : filtro === "atencao" ? d.estado === "expirado" || d.estado === "a_expirar" : d.estado === filtro);
 
-  // Por empresa: onde há documentos expirados ou a expirar (empresa e os seus trabalhadores).
+  // Por subempreiteiro: onde há documentos expirados ou a expirar (empresa e os seus trabalhadores).
   const porEmpresa = new Map<string, { nome: string; expirados: number; a_expirar: number }>();
   for (const d of comEstado) {
     if (!d.empresa_id || (d.estado !== "expirado" && d.estado !== "a_expirar")) continue;
@@ -34,8 +34,8 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
   }
 
   const donos: Dono[] = todos
-    ? pessoas.map((p) => ({ entidade: p.entidade, id: p.id, nome: p.empresa ? `${p.nome} (${p.empresa})` : p.nome }))
-    : [{ entidade: "colaborador", id: s.colaborador.id, nome: s.colaborador.nome }];
+    ? pessoas.map((p) => ({ entidade: "trabalhador" as const, id: p.id, nome: p.empresa ? `${p.nome} (${p.empresa})` : p.nome }))
+    : [{ entidade: "trabalhador", id: s.colaborador.id, nome: s.colaborador.nome }];
   const podeJuntar = todos ? podeTodos(s, "qas", "criar") : pode(s, "qas", "criar", s.colaborador.id);
   const link = (e: string, de = entidade) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}`;
 
@@ -48,7 +48,7 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
           <div className="text-xs text-muted">Expirados</div><div className="text-2xl font-bold text-negative tabular-nums">{conta("expirado")}</div>
         </Link>
         <Link href={link("a_expirar")} className="cartao block hover:bg-brand-tint/40">
-          <div className="text-xs text-muted">Expiram em 30 dias ou menos</div><div className="text-2xl font-bold text-warning tabular-nums">{conta("a_expirar")}</div>
+          <div className="text-xs text-muted">A expirar (dentro do aviso do tipo)</div><div className="text-2xl font-bold text-warning tabular-nums">{conta("a_expirar")}</div>
         </Link>
         <Link href={link("todos")} className="cartao block hover:bg-brand-tint/40">
           <div className="text-xs text-muted">Em dia</div><div className="text-2xl font-bold text-positive tabular-nums">{conta("ok")}</div>
@@ -72,7 +72,7 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
 
       {todos && porEmpresa.size > 0 && (
         <div className="cartao space-y-2">
-          <h2 className="font-semibold">Empresas com documentos por tratar</h2>
+          <h2 className="font-semibold">Subempreiteiros com documentos por tratar</h2>
           <ul className="flex flex-wrap gap-2 text-sm">
             {[...porEmpresa.entries()].sort((a, b) => b[1].expirados - a[1].expirados).map(([id, x]) => (
               <li key={id}>
@@ -93,8 +93,8 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
 
       {podeJuntar && (
         <div className="cartao space-y-3">
-          <h2 className="font-semibold">Registar documento de uma pessoa</h2>
-          <p className="text-xs text-muted">Os documentos das obras e das empresas registam-se na ficha da obra ou da empresa.</p>
+          <h2 className="font-semibold">Registar documento de um trabalhador</h2>
+          <p className="text-xs text-muted">Os documentos das obras e dos subempreiteiros registam-se na ficha da obra ou do subempreiteiro.</p>
           <FormDocumento tipos={tipos} donos={donos} />
         </div>
       )}
