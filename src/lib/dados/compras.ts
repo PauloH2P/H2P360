@@ -132,5 +132,5 @@ export async function guardarArtigoBD(id: string | null, d: DadosArtigo): Promis
 export const listaObras = () =>
   sql<{ id: string; codigo: string; nome: string }[]>`select id, codigo, nome from obras where estado <> 'fechada' order by codigo`;
 
-// Custos por obra: ver src/lib/dados/docs.ts (os documentos substituíram as encomendas, migração 0017).
+// Custos por obra: ver src/lib/dados/docs.ts (os documentos substituíram as encomendas, migração 0018).
 export { custosPorObra, custosObraPorFornecedor, type CustoObra } from "./docs";

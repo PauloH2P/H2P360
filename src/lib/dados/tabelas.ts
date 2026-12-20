@@ -4,7 +4,7 @@ import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
 import type { FiltroEstado } from "./compras";
 
-// Tabelas auxiliares do ficheiro H2P360_modulos_tabelas.md (migração 0016).
+// Tabelas auxiliares do ficheiro H2P360_modulos_tabelas.md (migração 0017).
 
 // ---------- Unidades de medida ----------
 

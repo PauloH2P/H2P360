@@ -28,6 +28,7 @@ npm run dev
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Opcional. Envio de links de password e alertas |
 | `ALERTA_EMAIL` | Opcional. Recebe alertas críticos (conta bloqueada, CSRF) |
 | `CORS_ORIGENS` | Opcional. Outras origens autorizadas em `/api` |
+| `NIFPT_API_KEY` | Opcional. Chave da API do [NIF.PT](https://www.nif.pt/api/) para preencher clientes e fornecedores a partir do NIF (só no servidor) |
 
 ## Base de dados
 

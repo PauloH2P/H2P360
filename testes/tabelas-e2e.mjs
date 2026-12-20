@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Testes das tabelas auxiliares (migração 0016): unidades, famílias, artigos (marca, preços), moradas, configurações, obra (código postal).
+// Testes das tabelas auxiliares (migração 0017): unidades, famílias, artigos (marca, preços), moradas, configurações, obra (código postal).
 // Uso: BASE=http://localhost:3000 PGHOST=/tmp/pg PGPORT=5433 node testes/tabelas-e2e.mjs
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";

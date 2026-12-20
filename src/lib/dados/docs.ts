@@ -6,7 +6,7 @@ import { linhasAImportar, moduloDe, origensDe, pendente, type LinhaXls } from "@
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
 
-// Motor de documentos (migração 0017): séries, tipos, documentos, linhas e ligações origem → destino.
+// Motor de documentos (migração 0018): séries, tipos, documentos, linhas e ligações origem → destino.
 
 type Tx = TransactionSql;
 const hoje = () => new Date().toISOString().slice(0, 10);
