@@ -3,10 +3,9 @@
 import { useActionState, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
-  adicionarLinha, apagarGuia, apagarUnidade, guardarArtigo, guardarConfiguracao, guardarEncomenda, guardarFamilia, guardarFornecedor,
-  guardarMorada, guardarUnidade, mudarEstadoEncomenda, registarFatura, registarGuia, removerLinha,
+  apagarUnidade, guardarArtigo, guardarConfiguracao, guardarFamilia, guardarFornecedor, guardarMorada, guardarUnidade,
 } from "@/app/(app)/compras-acoes";
-import { UNIDADES, qtd } from "@/lib/compras";
+import { UNIDADES } from "@/lib/compras";
 import { semReiniciar } from "@/lib/formulario";
 
 type Acao = (s: Resultado, fd: FormData) => Promise<Resultado>;
@@ -31,9 +30,9 @@ function Campo({ id, rotulo, children, largo }: { id: string; rotulo: string; ch
 
 /** Botão que corre uma ação com campos escondidos (ex.: marcar como enviada, remover linha). */
 export function BotaoAcao({ acao, campos, texto, sec, confirmar }: {
-  acao: "estado" | "removerLinha" | "apagarGuia" | "apagarUnidade"; campos: Record<string, string>; texto: string; sec?: boolean; confirmar?: string;
+  acao: "apagarUnidade"; campos: Record<string, string>; texto: string; sec?: boolean; confirmar?: string;
 }) {
-  const fn: Acao = { estado: mudarEstadoEncomenda, removerLinha, apagarGuia, apagarUnidade }[acao];
+  const fn: Acao = { apagarUnidade }[acao];
   const [estado, exec, pendente] = useActionState<Resultado, FormData>(fn, {});
   const [aConfirmar, setAConfirmar] = useState(false);
   return (
@@ -182,143 +181,6 @@ export function FormArtigo({ a, familias, unidades = [...UNIDADES] }: {
         <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : "Guardar"}</button>
         <Msg e={estado} />
       </div>
-    </form>
-  );
-}
-
-// ---------- Encomendas ----------
-
-type Opcao = { id: string; nome: string };
-type CabecalhoForm = {
-  id: string; obra: { id: string } | null; fornecedor: { id: string }; data: string; data_entrega_prevista: string | null;
-  local_entrega: string | null; contacto_obra: string | null; condicoes: string | null; notas: string | null;
-};
-
-export function FormEncomenda({ e, obras, fornecedores, obraInicial }: {
-  e?: CabecalhoForm; obras: { id: string; codigo: string; nome: string }[]; fornecedores: Opcao[]; obraInicial?: string;
-}) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarEncomenda, {});
-  const d = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
-  return (
-    <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
-      {e && <input type="hidden" name="id" value={e.id} />}
-      <Campo id="fornecedor_id" rotulo="Fornecedor *">
-        <select id="fornecedor_id" name="fornecedor_id" required defaultValue={e?.fornecedor.id ?? ""} className="campo">
-          <option value="" disabled>Escolha…</option>
-          {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-        </select>
-      </Campo>
-      <Campo id="obra_id" rotulo="Obra">
-        <select id="obra_id" name="obra_id" defaultValue={e?.obra?.id ?? obraInicial ?? ""} className="campo">
-          <option value="">— sem obra (stock / escritório) —</option>
-          {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
-        </select>
-      </Campo>
-      <Campo id="data" rotulo="Data"><input id="data" name="data" type="date" defaultValue={d(e?.data) || new Date().toISOString().slice(0, 10)} className="campo" /></Campo>
-      <Campo id="data_entrega_prevista" rotulo="Entrega prevista"><input id="data_entrega_prevista" name="data_entrega_prevista" type="date" defaultValue={d(e?.data_entrega_prevista)} className="campo" /></Campo>
-      <Campo id="local_entrega" rotulo="Local de entrega"><input id="local_entrega" name="local_entrega" placeholder="Ex.: estaleiro da obra, armazém" defaultValue={e?.local_entrega ?? ""} className="campo" /></Campo>
-      <Campo id="contacto_obra" rotulo="Quem recebe"><input id="contacto_obra" name="contacto_obra" placeholder="Nome e telemóvel" defaultValue={e?.contacto_obra ?? ""} className="campo" /></Campo>
-      <Campo id="condicoes" rotulo="Condições (pagamento, transporte…)" largo><input id="condicoes" name="condicoes" defaultValue={e?.condicoes ?? ""} className="campo" /></Campo>
-      <Campo id="notas" rotulo="Notas" largo><textarea id="notas" name="notas" rows={2} defaultValue={e?.notas ?? ""} className="campo" /></Campo>
-      <div className="sm:col-span-2 space-y-2">
-        <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : e ? "Guardar" : "Criar encomenda"}</button>
-        <Msg e={estado} />
-      </div>
-    </form>
-  );
-}
-
-export function FormLinha({ encomendaId, artigos, unidades = [...UNIDADES] }: {
-  encomendaId: string; artigos: { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null }[];
-  unidades?: string[];
-}) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(adicionarLinha, {});
-  const [artigo, setArtigo] = useState("");
-  const a = artigos.find((x) => x.id === artigo);
-  return (
-    <form action={acao} className="grid gap-2 sm:grid-cols-6">
-      <input type="hidden" name="encomenda_id" value={encomendaId} />
-      <div className="sm:col-span-3">
-        <label className="rotulo" htmlFor="artigo_id">Artigo do catálogo</label>
-        <select id="artigo_id" name="artigo_id" value={artigo} onChange={(e) => setArtigo(e.target.value)} className="campo">
-          <option value="">— texto livre —</option>
-          {artigos.map((x) => <option key={x.id} value={x.id}>{x.referencia} · {x.designacao}</option>)}
-        </select>
-      </div>
-      <div className="sm:col-span-3">
-        <label className="rotulo" htmlFor="descricao">Descrição{a ? " (vazio = do artigo)" : " *"}</label>
-        <input id="descricao" name="descricao" required={!a} placeholder={a?.designacao ?? ""} className="campo" />
-      </div>
-      <div>
-        <label className="rotulo" htmlFor="quantidade">Quantidade *</label>
-        <input id="quantidade" name="quantidade" inputMode="decimal" required className="campo" />
-      </div>
-      <div>
-        <label className="rotulo" htmlFor="unidade">Unidade</label>
-        <select id="unidade" name="unidade" key={a?.unidade ?? "un"} defaultValue={a?.unidade ?? "un"} className="campo">
-          {unidades.map((u) => <option key={u} value={u}>{u}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="rotulo" htmlFor="preco_unitario">Preço unit. (€)</label>
-        <input id="preco_unitario" name="preco_unitario" inputMode="decimal" placeholder={a?.preco_custo != null ? String(a.preco_custo).replace(".", ",") : "0,00"} className="campo" />
-      </div>
-      <div>
-        <label className="rotulo" htmlFor="desconto_pct">Desconto %</label>
-        <input id="desconto_pct" name="desconto_pct" inputMode="decimal" placeholder="0" className="campo" />
-      </div>
-      <div className="flex items-end sm:col-span-2">
-        <button className="btn-sec w-full" disabled={pendente}>{pendente ? "…" : "+ Acrescentar linha"}</button>
-      </div>
-      <div className="sm:col-span-6"><Msg e={estado} /></div>
-    </form>
-  );
-}
-
-export function FormGuia({ encomendaId, linhas }: {
-  encomendaId: string; linhas: { id: string; descricao: string; unidade: string; quantidade: number; recebida: number }[];
-}) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(registarGuia, {});
-  const pendentes = linhas.filter((l) => l.recebida < l.quantidade);
-  const [tudo, setTudo] = useState(0);
-  return (
-    <form action={acao} className="space-y-3">
-      <input type="hidden" name="encomenda_id" value={encomendaId} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Campo id="numero_guia" rotulo="N.º da guia *"><input id="numero_guia" name="numero_guia" required className="campo" /></Campo>
-        <Campo id="gdata" rotulo="Data"><input id="gdata" name="data" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="campo" /></Campo>
-        <Campo id="gnotas" rotulo="Notas"><input id="gnotas" name="notas" className="campo" /></Campo>
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium">Quantidades recebidas</span>
-        <button type="button" className="text-sm text-brand-ink underline" onClick={() => setTudo((n) => n + 1)}>Chegou tudo o que falta</button>
-      </div>
-      <div className="divide-y divide-line rounded-md border border-line">
-        {pendentes.map((l) => (
-          <div key={l.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-            <span className="min-w-40 flex-1">{l.descricao}</span>
-            <span className="text-xs text-muted tabular-nums">falta {qtd(l.quantidade - l.recebida)} {l.unidade}</span>
-            <input key={`${l.id}-${tudo}`} name={`q_${l.id}`} inputMode="decimal" aria-label={`Recebido: ${l.descricao}`}
-              defaultValue={tudo ? String(Math.round((l.quantidade - l.recebida) * 1000) / 1000).replace(".", ",") : ""} className="campo w-28 text-right" />
-          </div>
-        ))}
-      </div>
-      <button className="btn" disabled={pendente}>{pendente ? "A registar…" : "Registar guia de entrada"}</button>
-      <Msg e={estado} />
-    </form>
-  );
-}
-
-export function FormFatura({ encomendaId }: { encomendaId: string }) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(registarFatura, {});
-  return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-4">
-      <input type="hidden" name="encomenda_id" value={encomendaId} />
-      <Campo id="fnumero" rotulo="N.º da fatura *"><input id="fnumero" name="numero" required className="campo" /></Campo>
-      <Campo id="fdata" rotulo="Data *"><input id="fdata" name="data" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} className="campo" /></Campo>
-      <Campo id="fvalor" rotulo="Valor sem IVA (€) *"><input id="fvalor" name="valor" inputMode="decimal" required className="campo" /></Campo>
-      <div className="flex items-end"><button className="btn-sec w-full" disabled={pendente}>{pendente ? "…" : "Registar fatura"}</button></div>
-      <div className="sm:col-span-4"><Msg e={estado} /></div>
     </form>
   );
 }

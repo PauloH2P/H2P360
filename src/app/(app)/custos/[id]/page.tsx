@@ -2,11 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigir } from "@/lib/auth";
 import { pode } from "@/lib/permissoes";
-import { custosObraPorFornecedor, custosPorObra, listarEncomendas } from "@/lib/dados/compras";
+import { custosObraPorFornecedor, custosPorObra, listarDocs } from "@/lib/dados/docs";
 import { eUuid } from "@/lib/dados/colaboradores";
-import { alertasEncomenda, euro, margemObra, numeroEncomenda, pct } from "@/lib/compras";
-import { dataPt } from "@/lib/tipos";
-import { EstadoEncomenda, Pilulas } from "@/components/Compras";
+import { euro, margemObra, pct } from "@/lib/compras";
+import { ListaDocs } from "@/components/ListaDocs";
 
 export default async function CustosObraPage({ params }: PageProps<"/custos/[id]">) {
   const { id } = await params;
@@ -15,9 +14,9 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
   const [o] = await custosPorObra(id);
   if (!o) notFound();
   const m = margemObra(o);
-  const [porFornecedor, encomendas] = await Promise.all([custosObraPorFornecedor(id), listarEncomendas({ obraId: id })]);
+  const [porFornecedor, encomendas] = await Promise.all([custosObraPorFornecedor(id), listarDocs(s, { obraId: id, limite: 200 })]);
   const cartoes: [string, number | null, string?][] = [
-    ["Valor adjudicado", o.valor_adjudicado], ["Comprometido (encomendas)", o.comprometido], ["Materiais recebidos", o.recebido],
+    ["Valor adjudicado", o.valor_adjudicado], ["Comprometido (encomendas fechadas)", o.comprometido], ["Materiais recebidos (guias)", o.recebido],
     ["Mão de obra", o.mao_obra], ["Custo previsto", m.custo], ["Margem prevista", m.margem, m.margem_pct !== null ? pct(m.margem_pct) : undefined],
   ];
 
@@ -27,11 +26,11 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold"><span className="font-mono">{o.codigo}</span> {o.nome}</h1>
-          <p className="text-muted">Objetivo de margem {pct(o.margem_prevista_pct)} · {o.abertas} encomendas em aberto</p>
+          <p className="text-muted">Objetivo de margem {pct(o.margem_prevista_pct)} · {o.abertas} encomenda(s) em aberto</p>
         </div>
         <div className="flex gap-2">
           {pode(s, "obras", "ver") && <Link href={`/obras/${o.id}`} className="btn-sec">Ficha da obra</Link>}
-          {pode(s, "encomendas", "criar") && <Link href={`/encomendas/nova?obra=${o.id}`} className="btn">+ Encomenda</Link>}
+          {pode(s, "encomendas", "criar") && <Link href={`/documentos-emitidos/novo?obra=${o.id}`} className="btn">+ Documento</Link>}
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -42,7 +41,7 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
           </div>
         ))}
       </div>
-      <p className="text-sm text-muted">Faturado ao cliente: chega com os autos de medição.</p>
+      <p className="text-sm text-muted">Faturado pelos fornecedores: {euro(o.faturado_fornecedores)}. Faturado ao cliente: chega com os autos de medição.</p>
 
       <section className="cartao space-y-2">
         <h2 className="font-semibold">Comprometido por fornecedor</h2>
@@ -52,21 +51,13 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
             <span className="tabular-nums">{euro(f.comprometido)} <span className="text-xs text-muted">· recebido {euro(f.recebido)}</span></span>
           </div>
         ))}
-        {!porFornecedor.length && <p className="text-sm text-muted">Sem encomendas enviadas.</p>}
+        {!porFornecedor.length && <p className="text-sm text-muted">Sem encomendas fechadas.</p>}
       </section>
 
-      {pode(s, "encomendas", "ver") && (
-        <section className="cartao space-y-2">
-          <h2 className="font-semibold">Encomendas da obra</h2>
-          {encomendas.map((e) => (
-            <Link key={e.id} href={`/encomendas/${e.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-sm last:border-0 hover:bg-brand-tint/40">
-              <span><span className="font-mono font-semibold">{numeroEncomenda(e.ano, e.numero)}</span> · {dataPt(e.data)} · {e.fornecedor.nome}</span>
-              <span className="flex items-center gap-2"><Pilulas alertas={alertasEncomenda(e)} /><EstadoEncomenda estado={e.estado} /><span className="tabular-nums">{euro(e.total)}</span></span>
-            </Link>
-          ))}
-          {!encomendas.length && <p className="text-sm text-muted">Ainda sem encomendas.</p>}
-        </section>
-      )}
+      <section className="cartao space-y-2">
+        <h2 className="font-semibold">Documentos da obra</h2>
+        <ListaDocs docs={encomendas} vazio="Ainda sem documentos." />
+      </section>
     </div>
   );
 }

@@ -1,17 +1,15 @@
 import Link from "next/link";
-import { ESTADOS_ENCOMENDA } from "@/lib/compras";
+import { ESTADOS_DOC } from "@/lib/documentos";
 
 const COR: Record<string, string> = {
-  rascunho: "bg-surface-100 text-muted border border-line-strong",
-  enviada: "bg-warning-tint text-warning",
-  parcial: "bg-warning-tint text-warning",
-  entregue: "bg-positive-tint text-positive",
-  faturada: "bg-brand-tint text-ink",
-  anulada: "bg-negative-tint text-negative line-through",
+  aberto: "bg-warning-tint text-warning",
+  fechado: "bg-positive-tint text-positive",
+  anulado: "bg-negative-tint text-negative line-through",
 };
 
-export function EstadoEncomenda({ estado }: { estado: string }) {
-  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${COR[estado] ?? ""}`}>{ESTADOS_ENCOMENDA[estado] ?? estado}</span>;
+/** Estado de um documento (aberto, fechado, anulado). */
+export function EstadoDoc({ estado }: { estado: string }) {
+  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${COR[estado] ?? ""}`}>{ESTADOS_DOC[estado as keyof typeof ESTADOS_DOC] ?? estado}</span>;
 }
 
 export function Pilulas({ alertas }: { alertas: { texto: string; nivel: "aviso" | "urgente" }[] }) {

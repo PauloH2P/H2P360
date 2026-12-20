@@ -67,7 +67,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
           <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
             nota={compras ? `${compras.abertas} em aberto · recebido ${euro(compras.recebido)}` : undefined} />
-          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver encomendas" href={`/encomendas?obra=${o.id}&estado=todas`} />
+          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver documentos" href={`/documentos-emitidos?obra=${o.id}&estado=todos`} />
         </div>
       )}
 

@@ -20,7 +20,7 @@ export const MODULOS = [
 ] as const;
 export type Modulo = (typeof MODULOS)[number];
 export const NOMES_MODULO: Record<Modulo, string> = {
-  obras: "Obras", comercial: "Comercial", mapas: "Mapas comparativos", requisicoes: "Requisições", encomendas: "Encomendas",
+  obras: "Obras", comercial: "Comercial", mapas: "Mapas comparativos", requisicoes: "Requisições", encomendas: "Documentos e encomendas",
   autos: "Autos de medição", custos: "Custos e margem", horas: "Registo de horas", empresas: "Clientes e subempreiteiros", equipamentos: "Ferramentas e máquinas", frota: "Frota automóvel", qas: "QAS",
   utilizadores: "Colaboradores e utilizadores", seguranca: "Registo de segurança",
 };
