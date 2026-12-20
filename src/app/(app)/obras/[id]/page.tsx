@@ -10,6 +10,7 @@ import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { BotaoRetirarSub, FormDocumento, FormObra, FormSubempreiteiro } from "@/components/FormsObras";
 import { TabelaDocumentos } from "@/components/Documentos";
+import { custosPorObra } from "@/lib/dados/compras";
 
 function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; nota?: string; href?: string }) {
   const corpo = (
@@ -34,6 +35,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
     editar ? empresasParaEscolher("cliente") : [], editar ? empresasParaEscolher("dono") : [],
     editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
   ]);
+  const [compras] = verCustos ? await custosPorObra(id) : [];
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
   const horas = mo.reduce((t, x) => t + x.horas, 0);
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
@@ -62,8 +64,9 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <Kpi titulo="Valor adjudicado" valor={euro(o.valor_adjudicado)} nota={o.data_adjudicacao ? `em ${dataPt(o.data_adjudicacao)}` : undefined} />
           <Kpi titulo="Margem prevista" valor={euro(margemPrevista)} nota={o.margem_prevista_pct != null ? `${o.margem_prevista_pct.toLocaleString("pt-PT")} %` : "por definir"} />
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
-          <Kpi titulo="Comprometido (encomendas)" valor="em breve" nota="Compras e encomendas" />
-          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição" />
+          <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
+            nota={compras ? `${compras.abertas} em aberto · recebido ${euro(compras.recebido)}` : undefined} />
+          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver encomendas" href={`/encomendas?obra=${o.id}&estado=todas`} />
         </div>
       )}
 
