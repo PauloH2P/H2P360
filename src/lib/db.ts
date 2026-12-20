@@ -10,7 +10,17 @@ import { env } from "@/lib/env";
  */
 declare global {
   var __h2p360_sql: postgres.Sql | undefined;
+  var __h2p360_sql_uso: number | undefined;
 }
+
+/**
+ * No Vercel a função é congelada entre pedidos. Enquanto está congelada, o Supavisor (ou a rede)
+ * pode fechar as ligações paradas, mas o cliente não dá por isso: ao acordar, reutiliza um socket
+ * morto e a consulta fica pendurada até o Vercel cortar o pedido aos 300 s.
+ * Por isso, se a instância esteve parada mais do que PARADA_MAX_MS, as ligações antigas são
+ * descartadas e abre-se um cliente novo (custa uma ligação nova, poucas dezenas de ms).
+ */
+const PARADA_MAX_MS = 5_000;
 
 function criar() {
   const e = env();
@@ -19,9 +29,14 @@ function criar() {
     // Pooler em modo transação (Supabase/PgBouncer) não suporta prepared statements com nome.
     prepare: false,
     max: 5,
-    idle_timeout: 20,
+    // Ligações paradas fecham depressa e nenhuma vive mais de 5 min (evita sockets mortos).
+    idle_timeout: 5,
+    max_lifetime: 300,
     connect_timeout: 10,
+    keep_alive: 10,
     ssl: e.DATABASE_SSL === "disable" || (local && e.DATABASE_SSL !== "require") ? false : "require",
+    // Os limites de tempo das consultas estão no papel h2p360_app (migração 0019): o
+    // Supavisor em modo transação pode não passar parâmetros de arranque à base de dados.
     connection: { application_name: "h2p360" },
     onnotice: () => {},
     // Datas como texto ISO (como a app já espera), numéricos como número.
@@ -33,7 +48,17 @@ function criar() {
   });
 }
 
-const instancia = () => (globalThis.__h2p360_sql ??= criar());
+function instancia() {
+  const agora = Date.now();
+  const anterior = globalThis.__h2p360_sql;
+  if (anterior && agora - (globalThis.__h2p360_sql_uso ?? agora) > PARADA_MAX_MS) {
+    // Dá até 30 s a consultas que ainda estejam a correr e fecha o resto.
+    anterior.end({ timeout: 30 }).catch(() => {});
+    globalThis.__h2p360_sql = undefined;
+  }
+  globalThis.__h2p360_sql_uso = agora;
+  return (globalThis.__h2p360_sql ??= criar());
+}
 
 /** Criada só no primeiro uso (o build não precisa de base de dados). */
 export const sql: postgres.Sql = new Proxy(function () {} as unknown as postgres.Sql, {
