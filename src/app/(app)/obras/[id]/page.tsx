@@ -50,7 +50,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
         <div>
           <h1 className="text-2xl font-bold"><span className="font-mono">{o.codigo}</span> · {o.nome}</h1>
           <p className="text-muted">
-            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.localidade ?? "sem localidade"}
+            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.codigo_postal ? `${o.codigo_postal} ` : ""}{o.localidade ?? "sem localidade"}
           </p>
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}
@@ -67,7 +67,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
           <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
             nota={compras ? `${compras.abertas} em aberto · recebido ${euro(compras.recebido)}` : undefined} />
-          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver encomendas" href={`/encomendas?obra=${o.id}&estado=todas`} />
+          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver documentos" href={`/documentos-emitidos?obra=${o.id}&estado=todos`} />
         </div>
       )}
 

@@ -3,11 +3,17 @@ import { sql } from "@/lib/db";
 import { env } from "@/lib/env";
 import { converterRespostaNifPt, erroNifPt, type DadosNif } from "@/lib/nif";
 import { ErroApp } from "@/lib/dados/erros";
+import { lerConfiguracao } from "@/lib/dados/tabelas";
 
 /** Uma consulta guardada vale 180 dias; depois volta a perguntar ao NIF.PT (moradas e estados mudam). */
 const VALIDADE_DIAS = 180;
 
-export const nifPtConfigurado = () => !!env().NIFPT_API_KEY;
+/** A chave vem de BACKOFFICE > Configurações; se lá estiver vazia, usa a variável de ambiente. */
+async function chaveNifPt() {
+  return (await lerConfiguracao("nifpt_api_key").catch(() => null)) || env().NIFPT_API_KEY;
+}
+
+export const nifPtConfigurado = async () => !!(await chaveNifPt());
 
 /**
  * Procura um NIF: primeiro na cache (tabela nif_cache), depois no NIF.PT com a chave do servidor.
@@ -18,7 +24,7 @@ export async function procurarNifBD(nif: string): Promise<DadosNif | null> {
     select dados from nif_cache where nif = ${nif} and consultado_em > now() - make_interval(days => ${VALIDADE_DIAS})`;
   if (guardado) return guardado.dados;
 
-  const chave = env().NIFPT_API_KEY;
+  const chave = await chaveNifPt();
   if (!chave) throw new ErroApp("A pesquisa no NIF.PT ainda não está configurada (falta a chave no servidor).");
 
   const url = new URL("https://www.nif.pt/");

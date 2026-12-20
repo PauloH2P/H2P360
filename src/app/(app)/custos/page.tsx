@@ -12,7 +12,7 @@ export default async function CustosPage() {
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Custos e margem por obra</h1>
       <p className="text-sm text-muted">
-        Comprometido = encomendas enviadas (não inclui rascunhos nem anuladas). Real = materiais recebidos (guias) + mão de obra (registos de horas).
+        Comprometido = encomendas fechadas (não inclui as abertas nem as anuladas). Real = materiais recebidos (guias de receção fechadas) + mão de obra (registos de horas).
         Margem prevista = valor adjudicado − comprometido − mão de obra.
       </p>
       <div className="grid gap-3 sm:grid-cols-4">

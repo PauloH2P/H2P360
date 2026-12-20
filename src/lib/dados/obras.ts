@@ -36,7 +36,7 @@ export async function listarObras(q: Quem, f: { estado?: string; texto?: string;
 }
 
 export type Obra = {
-  id: string; codigo: string; nome: string; estado: string; morada: string | null; localidade: string | null;
+  id: string; codigo: string; nome: string; estado: string; morada: string | null; localidade: string | null; codigo_postal: string | null;
   cliente_id: string | null; dono_obra_id: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
   cliente: string | null; dono_obra: string | null; diretor: string | null; encarregado: string | null;
   data_adjudicacao: string | null; data_inicio: string | null; data_fim_prevista: string | null; data_fecho: string | null;
@@ -46,7 +46,7 @@ export type Obra = {
 export async function obterObra(id: string): Promise<Obra | null> {
   if (!eUuid(id)) return null;
   const [o] = await sql<Obra[]>`
-    select o.id, o.codigo, o.nome, o.estado, o.morada, o.localidade, o.cliente_id, o.dono_obra_id, o.diretor_obra_id, o.encarregado_id,
+    select o.id, o.codigo, o.nome, o.estado, o.morada, o.localidade, o.codigo_postal, o.cliente_id, o.dono_obra_id, o.diretor_obra_id, o.encarregado_id,
            cl.nome as cliente, dn.nome as dono_obra, d.nome as diretor, e.nome as encarregado,
            o.data_adjudicacao, o.data_inicio, o.data_fim_prevista, o.data_fecho, o.valor_adjudicado, o.margem_prevista_pct,
            o.pasta_sharepoint, o.notas
@@ -77,7 +77,7 @@ export async function obrasParaEscolher(q: Quem) {
 
 export type DadosObra = {
   codigo: string; nome: string; estado: string; cliente_id: string | null; dono_obra_id: string | null;
-  morada: string | null; localidade: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
+  morada: string | null; localidade: string | null; codigo_postal: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
   data_adjudicacao: string | null; data_inicio: string | null; data_fim_prevista: string | null; data_fecho: string | null;
   valor_adjudicado: number | null; margem_prevista_pct: number | null; pasta_sharepoint: string | null; notas: string | null;
 };

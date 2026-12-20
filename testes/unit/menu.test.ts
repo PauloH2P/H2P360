@@ -22,7 +22,7 @@ describe("menu", () => {
     const m = menu(quem({ "utilizadores.ver": "todos" }));
     expect(m[0].itens.map((i) => i.rotulo)).toEqual(["Trabalhadores"]);
     const admin = menu(quem({ "utilizadores.ver": "todos", "utilizadores.gerir": "todos" }));
-    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Trabalhadores", "Utilizadores", "Níveis de acesso", "Menus"]);
+    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Trabalhadores", "Utilizadores", "Níveis de acesso", "Menus", "Configurações"]);
   });
   it("respeita nomes, ordem, área e visível vindos da base de dados", () => {
     const d: DadosMenu = {
