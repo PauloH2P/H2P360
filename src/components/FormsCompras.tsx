@@ -3,8 +3,8 @@
 import { useActionState, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
-  adicionarLinha, apagarGuia, guardarArtigo, guardarEncomenda, guardarFamilia, guardarFornecedor, mudarEstadoEncomenda,
-  registarFatura, registarGuia, removerLinha,
+  adicionarLinha, apagarGuia, apagarUnidade, guardarArtigo, guardarConfiguracao, guardarEncomenda, guardarFamilia, guardarFornecedor,
+  guardarMorada, guardarUnidade, mudarEstadoEncomenda, registarFatura, registarGuia, removerLinha,
 } from "@/app/(app)/compras-acoes";
 import { UNIDADES, qtd } from "@/lib/compras";
 import { semReiniciar } from "@/lib/formulario";
@@ -31,9 +31,9 @@ function Campo({ id, rotulo, children, largo }: { id: string; rotulo: string; ch
 
 /** Botão que corre uma ação com campos escondidos (ex.: marcar como enviada, remover linha). */
 export function BotaoAcao({ acao, campos, texto, sec, confirmar }: {
-  acao: "estado" | "removerLinha" | "apagarGuia"; campos: Record<string, string>; texto: string; sec?: boolean; confirmar?: string;
+  acao: "estado" | "removerLinha" | "apagarGuia" | "apagarUnidade"; campos: Record<string, string>; texto: string; sec?: boolean; confirmar?: string;
 }) {
-  const fn: Acao = { estado: mudarEstadoEncomenda, removerLinha, apagarGuia }[acao];
+  const fn: Acao = { estado: mudarEstadoEncomenda, removerLinha, apagarGuia, apagarUnidade }[acao];
   const [estado, exec, pendente] = useActionState<Resultado, FormData>(fn, {});
   const [aConfirmar, setAConfirmar] = useState(false);
   return (
@@ -131,11 +131,15 @@ export function FormFornecedor({ f, familias }: { f?: FornecedorForm; familias: 
 // ---------- Artigos ----------
 
 type ArtigoForm = {
-  id: string; referencia: string; designacao: string; familia_codigo: string | null; unidade: string; preco_custo: number | null;
+  id: string; referencia: string; designacao: string; familia_codigo: string | null; unidade: string; marca: string | null;
+  preco_custo: number | null; preco1: number | null; preco2: number | null; preco3: number | null;
   visivel_app: boolean; ativo: boolean;
 };
+const dec = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
 
-export function FormArtigo({ a, familias }: { a?: ArtigoForm; familias: { codigo: string; nome: string }[] }) {
+export function FormArtigo({ a, familias, unidades = [...UNIDADES] }: {
+  a?: ArtigoForm; familias: { codigo: string; nome: string }[]; unidades?: string[];
+}) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarArtigo, {});
   return (
     <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
@@ -150,12 +154,20 @@ export function FormArtigo({ a, familias }: { a?: ArtigoForm; familias: { codigo
       <Campo id="designacao" rotulo="Designação *" largo><input id="designacao" name="designacao" required defaultValue={a?.designacao} className="campo" /></Campo>
       <Campo id="unidade" rotulo="Unidade *">
         <select id="unidade" name="unidade" defaultValue={a?.unidade ?? "un"} className="campo">
-          {UNIDADES.map((u) => <option key={u} value={u}>{u}</option>)}
+          {unidades.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </Campo>
-      <Campo id="preco_custo" rotulo="Preço de custo (€, sem IVA)">
-        <input id="preco_custo" name="preco_custo" inputMode="decimal" defaultValue={a?.preco_custo?.toString().replace(".", ",") ?? ""} className="campo" />
+      <Campo id="marca" rotulo="Marca"><input id="marca" name="marca" defaultValue={a?.marca ?? ""} className="campo" /></Campo>
+      <Campo id="preco_custo" rotulo="Últ. preço de custo (€, sem IVA)">
+        <input id="preco_custo" name="preco_custo" inputMode="decimal" defaultValue={dec(a?.preco_custo)} className="campo" />
       </Campo>
+      <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+        {(["preco1", "preco2", "preco3"] as const).map((k, i) => (
+          <Campo key={k} id={k} rotulo={`Preço ${i + 1} (€)`}>
+            <input id={k} name={k} inputMode="decimal" defaultValue={dec(a?.[k])} className="campo" />
+          </Campo>
+        ))}
+      </div>
       <Campo id="visivel_app" rotulo="Nas requisições de obra">
         <select id="visivel_app" name="visivel_app" defaultValue={a && !a.visivel_app ? "nao" : "sim"} className="campo">
           <option value="sim">Visível</option><option value="nao">Escondido</option>
@@ -216,8 +228,9 @@ export function FormEncomenda({ e, obras, fornecedores, obraInicial }: {
   );
 }
 
-export function FormLinha({ encomendaId, artigos }: {
+export function FormLinha({ encomendaId, artigos, unidades = [...UNIDADES] }: {
   encomendaId: string; artigos: { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null }[];
+  unidades?: string[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(adicionarLinha, {});
   const [artigo, setArtigo] = useState("");
@@ -243,7 +256,7 @@ export function FormLinha({ encomendaId, artigos }: {
       <div>
         <label className="rotulo" htmlFor="unidade">Unidade</label>
         <select id="unidade" name="unidade" key={a?.unidade ?? "un"} defaultValue={a?.unidade ?? "un"} className="campo">
-          {UNIDADES.map((u) => <option key={u} value={u}>{u}</option>)}
+          {unidades.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </div>
       <div>
@@ -306,6 +319,104 @@ export function FormFatura({ encomendaId }: { encomendaId: string }) {
       <Campo id="fvalor" rotulo="Valor sem IVA (€) *"><input id="fvalor" name="valor" inputMode="decimal" required className="campo" /></Campo>
       <div className="flex items-end"><button className="btn-sec w-full" disabled={pendente}>{pendente ? "…" : "Registar fatura"}</button></div>
       <div className="sm:col-span-4"><Msg e={estado} /></div>
+    </form>
+  );
+}
+
+// ---------- Unidades de medida ----------
+
+export function FormUnidade({ u }: { u?: { codigo: string; designacao: string } }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarUnidade, {});
+  const k = u?.codigo ?? "nova";
+  return (
+    <form onSubmit={semReiniciar(acao)} className="flex flex-wrap items-end gap-2">
+      <div className="w-28">
+        <label className="rotulo" htmlFor={`u-c-${k}`}>Código</label>
+        {u ? <><input type="hidden" name="codigo" value={u.codigo} /><input id={`u-c-${k}`} value={u.codigo} readOnly className="campo font-mono" /></>
+          : <input id={`u-c-${k}`} name="codigo" required className="campo font-mono" placeholder="m2" />}
+      </div>
+      <div className="min-w-48 flex-1">
+        <label className="rotulo" htmlFor={`u-d-${k}`}>Designação</label>
+        <input id={`u-d-${k}`} name="designacao" required defaultValue={u?.designacao} className="campo" />
+      </div>
+      <button className={u ? "btn-sec" : "btn"} disabled={pendente}>{pendente ? "…" : u ? "Guardar" : "+ Acrescentar"}</button>
+      <Msg e={estado} />
+    </form>
+  );
+}
+
+// ---------- Moradas de carga/descarga ----------
+
+export type MoradaForm = {
+  id: string; descricao: string; morada: string | null; localidade: string | null; codigo_postal: string | null; distrito: string | null;
+  contacto: string | null; telemovel: string | null; email: string | null; codigo_pais: string; pais: string; observacoes: string | null;
+  obra_id: string | null; ativo: boolean;
+};
+
+export function FormMorada({ m, obras, obraInicial }: { m?: MoradaForm; obras: { id: string; codigo: string; nome: string }[]; obraInicial?: string }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarMorada, {});
+  const t = (id: keyof MoradaForm, rotulo: string, extra: { largo?: boolean; placeholder?: string; type?: string; required?: boolean } = {}) => (
+    <Campo id={`m-${id}`} rotulo={rotulo} largo={extra.largo}>
+      <input id={`m-${id}`} name={id} type={extra.type ?? "text"} required={extra.required} placeholder={extra.placeholder}
+        defaultValue={(m?.[id] as string | null | undefined) ?? ""} className="campo" />
+    </Campo>
+  );
+  return (
+    <form onSubmit={semReiniciar(acao)} className="grid gap-3 sm:grid-cols-2">
+      {m && <input type="hidden" name="id" value={m.id} />}
+      {t("descricao", "Descrição *", { largo: true, required: true, placeholder: "Ex.: Estaleiro IE117 · portão sul" })}
+      {t("morada", "Morada", { largo: true })}
+      {t("codigo_postal", "Código postal", { placeholder: "0000-000" })}
+      {t("localidade", "Localidade")}
+      {t("distrito", "Distrito")}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="col-span-1">{t("codigo_pais", "País (código)", { placeholder: "PT" })}</div>
+        <div className="col-span-2">{t("pais", "País", { placeholder: "Portugal" })}</div>
+      </div>
+      {t("contacto", "Contacto (nome)")}
+      {t("telemovel", "Telemóvel", { type: "tel" })}
+      {t("email", "Email", { type: "email" })}
+      <Campo id="m-obra_id" rotulo="Obra (opcional)">
+        <select id="m-obra_id" name="obra_id" defaultValue={m?.obra_id ?? obraInicial ?? ""} className="campo">
+          <option value="">— nenhuma —</option>
+          {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
+        </select>
+      </Campo>
+      <Campo id="m-ativo" rotulo="Estado">
+        <select id="m-ativo" name="ativo" defaultValue={m && !m.ativo ? "nao" : "sim"} className="campo">
+          <option value="sim">Ativa</option><option value="nao">Inativa</option>
+        </select>
+      </Campo>
+      <Campo id="m-observacoes" rotulo="Observações" largo>
+        <textarea id="m-observacoes" name="observacoes" rows={2} defaultValue={m?.observacoes ?? ""} className="campo" />
+      </Campo>
+      <div className="space-y-2 sm:col-span-2">
+        <button className="btn" disabled={pendente}>{pendente ? "A guardar…" : m ? "Guardar" : "Criar morada"}</button>
+        <Msg e={estado} />
+      </div>
+    </form>
+  );
+}
+
+// ---------- Configurações ----------
+
+export function FormConfiguracao({ c }: {
+  c: { chave: string; rotulo: string; ajuda: string; segredo: boolean; valor: string | null; definido: boolean };
+}) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarConfiguracao, {});
+  return (
+    <form onSubmit={semReiniciar(acao)} className="space-y-2">
+      <input type="hidden" name="chave" value={c.chave} />
+      <label className="rotulo" htmlFor={`c-${c.chave}`}>{c.rotulo}</label>
+      <div className="flex flex-wrap gap-2">
+        <input id={`c-${c.chave}`} name="valor" type={c.segredo ? "password" : "text"} autoComplete="off"
+          defaultValue={c.segredo ? "" : c.valor ?? ""} placeholder={c.segredo ? (c.definido ? "•••••••• (definida; escreva para substituir)" : "Não definida") : ""}
+          className="campo min-w-64 flex-1" />
+        <button className="btn" disabled={pendente}>{pendente ? "…" : "Guardar"}</button>
+        {c.segredo && c.definido && <button name="limpar" value="sim" className="btn-sec" disabled={pendente}>Remover</button>}
+      </div>
+      <p className="text-xs text-muted">{c.ajuda}</p>
+      <Msg e={estado} />
     </form>
   );
 }

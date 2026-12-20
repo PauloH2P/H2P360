@@ -21,7 +21,11 @@ export const PAGINAS = {
   menus: { href: "/menus", nome: "Menus", modulo: "utilizadores", soTodos: "gerir" },
   encomendas: { href: "/encomendas", nome: "Encomendas", modulo: "encomendas", rotuloProprio: "As minhas encomendas" },
   fornecedores: { href: "/fornecedores", nome: "Fornecedores", modulo: "encomendas", soTodos: "ver" },
-  artigos: { href: "/artigos", nome: "Artigos e famílias", modulo: "encomendas", soTodos: "ver" },
+  artigos: { href: "/artigos", nome: "Artigos", modulo: "encomendas", soTodos: "ver" },
+  familias: { href: "/familias", nome: "Famílias", modulo: "encomendas", soTodos: "ver" },
+  moradas: { href: "/moradas", nome: "Moradas de descarga", modulo: "encomendas", soTodos: "ver" },
+  "unidades-medida": { href: "/unidades-medida", nome: "Unidades de medida", modulo: "encomendas", soTodos: "editar" },
+  configuracoes: { href: "/configuracoes", nome: "Configurações", modulo: "utilizadores", soTodos: "gerir" },
   custos: { href: "/custos", nome: "Custos e margem por obra", modulo: "custos", soTodos: "ver" },
 } as const satisfies Record<string, { href: string; nome: string; modulo: Modulo; rotuloProprio?: string; soTodos?: Acao }>;
 export type Pagina = keyof typeof PAGINAS;
@@ -49,6 +53,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["producao", "Requisições", null, "requisicoes"],
     ["producao", "Encomendas", "encomendas", "encomendas"],
     ["producao", "Fornecedores", "fornecedores", "encomendas"], ["producao", "Artigos", "artigos", "encomendas"],
+    ["producao", "Famílias", "familias", "encomendas"], ["producao", "Moradas de descarga", "moradas", "encomendas"],
     ["producao", "Autos de medição", null, "autos"],
     ["producao", "Subempreiteiros", "subempreiteiros", "empresas"],
     ["qas", "Ferramentas", "ferramentas", "equipamentos"], ["qas", "Viaturas", "viaturas", "frota"],
@@ -59,6 +64,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Acréscimos das horas", "fatores-horas", "custos"],
     ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
     ["backoffice", "Tipos de documento", "tipos-documento", "qas"],
+    ["backoffice", "Unidades de medida", "unidades-medida", "encomendas"], ["backoffice", "Configurações", "configuracoes", "utilizadores"],
   ];
   return {
     areas: areas.map(([codigo, rotulo, titulo], i) => ({ codigo, rotulo, titulo, ordem: (i + 1) * 10, visivel: true })),

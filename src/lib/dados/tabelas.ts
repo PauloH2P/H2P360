@@ -1,0 +1,98 @@
+import "server-only";
+import { sql } from "@/lib/db";
+import { ErroApp } from "./erros";
+import { eUuid } from "./colaboradores";
+import type { FiltroEstado } from "./compras";
+
+// Tabelas auxiliares do ficheiro H2P360_modulos_tabelas.md (migração 0016).
+
+// ---------- Unidades de medida ----------
+
+export type Unidade = { codigo: string; designacao: string; n_artigos: number };
+export const listarUnidades = () => sql<Unidade[]>`
+  select u.codigo, u.designacao, (select count(*)::int from artigos a where a.unidade = u.codigo) as n_artigos
+    from unidades_medida u order by u.codigo`;
+export const codigosUnidades = async () => (await sql<{ codigo: string }[]>`select codigo from unidades_medida order by codigo`).map((u) => u.codigo);
+
+export async function guardarUnidadeBD(d: { codigo: string; designacao: string }) {
+  await sql`insert into unidades_medida ${sql(d)} on conflict (codigo) do update set designacao = excluded.designacao`;
+}
+export async function apagarUnidadeBD(codigo: string) {
+  const r = await sql`delete from unidades_medida where codigo = ${codigo}`;
+  if (!r.count) throw new ErroApp("Unidade não encontrada.");
+}
+
+// ---------- Moradas de carga/descarga ----------
+
+export type Morada = {
+  id: string; descricao: string; morada: string | null; localidade: string | null; codigo_postal: string | null; distrito: string | null;
+  contacto: string | null; telemovel: string | null; email: string | null; codigo_pais: string; pais: string; observacoes: string | null;
+  obra_id: string | null; obra_codigo: string | null; ativo: boolean;
+};
+export type DadosMorada = Omit<Morada, "id" | "obra_codigo">;
+
+export async function listarMoradas(f: { q?: string; estado?: FiltroEstado; obraId?: string }) {
+  const q = f.q ? `%${f.q.replace(/[%_\\]/g, "\\$&")}%` : null;
+  const estado = f.estado ?? "ativos";
+  return sql<Morada[]>`
+    select m.*, o.codigo as obra_codigo
+      from moradas_carga_descarga m left join obras o on o.id = m.obra_id
+     where true
+       ${estado === "ativos" ? sql`and m.ativo` : estado === "inativos" ? sql`and not m.ativo` : sql``}
+       ${q ? sql`and (m.descricao ilike ${q} or m.morada ilike ${q} or m.localidade ilike ${q} or m.contacto ilike ${q} or o.codigo ilike ${q})` : sql``}
+       ${f.obraId ? sql`and m.obra_id = ${f.obraId}` : sql``}
+     order by m.ativo desc, m.descricao limit 1000`;
+}
+
+export async function obterMorada(id: string): Promise<Morada | null> {
+  if (!eUuid(id)) return null;
+  const [m] = await sql<Morada[]>`select m.*, o.codigo as obra_codigo from moradas_carga_descarga m left join obras o on o.id = m.obra_id where m.id = ${id}`;
+  return m ?? null;
+}
+
+export async function guardarMoradaBD(id: string | null, d: DadosMorada): Promise<string> {
+  if (id) {
+    const r = await sql`update moradas_carga_descarga set ${sql(d)} where id = ${id}`;
+    if (!r.count) throw new ErroApp("Morada não encontrada.");
+    return id;
+  }
+  const [r] = await sql<{ id: string }[]>`insert into moradas_carga_descarga ${sql(d)} returning id`;
+  return r.id;
+}
+
+// ---------- Configurações ----------
+
+/** Chaves conhecidas. Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
+export const CONFIGURACOES = {
+  pasta_obras: { seccao: "Ficheiros de obras", rotulo: "Pasta de ficheiros de obras", segredo: false,
+    ajuda: "Caminho base das pastas de obra (ex.: o link da biblioteca do SharePoint ou \\\\servidor\\Obras)." },
+  nifpt_api_key: { seccao: "Consulta de empresas · NIF.PT", rotulo: "Chave de acesso NIF.PT", segredo: true,
+    ajuda: "Usada para preencher os dados de uma empresa a partir do NIF. Fica guardada e não volta a ser mostrada." },
+} as const;
+export type ChaveConfig = keyof typeof CONFIGURACOES;
+export const eChaveConfig = (v: unknown): v is ChaveConfig => typeof v === "string" && v in CONFIGURACOES;
+
+/** Para o ecrã: valor dos não secretos; dos secretos só se está definido. */
+export async function lerConfiguracoesEcra() {
+  const r = await sql<{ chave: string; valor: string | null; segredo: boolean; atualizado_em: string; autor: string | null }[]>`
+    select c.chave, c.valor, c.segredo, c.atualizado_em, a.nome as autor
+      from configuracoes c left join colaboradores a on a.id = c.atualizado_por`;
+  return (Object.keys(CONFIGURACOES) as ChaveConfig[]).map((chave) => {
+    const l = r.find((x) => x.chave === chave);
+    const segredo = CONFIGURACOES[chave].segredo;
+    return { chave, ...CONFIGURACOES[chave], valor: segredo ? null : l?.valor ?? null, definido: !!l?.valor,
+      atualizado_em: l?.valor ? l.atualizado_em : null, autor: l?.valor ? l.autor : null };
+  });
+}
+
+/** Só no servidor (ex.: chamada à API NIF.PT). */
+export async function lerConfiguracao(chave: ChaveConfig): Promise<string | null> {
+  const [r] = await sql<{ valor: string | null }[]>`select valor from configuracoes where chave = ${chave}`;
+  return r?.valor ?? null;
+}
+
+export async function guardarConfiguracaoBD(chave: ChaveConfig, valor: string | null, autor: string) {
+  await sql`insert into configuracoes (chave, valor, segredo, atualizado_em, atualizado_por)
+            values (${chave}, ${valor}, ${CONFIGURACOES[chave].segredo}, now(), ${autor})
+            on conflict (chave) do update set valor = excluded.valor, atualizado_em = now(), atualizado_por = excluded.atualizado_por`;
+}

@@ -7,6 +7,7 @@ import {
 } from "@/lib/dados/compras";
 import { alertasEncomenda, euro, numeroEncomenda, pct, qtd } from "@/lib/compras";
 import { dataPt } from "@/lib/tipos";
+import { codigosUnidades } from "@/lib/dados/tabelas";
 import { EstadoEncomenda, Pilulas } from "@/components/Compras";
 import { BotaoAcao, FormEncomenda, FormFatura, FormGuia, FormLinha } from "@/components/FormsCompras";
 
@@ -17,9 +18,9 @@ export default async function EncomendaPage({ params }: PageProps<"/encomendas/[
   if (!e || !podeVerEncomenda(s, e)) notFound();
   const editar = pode(s, "encomendas", "editar", e.criado_por);
   const anular = pode(s, "encomendas", "anular", e.criado_por);
-  const [linhas, guias, faturas, obras, fornecedores, artigos] = await Promise.all([
+  const [linhas, guias, faturas, obras, fornecedores, artigos, unidades] = await Promise.all([
     linhasEncomenda(id), guiasEncomenda(id), faturasEncomenda(id),
-    editar ? listaObras() : [], editar ? listaFornecedores() : [], editar ? listarArtigos({}) : [],
+    editar ? listaObras() : [], editar ? listaFornecedores() : [], editar ? listarArtigos({}) : [], editar ? codigosUnidades() : [],
   ]);
   const aberta = ["rascunho", "enviada"].includes(e.estado);
   const recebe = ["enviada", "parcial"].includes(e.estado);
@@ -85,7 +86,7 @@ export default async function EncomendaPage({ params }: PageProps<"/encomendas/[
             </tbody>
           </table>
         </div>
-        {editar && aberta && <div className="border-t border-line p-4"><FormLinha encomendaId={e.id} artigos={artigos} /></div>}
+        {editar && aberta && <div className="border-t border-line p-4"><FormLinha encomendaId={e.id} artigos={artigos} unidades={unidades} /></div>}
       </section>
 
       {(recebe && editar) || guias.length ? (

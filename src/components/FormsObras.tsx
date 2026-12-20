@@ -49,7 +49,7 @@ function Escolha({ nome, rotulo, valor, opcoes, vazio = "—", required }: {
 
 export type ObraForm = Partial<{
   id: string; codigo: string; nome: string; estado: string; cliente_id: string | null; dono_obra_id: string | null;
-  morada: string | null; localidade: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
+  morada: string | null; localidade: string | null; codigo_postal: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
   data_adjudicacao: string | null; data_inicio: string | null; data_fim_prevista: string | null; data_fecho: string | null;
   valor_adjudicado: number | null; margem_prevista_pct: number | null; pasta_sharepoint: string | null; notas: string | null;
 }>;
@@ -73,7 +73,8 @@ export function FormObra({ o = {}, clientes, donos, colaboradores }: {
           {Object.entries(ESTADOS_OBRA).map(([k, r]) => <option key={k} value={k}>{r}</option>)}
         </select>
       </div>
-      <div className="sm:col-span-2"><Campo nome="morada" rotulo="Morada" valor={o.morada} /></div>
+      <div className="sm:col-span-3"><Campo nome="morada" rotulo="Morada" valor={o.morada} /></div>
+      <Campo nome="codigo_postal" rotulo="Código postal" valor={o.codigo_postal} placeholder="0000-000" />
       <Campo nome="localidade" rotulo="Localidade *" valor={o.localidade} required />
       <Escolha nome="diretor_obra_id" rotulo="Diretor de obra *" valor={o.diretor_obra_id} opcoes={colaboradores} vazio="Escolha…" required />
       <Escolha nome="encarregado_id" rotulo="Encarregado" valor={o.encarregado_id} opcoes={colaboradores} />

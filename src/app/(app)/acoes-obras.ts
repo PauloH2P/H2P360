@@ -48,6 +48,8 @@ const esquemaObra = z.object({
   dono_obra_id: uuidOpc,
   morada: textoOpc(300),
   localidade: textoObrig(100, "A localidade é obrigatória."),
+  codigo_postal: z.preprocess((v) => (typeof v === "string" ? v.trim() : v) || null,
+    z.string().regex(/^[0-9]{4}-[0-9]{3}$/, "Código postal: 0000-000.").nullable()),
   diretor_obra_id: z.preprocess(vazioNull, z.guid("Escolha o diretor de obra.")),
   encarregado_id: uuidOpc,
   data_adjudicacao: dataOpc, data_inicio: dataOpc, data_fim_prevista: dataOpc, data_fecho: dataOpc,

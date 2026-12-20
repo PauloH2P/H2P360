@@ -50,7 +50,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
         <div>
           <h1 className="text-2xl font-bold"><span className="font-mono">{o.codigo}</span> · {o.nome}</h1>
           <p className="text-muted">
-            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.localidade ?? "sem localidade"}
+            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.codigo_postal ? `${o.codigo_postal} ` : ""}{o.localidade ?? "sem localidade"}
           </p>
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}

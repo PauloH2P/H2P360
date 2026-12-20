@@ -46,7 +46,7 @@ const ok = async (p, texto) => p.waitForSelector(`text=${texto}`, { timeout: 800
 
 let encId;
 await teste("Produção cria família, fornecedor e artigo", async () => {
-  await prod.goto(`${BASE}/artigos`);
+  await prod.goto(`${BASE}/familias`);
   const nova = prod.locator("form").last();
   await nova.locator("input[name=codigo]").fill("ELE"); await nova.locator("input[name=nome]").fill("Material elétrico");
   await nova.locator("button").click(); await ok(prod, "Família guardada.");

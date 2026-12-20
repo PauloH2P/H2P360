@@ -12,8 +12,10 @@ import {
   adicionarLinhaBD, apagarGuiaBD, atualizarEncomendaBD, criarEncomendaBD, guardarArtigoBD, guardarFamiliaBD, guardarFornecedorBD,
   mudarEstadoBD, registarFaturaBD, registarGuiaBD, removerLinhaBD,
 } from "@/lib/dados/compras";
-import { UNIDADES } from "@/lib/compras";
-import { dataOpc, decimalOpc, emailOpc, enumDe, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import {
+  CONFIGURACOES, apagarUnidadeBD, eChaveConfig, guardarConfiguracaoBD, guardarMoradaBD, guardarUnidadeBD,
+} from "@/lib/dados/tabelas";
+import { dataOpc, decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -25,6 +27,12 @@ async function limite(colaboradorId: string): Promise<Resultado | null> {
 const telefone = z.preprocess((v) => (typeof v === "string" ? v.trim() : v),
   z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null);
 const simNao = z.preprocess((v) => v === "sim" || v === "on", z.boolean());
+const ativoSel = z.preprocess((v) => v !== "nao", z.boolean());
+/** Unidade: código da tabela unidades_medida (a base de dados confirma que existe). */
+const unidade = z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : "un"),
+  z.string().regex(/^[A-Za-z0-9²³]{1,10}$/, "Unidade inválida."));
+const codigoPostal = z.preprocess((v) => (typeof v === "string" ? v.trim() : v) || null,
+  z.string().regex(/^[0-9]{4}-[0-9]{3}$/, "Código postal: 0000-000.").nullable());
 
 // ---------- Famílias ----------
 
@@ -47,6 +55,7 @@ export async function guardarFamilia(_: Resultado, fd: FormData): Promise<Result
     return { erro: mensagemErro(e) };
   }
   revalidatePath("/artigos");
+  revalidatePath("/familias");
   return { ok: "Família guardada." };
 }
 
@@ -96,8 +105,12 @@ const esquemaArtigo = z.object({
   referencia: textoObrig(50, "A referência é obrigatória."),
   designacao: textoObrig(300, "A designação é obrigatória."),
   familia_codigo: textoOpc(20),
-  unidade: enumDe(UNIDADES, "un"),
-  preco_custo: decimalOpc(0, 1_000_000, 4, "Preço"),
+  unidade,
+  marca: textoOpc(100),
+  preco_custo: decimalOpc(0, 1_000_000, 4, "Preço de custo"),
+  preco1: decimalOpc(0, 1_000_000, 4, "Preço 1"),
+  preco2: decimalOpc(0, 1_000_000, 4, "Preço 2"),
+  preco3: decimalOpc(0, 1_000_000, 4, "Preço 3"),
   visivel_app: simNao,
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
 });
@@ -161,7 +174,7 @@ const esquemaLinha = z.object({
   encomenda_id: uuid,
   artigo_id: uuidOpc,
   descricao: textoOpc(500),
-  unidade: enumDe(UNIDADES, "un"),
+  unidade,
   quantidade: decimalOpc(0.001, 10_000_000, 3, "Quantidade").refine((q) => q !== null, "Indique a quantidade."),
   preco_unitario: decimalOpc(0, 1_000_000, 4, "Preço"),
   desconto_pct: decimalOpc(0, 100, 2, "Desconto"),
@@ -243,4 +256,100 @@ export async function registarFatura(_: Resultado, fd: FormData): Promise<Result
   if (!v.ok) return { erro: v.erro };
   const f = { numero: v.dados.numero, data: v.dados.data!, valor: v.dados.valor!, notas: v.dados.notas };
   return acaoEncomenda(fd, (s, id) => registarFaturaBD(s, id, f), "Fatura registada.");
+}
+
+// ---------- Unidades de medida ----------
+
+const esquemaUnidade = z.object({
+  codigo: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().regex(/^[A-Za-z0-9²³]{1,10}$/, "Código: letras e números (máx. 10).")),
+  designacao: textoObrig(60, "A designação é obrigatória."),
+});
+
+export async function guardarUnidade(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", "editar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaUnidade, fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarUnidadeBD(v.dados);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/unidades-medida");
+  return { ok: "Unidade guardada." };
+}
+
+export async function apagarUnidade(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", "editar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const codigo = String(fd.get("codigo") ?? "");
+  try {
+    await apagarUnidadeBD(codigo);
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("o registo está a ser usado noutro sítio", "há artigos ou linhas com esta unidade") };
+  }
+  revalidatePath("/unidades-medida");
+  return { ok: "Unidade apagada." };
+}
+
+// ---------- Moradas de carga/descarga ----------
+
+const esquemaMorada = z.object({
+  id: uuidOpc,
+  descricao: textoObrig(120, "A descrição é obrigatória."),
+  morada: textoOpc(300),
+  localidade: textoOpc(100),
+  codigo_postal: codigoPostal,
+  distrito: textoOpc(60),
+  contacto: textoOpc(100),
+  telemovel: telefone,
+  email: emailOpc,
+  codigo_pais: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim().toUpperCase() : "PT"), z.string().regex(/^[A-Z]{2}$/, "Código do país: 2 letras (ex.: PT).")),
+  pais: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : "Portugal"), z.string().max(60)),
+  observacoes: textoOpc(2000),
+  obra_id: uuidOpc,
+  ativo: ativoSel,
+});
+
+export async function guardarMorada(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", fd.get("id") ? "editar" : "criar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaMorada, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { id, ...d } = v.dados;
+  let novo: string;
+  try {
+    novo = await guardarMoradaBD(id, d);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/moradas");
+  if (id) return { ok: "Morada guardada." };
+  redirect(`/moradas/${novo}`);
+}
+
+// ---------- Configurações ----------
+
+export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const chave = fd.get("chave");
+  if (!eChaveConfig(chave)) return { erro: "Configuração desconhecida." };
+  const bruto = String(fd.get("valor") ?? "").trim();
+  const limpar = fd.get("limpar") === "sim";
+  // Num segredo, campo vazio = manter o atual (o valor nunca é mostrado).
+  if (CONFIGURACOES[chave].segredo && !bruto && !limpar) return { erro: "Escreva a nova chave, ou use Remover." };
+  if (bruto.length > 500) return { erro: "Valor demasiado longo." };
+  try {
+    await guardarConfiguracaoBD(chave, limpar ? null : bruto || null, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("configuracao_alterada", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { chave, removida: limpar } });
+  revalidatePath("/configuracoes");
+  return { ok: limpar ? "Removida." : "Guardada." };
 }

@@ -9,11 +9,13 @@ import { eUuid } from "./colaboradores";
 // ---------- Famílias ----------
 
 export type Familia = { codigo: string; nome: string; ativa: boolean; n_artigos: number; n_fornecedores: number };
-export const listarFamilias = () => sql<Familia[]>`
+export const listarFamilias = (estado: FiltroEstado = "todos") => sql<Familia[]>`
   select f.codigo, f.nome, f.ativa,
          (select count(*)::int from artigos a where a.familia_codigo = f.codigo) as n_artigos,
          (select count(*)::int from fornecedor_familias ff where ff.familia_codigo = f.codigo) as n_fornecedores
-    from familias f order by f.codigo`;
+    from familias f
+   where ${estado === "ativos" ? sql`f.ativa` : estado === "inativos" ? sql`not f.ativa` : sql`true`}
+   order by f.codigo`;
 
 export async function guardarFamiliaBD(d: { codigo: string; nome: string; ativa: boolean }) {
   await sql`insert into familias (codigo, nome, ativa) values (${d.codigo}, ${d.nome}, ${d.ativa})
@@ -82,18 +84,26 @@ export async function guardarFornecedorBD(id: string | null, d: DadosFornecedor)
 // ---------- Artigos ----------
 
 export type Artigo = {
-  id: string; referencia: string; designacao: string; familia_codigo: string | null; unidade: string;
-  preco_custo: number | null; preco_atualizado_em: string | null; visivel_app: boolean; ativo: boolean;
+  id: string; referencia: string; designacao: string; familia_codigo: string | null; unidade: string; marca: string | null;
+  preco_custo: number | null; preco1: number | null; preco2: number | null; preco3: number | null;
+  preco_atualizado_em: string | null; visivel_app: boolean; ativo: boolean;
 };
+const colsArtigo = () => sql`id, referencia, designacao, familia_codigo, unidade, marca, preco_custo::float8 as preco_custo,
+  preco1::float8 as preco1, preco2::float8 as preco2, preco3::float8 as preco3, preco_atualizado_em, visivel_app, ativo`;
 
-export async function listarArtigos(f: { q?: string; familia?: string; semPreco?: boolean; inativos?: boolean }) {
+/** Filtro comum às listas: ativos (por omissão), inativos ou todos. */
+export type FiltroEstado = "ativos" | "inativos" | "todos";
+export const lerEstado = (v: unknown): FiltroEstado => (v === "inativos" || v === "todos" ? v : "ativos");
+
+export async function listarArtigos(f: { q?: string; familia?: string; semPreco?: boolean; estado?: FiltroEstado }) {
   const q = f.q ? `%${f.q.replace(/[%_\\]/g, "\\$&")}%` : null;
+  const estado = f.estado ?? "ativos";
   return sql<Artigo[]>`
-    select id, referencia, designacao, familia_codigo, unidade, preco_custo::float8 as preco_custo, preco_atualizado_em, visivel_app, ativo
+    select ${colsArtigo()}
       from artigos
      where true
-       ${f.inativos ? sql`` : sql`and ativo`}
-       ${q ? sql`and (referencia ilike ${q} or designacao ilike ${q})` : sql``}
+       ${estado === "ativos" ? sql`and ativo` : estado === "inativos" ? sql`and not ativo` : sql``}
+       ${q ? sql`and (referencia ilike ${q} or designacao ilike ${q} or marca ilike ${q})` : sql``}
        ${f.familia ? sql`and familia_codigo = ${f.familia}` : sql``}
        ${f.semPreco ? sql`and coalesce(preco_custo, 0) = 0` : sql``}
      order by referencia limit 2000`;
@@ -101,9 +111,7 @@ export async function listarArtigos(f: { q?: string; familia?: string; semPreco?
 
 export async function obterArtigo(id: string): Promise<Artigo | null> {
   if (!eUuid(id)) return null;
-  const [a] = await sql<Artigo[]>`
-    select id, referencia, designacao, familia_codigo, unidade, preco_custo::float8 as preco_custo, preco_atualizado_em, visivel_app, ativo
-      from artigos where id = ${id}`;
+  const [a] = await sql<Artigo[]>`select ${colsArtigo()} from artigos where id = ${id}`;
   return a ?? null;
 }
 
