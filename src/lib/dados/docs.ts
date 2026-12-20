@@ -237,7 +237,7 @@ async function validarCabecalho(tx: Tx, d: DadosCabecalho): Promise<{ tipo: Tipo
   return { tipo, dados };
 }
 
-export async function criarDocBD(eu: Quem, d: DadosCabecalho): Promise<string> {
+export async function criarDocBD(eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = []): Promise<string> {
   return sql.begin(async (tx) => {
     const { tipo, dados } = await validarCabecalho(tx, d);
     if (!tipo.ativo) throw new ErroApp("Este tipo de documento está inativo.");
@@ -249,7 +249,38 @@ export async function criarDocBD(eu: Quem, d: DadosCabecalho): Promise<string> {
     const [{ n }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int + 1 as n from documentos where tipo_documento_id = ${tipo.id} and serie_id = ${d.serie_id}`;
     const [r] = await tx<{ id: string }[]>`
       insert into documentos ${tx({ ...dados, data: dados.data ?? hoje(), numero: n, criado_por: eu.colaborador.id })} returning id`;
+    if (linhas.length) {
+      const rows = (await resolverLinhas(tx, linhas)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
+      for (let i = 0; i < rows.length; i += 200) await tx`insert into documentos_linhas ${tx(rows.slice(i, i + 200))}`;
+    }
     return r.id;
+  });
+}
+
+/**
+ * Completa linhas novas com os dados do artigo (designação, referência, unidade e último preço de custo quando vêm vazios)
+ * e normaliza a unidade para uma das unidades de medida (senão "un").
+ */
+async function resolverLinhas(tx: Tx, linhas: DadosLinha[]) {
+  const ids = [...new Set(linhas.map((l) => l.artigo_id).filter((x): x is string => !!x))];
+  const refs = [...new Set(linhas.filter((l) => !l.artigo_id && l.referencia).map((l) => l.referencia!))];
+  type A = { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null };
+  const artigos = ids.length || refs.length ? await tx<A[]>`
+    select id, referencia, designacao, unidade, preco_custo::float8 as preco_custo from artigos
+     where ${ids.length ? tx`id in ${tx(ids)}` : tx`false`} or ${refs.length ? tx`referencia in ${tx(refs)}` : tx`false`}` : [];
+  const porId = new Map(artigos.map((a) => [a.id, a]));
+  const porRef = new Map(artigos.map((a) => [a.referencia, a]));
+  const unidades = new Map((await tx<{ codigo: string }[]>`select codigo from unidades_medida`).map((u) => [u.codigo.toLowerCase(), u.codigo]));
+  return linhas.map((l) => {
+    const a = l.artigo_id ? porId.get(l.artigo_id) : l.referencia ? porRef.get(l.referencia) : undefined;
+    if (l.artigo_id && !a) throw new ErroApp("Artigo não encontrado.");
+    const designacao = l.designacao || a?.designacao;
+    if (!designacao) throw new ErroApp("Há uma linha sem designação.");
+    return {
+      artigo_id: a?.id ?? null, referencia: l.referencia || a?.referencia || null, designacao,
+      quantidade: l.quantidade, unidade: (l.unidade && unidades.get(l.unidade.toLowerCase())) || a?.unidade || "un",
+      preco_unitario: l.preco_unitario ?? a?.preco_custo ?? 0, desconto_pct: l.desconto_pct ?? 0, iva_pct: l.iva_pct ?? 23,
+    };
   });
 }
 
@@ -459,8 +490,8 @@ export async function duplicarDocBD(eu: Quem, id: string): Promise<string> {
 
 // ---------- Listas para os formulários ----------
 
-export const listaFornecedoresAtivos = () => sql<{ id: string; nome: string }[]>`select id, nome from fornecedores where ativo order by nome`;
-export const listaClientes = () => sql<{ id: string; nome: string }[]>`select id, nome from empresas where e_cliente or e_dono_obra order by nome`;
+export const listaFornecedoresAtivos = () => sql<{ id: string; nome: string; nif: string | null }[]>`select id, nome, nif from fornecedores where ativo order by nome`;
+export const listaClientes = () => sql<{ id: string; nome: string; nif: string | null }[]>`select id, nome, nif from empresas where e_cliente or e_dono_obra order by nome`;
 export const listaResponsaveis = () => sql<{ id: string; nome: string }[]>`
   select c.id, c.nome from colaboradores c join empresas e on e.id = c.empresa_id where c.ativo and e.e_propria order by c.nome`;
 export const listaMoradasAtivas = () => sql<{ id: string; descricao: string; obra_id: string | null }[]>`

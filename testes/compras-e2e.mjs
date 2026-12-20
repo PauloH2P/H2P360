@@ -64,11 +64,14 @@ await teste("Produção cria família, fornecedor e artigo", async () => {
   assert(f.n === 1, "família do fornecedor não gravada");
 });
 
+// O novo documento grava-se com pelo menos uma linha: cria com uma linha provisória e tira-a logo, para os testes seguintes partirem de um documento vazio.
 const novoDoc = async (p, tipo, obraId, fornecedor) => {
   await p.goto(`${BASE}/documentos-emitidos/novo?obra=${obraId}`);
   await p.selectOption("#tipo_documento_id", { label: tipo });
-  if (fornecedor) await p.selectOption("#fornecedor_id", { label: fornecedor });
-  await p.click("button:has-text('Criar documento')"); await p.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
+  if (fornecedor) await p.fill("#fornecedor", fornecedor);
+  await p.fill("[aria-label='Designação da linha 1']", "Linha provisória"); await p.fill("[aria-label='Quantidade da linha 1']", "1");
+  await p.click("button:has-text('Guardar documento')"); await p.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
+  await p.click("button:has-text('Remover')"); await p.waitForSelector("text=Ainda sem linhas.");
   return p.url().split("/").pop();
 };
 const abrir = (p, titulo) => p.locator(`details:has(summary:has-text("${titulo}"))`).evaluate((e) => { e.open = true; });
@@ -212,10 +215,10 @@ await teste("Colaborador: cria a sua requisição numa obra onde está, não vê
   await colab.goto(`${BASE}/documentos-emitidos/novo`);
   const tipos = await colab.locator("#tipo_documento_id option").allTextContents();
   assert(tipos.length === 1 && tipos[0].includes("Requisição"), tipos.join(","));
-  await colab.selectOption("#obra_id", o.id);
-  await colab.click("button:has-text('Criar documento')"); await colab.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
-  await colab.fill("#l-designacao", "Luvas"); await colab.fill("#l-quantidade", "2");
-  await colab.click("button:has-text('Adicionar linha')"); await colab.waitForSelector("td:has-text('Luvas')");
+  await colab.fill("#obra", "IE117 · Escola Teste");
+  await colab.fill("[aria-label='Designação da linha 1']", "Luvas"); await colab.fill("[aria-label='Quantidade da linha 1']", "2");
+  await colab.click("button:has-text('Guardar documento')"); await colab.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
+  await colab.waitForSelector("td:has-text('Luvas')");
   await colab.goto(`${BASE}/documentos-emitidos`);
   assert(!(await colab.locator("text=ENC 2026/0001").count()), "colaborador vê encomendas");
   assert(await colab.locator("table >> text=REQ 2026/0002").count() === 1, "não vê a sua requisição");

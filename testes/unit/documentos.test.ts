@@ -65,3 +65,37 @@ describe("documentos", () => {
     expect(lerCsv('\uFEFFRef;Designação;Qtd\r\nA;"Tubo; 20mm";3\n')).toEqual([["Ref", "Designação", "Qtd"], ["A", "Tubo; 20mm", "3"]]);
   });
 });
+
+describe("totais e leitura de ficheiros", () => {
+  it("totais do rodapé e resumo do IVA por taxa", async () => {
+    const { totaisDoc } = await import("@/lib/documentos");
+    const t = totaisDoc([
+      { quantidade: 10, preco_unitario: 2.5, desconto_pct: 10, iva_pct: 23 }, // bruto 25, base 22,50, IVA 5,18
+      { quantidade: 3, preco_unitario: 1.333, desconto_pct: 0, iva_pct: 6 },   // bruto 4,00, base 4,00, IVA 0,24
+      { quantidade: 1, preco_unitario: 100, desconto_pct: 0, iva_pct: 23 },    // base 100, IVA 23
+    ]);
+    expect(t.bruto).toBe(129);
+    expect(t.base).toBe(126.5);
+    expect(t.descontos).toBe(2.5);
+    expect(t.iva).toBe(28.42);
+    expect(t.total).toBe(154.92);
+    expect(t.porTaxa).toEqual([{ taxa: 6, base: 4, iva: 0.24 }, { taxa: 23, base: 122.5, iva: 28.18 }]);
+    expect(totaisDoc([]).total).toBe(0);
+  });
+
+  it("encontra o fornecedor pelo NIF e depois pelo nome", async () => {
+    const { encontrarEntidade } = await import("@/lib/documentos");
+    const l = [
+      { id: "1", nome: "Rexel Distribuição de Material Elétrico, S.A.", nif: "500123456" },
+      { id: "2", nome: "Sonepar Ibérica Portugal, Lda", nif: null },
+      { id: "3", nome: "Sonepar Ibérica Portugal Unipessoal Lda", nif: null },
+      { id: "4", nome: "Ferragens Silva Lda", nif: "509999999" },
+    ];
+    expect(encontrarEntidade(l, "outro nome", "PT 500 123 456")?.id).toBe("1");
+    expect(encontrarEntidade(l, "REXEL DISTRIBUICAO DE MATERIAL ELETRICO SA", null)?.id).toBe("1");
+    expect(encontrarEntidade(l, "Sonepar Ibérica Portugal", null)).toBeNull(); // dois iguais: não adivinha
+    expect(encontrarEntidade(l, "Ferragens Silva", null)?.id).toBe("4");
+    expect(encontrarEntidade(l, "Desconhecida", "123456789")).toBeNull();
+    expect(encontrarEntidade(l, null, null)).toBeNull();
+  });
+});
