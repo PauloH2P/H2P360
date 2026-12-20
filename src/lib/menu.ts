@@ -12,6 +12,10 @@ export const PAGINAS = {
   seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", soTodos: "ver" },
   niveis: { href: "/niveis-acesso", nome: "Níveis de acesso", modulo: "utilizadores", soTodos: "gerir" },
   menus: { href: "/menus", nome: "Menus", modulo: "utilizadores", soTodos: "gerir" },
+  encomendas: { href: "/encomendas", nome: "Encomendas", modulo: "encomendas", rotuloProprio: "As minhas encomendas" },
+  fornecedores: { href: "/fornecedores", nome: "Fornecedores", modulo: "encomendas", soTodos: "ver" },
+  artigos: { href: "/artigos", nome: "Artigos e famílias", modulo: "encomendas", soTodos: "ver" },
+  custos: { href: "/custos", nome: "Custos e margem por obra", modulo: "custos", soTodos: "ver" },
 } as const satisfies Record<string, { href: string; nome: string; modulo: Modulo; rotuloProprio?: string; soTodos?: Acao }>;
 export type Pagina = keyof typeof PAGINAS;
 export const ePagina = (v: unknown): v is Pagina => typeof v === "string" && v in PAGINAS;
@@ -35,11 +39,13 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["comercial", "Pedidos de orçamento", null, "comercial"], ["comercial", "Propostas", null, "comercial"],
     ["comercial", "Clientes e donos de obra", null, "comercial"], ["comercial", "Mapas comparativos", null, "mapas"],
     ["producao", "Obras", null, "obras"], ["producao", "Requisições", null, "requisicoes"],
-    ["producao", "Encomendas", null, "encomendas"], ["producao", "Autos de medição", null, "autos"],
+    ["producao", "Encomendas", "encomendas", "encomendas"],
+    ["producao", "Fornecedores", "fornecedores", "encomendas"], ["producao", "Artigos", "artigos", "encomendas"],
+    ["producao", "Autos de medição", null, "autos"],
     ["qas", "Ferramentas", "ferramentas", "equipamentos"], ["qas", "Viaturas", "viaturas", "frota"],
     ["qas", "Documentos e registos", null, "qas"], ["qas", "Não conformidades", null, "qas"], ["qas", "Formações", null, "qas"],
     ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
-    ["financeiro", "Custos e margem por obra", null, "custos"], ["financeiro", "Faturação", null, "autos"],
+    ["financeiro", "Custos e margem por obra", "custos", "custos"], ["financeiro", "Faturação", null, "autos"],
     ["backoffice", "Colaboradores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
     ["backoffice", "Segurança", "seguranca", "seguranca"],
     ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
