@@ -1,15 +1,11 @@
 "use client";
 
 import { useActionState } from "react";
-import { MODULOS } from "@/lib/permissoes";
+import { PERFIS } from "@/lib/permissoes";
 import { PAGINAS } from "@/lib/menu";
 import { guardarArea, guardarItem, type Resultado } from "@/app/(app)/acoes";
 import { COLUNAS_ITEM } from "@/components/menu/colunas";
 
-const NOMES_MODULO: Record<string, string> = {
-  obras: "Obras", comercial: "Comercial", mapas: "Mapas comparativos", requisicoes: "Requisições", encomendas: "Encomendas",
-  autos: "Autos", custos: "Custos", equipamentos: "Equipamentos", frota: "Frota", qas: "QAS", utilizadores: "Utilizadores", seguranca: "Segurança",
-};
 
 function Estado({ e }: { e: Resultado }) {
   if (e.erro) return <p className="text-sm text-negative" role="alert">{e.erro}</p>;
@@ -38,7 +34,7 @@ export function FormArea({ a }: { a?: Area }) {
   );
 }
 
-type Item = { id: string; area_codigo: string; rotulo: string; pagina: string | null; modulo: string; ordem: number; visivel: boolean };
+type Item = { id: string; area_codigo: string; rotulo: string; pagina: string | null; modulo: string; ordem: number; visivel: boolean; perfis?: string[] | null };
 
 export function FormItem({ i, areas, areaPadrao }: { i?: Item; areas: { codigo: string; rotulo: string }[]; areaPadrao?: string }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarItem, {});
@@ -58,11 +54,16 @@ export function FormItem({ i, areas, areaPadrao }: { i?: Item; areas: { codigo: 
           {Object.entries(PAGINAS).map(([k, p]) => <option key={k} value={k}>{p.nome}</option>)}
         </select>
       </div>
-      <div><label className="rotulo md:sr-only">Quem vê (em breve)</label>
-        <select name="modulo" defaultValue={i?.modulo ?? "obras"} className="campo">
-          {MODULOS.map((m) => <option key={m} value={m}>{NOMES_MODULO[m] ?? m}</option>)}
-        </select>
-      </div>
+      <fieldset><legend className="rotulo md:sr-only">Quem vê</legend>
+        <input type="hidden" name="modulo" value={i?.modulo ?? "utilizadores"} />
+        <div className="flex flex-wrap gap-x-3 gap-y-1 pb-2 text-xs">
+          {Object.entries(PERFIS).map(([k, nome]) => (
+            <label key={k} className="flex items-center gap-1" title={nome}>
+              <input type="checkbox" name="perfis" value={k} defaultChecked={i?.perfis ? i.perfis.includes(k) : k === "ADMIN"} />{k === "PRODUCAO" ? "PRODUÇÃO" : k}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div><label className="rotulo md:sr-only">Ordem</label><input name="ordem" type="number" min={0} defaultValue={i?.ordem ?? 100} className="campo" /></div>
       <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="visivel" defaultChecked={i?.visivel ?? true} /> Visível</label>
       <button className={novo ? "btn" : "btn-sec"} disabled={pendente}>{novo ? "Acrescentar" : "Guardar"}</button>

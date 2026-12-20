@@ -3,7 +3,7 @@
 // Aqui fica só o vocabulário válido e a regra de decisão, usada em todas as páginas e ações do servidor.
 
 export const PERFIS = {
-  ADMIN: "Administrador",
+  ADMIN: "ADMIN",
   PRODUCAO: "Produção",
   ENCARREGADO: "Encarregado",
   COLABORADOR: "Colaborador",
@@ -17,9 +17,17 @@ export const MODULOS = [
   "equipamentos", "frota", "qas", "utilizadores", "seguranca",
 ] as const;
 export type Modulo = (typeof MODULOS)[number];
+export const NOMES_MODULO: Record<Modulo, string> = {
+  obras: "Obras", comercial: "Comercial", mapas: "Mapas comparativos", requisicoes: "Requisições", encomendas: "Encomendas",
+  autos: "Autos de medição", custos: "Custos e margem", equipamentos: "Ferramentas e máquinas", frota: "Frota automóvel", qas: "QAS",
+  utilizadores: "Colaboradores e utilizadores", seguranca: "Registo de segurança",
+};
 
 export const ACOES = ["ver", "criar", "editar", "aprovar", "anular", "exportar", "gerir"] as const;
 export type Acao = (typeof ACOES)[number];
+export const NOMES_ACAO: Record<Acao, string> = {
+  ver: "Ver", criar: "Criar", editar: "Editar", aprovar: "Aprovar", anular: "Anular", exportar: "Exportar", gerir: "Gerir",
+};
 
 /** proprio = só registos criados por si ou atribuídos a si · todos = todos os registos. */
 export type Ambito = "proprio" | "todos";

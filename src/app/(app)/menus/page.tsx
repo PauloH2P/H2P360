@@ -14,7 +14,7 @@ export default async function Menus() {
         <h1 className="text-2xl font-bold">Menus</h1>
         <p className="mt-1 text-sm text-muted">
           Mude nomes, ordem e área dos submenus, esconda o que não quer mostrar e acrescente novos. As alterações aparecem logo para todos.
-          Cada pessoa continua a ver só o que o seu perfil permite. A ordem é crescente (10, 20, 30…).
+          Em «Quem vê» escolha os perfis que veem cada submenu; uma página pronta continua a exigir as permissões de Níveis de acesso. A ordem é crescente (10, 20, 30…).
         </p>
       </div>
       {!daBD && (
@@ -27,7 +27,7 @@ export default async function Menus() {
           <FormArea a={a} />
           <div className="mt-2 border-t border-line pt-1">
             <div className={`hidden gap-2 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${COLUNAS_ITEM}`}>
-              <span>Submenu</span><span>Área</span><span>Abre a página</span><span title="Enquanto não há página, quem tem acesso a este módulo vê o item como em breve">Quem vê (em breve)</span><span>Ordem</span><span /><span />
+              <span>Submenu</span><span>Área</span><span>Abre a página</span><span title="Perfis que veem este submenu. A página continua a exigir as permissões de Níveis de acesso.">Quem vê</span><span>Ordem</span><span /><span />
             </div>
             {itens.filter((i) => i.area_codigo === a.codigo).sort((x, y) => x.ordem - y.ordem).map((i) => (
               <FormItem key={i.id} i={i} areas={opcoes} />

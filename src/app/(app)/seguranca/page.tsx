@@ -10,7 +10,7 @@ const NOMES: Record<string, string> = {
   redefinicao_usada: "Password definida por link", link_gerado: "Link de password gerado pelo admin",
   link_invalido: "Link de password inválido/expirado", password_vazada: "Recusada password vazada",
   admin_perfil: "Admin mudou perfil", admin_ativar: "Admin reativou acesso", admin_desativar: "Admin desativou acesso",
-  admin_remover_conta: "Admin removeu conta", admin_terminar_sessoes: "Admin terminou sessões", origem_bloqueada: "Origem bloqueada (CORS)", menu_alterado: "Menus alterados",
+  admin_remover_conta: "Admin removeu conta", admin_terminar_sessoes: "Admin terminou sessões", origem_bloqueada: "Origem bloqueada (CORS)", menu_alterado: "Menus alterados", permissoes_alteradas: "Permissões alteradas",
 };
 
 const COR: Record<string, string> = { info: "text-muted", aviso: "text-warning", critico: "text-negative font-semibold" };

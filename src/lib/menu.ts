@@ -10,6 +10,7 @@ export const PAGINAS = {
   colaboradores: { href: "/colaboradores", nome: "Colaboradores", modulo: "utilizadores", soTodos: "ver" },
   utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", soTodos: "gerir" },
   seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", soTodos: "ver" },
+  niveis: { href: "/niveis-acesso", nome: "Níveis de acesso", modulo: "utilizadores", soTodos: "gerir" },
   menus: { href: "/menus", nome: "Menus", modulo: "utilizadores", soTodos: "gerir" },
 } as const satisfies Record<string, { href: string; nome: string; modulo: Modulo; rotuloProprio?: string; soTodos?: Acao }>;
 export type Pagina = keyof typeof PAGINAS;
@@ -17,7 +18,11 @@ export const ePagina = (v: unknown): v is Pagina => typeof v === "string" && v i
 export const eModulo = (v: unknown): v is Modulo => typeof v === "string" && (MODULOS as readonly string[]).includes(v);
 
 export type AreaDados = { codigo: string; rotulo: string; titulo: string; ordem: number; visivel: boolean };
-export type ItemDados = { id: string; area_codigo: string; rotulo: string; pagina: string | null; modulo: string; ordem: number; visivel: boolean };
+/** perfis: quem vê o submenu (null = ainda sem a migração 0010: decide a permissão do módulo). */
+export type ItemDados = {
+  id: string; area_codigo: string; rotulo: string; pagina: string | null; modulo: string; ordem: number; visivel: boolean;
+  perfis?: string[] | null;
+};
 export type DadosMenu = { areas: AreaDados[]; itens: ItemDados[] };
 
 /** Menus de origem, usados enquanto a base de dados não tem as tabelas de menus (igual à migração 0008). */
@@ -36,7 +41,8 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
     ["financeiro", "Custos e margem por obra", null, "custos"], ["financeiro", "Faturação", null, "autos"],
     ["backoffice", "Colaboradores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
-    ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Menus", "menus", "utilizadores"],
+    ["backoffice", "Segurança", "seguranca", "seguranca"],
+    ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
   ];
   return {
     areas: areas.map(([codigo, rotulo, titulo], i) => ({ codigo, rotulo, titulo, ordem: (i + 1) * 10, visivel: true })),
@@ -59,7 +65,7 @@ export function podeVerPagina(q: Quem, p: Pagina): boolean {
 }
 
 /** Menu que esta pessoa vê: itens visíveis dos módulos a que tem acesso; áreas sem itens ficam de fora. */
-export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
+export function menuPara(q: Quem & { colaborador: { perfil?: string } }, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
   const res: AreaMenu[] = [];
   for (const a of [...dados.areas].filter((x) => x.visivel).sort(porOrdem)) {
     // O DASHBOARD não tem submenus: abre direto a página de indicadores (todos os que entram podem ver).
@@ -69,6 +75,9 @@ export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
     }
     const itens: ItemMenu[] = [];
     for (const i of dados.itens.filter((x) => x.area_codigo === a.codigo && x.visivel).sort(porOrdem)) {
+      // "Quem vê": perfis escolhidos em Menus. A página continua a exigir a sua permissão.
+      const comPerfis = Array.isArray(i.perfis) && q.colaborador.perfil !== undefined;
+      if (comPerfis && !i.perfis!.includes(q.colaborador.perfil!)) continue;
       if (i.pagina !== null) {
         if (!ePagina(i.pagina) || !podeVerPagina(q, i.pagina)) continue;
         const def = PAGINAS[i.pagina] as { href: string; modulo: Modulo; rotuloProprio?: string };
@@ -76,7 +85,7 @@ export function menuPara(q: Quem, dados: DadosMenu = MENU_PADRAO): AreaMenu[] {
         const rotulo = def.rotuloProprio && !podeTodos(q, def.modulo, "ver") ? def.rotuloProprio : i.rotulo;
         itens.push({ rotulo, href: def.href });
       } else {
-        if (!eModulo(i.modulo) || !pode(q, i.modulo, "ver")) continue;
+        if (!comPerfis && (!eModulo(i.modulo) || !pode(q, i.modulo, "ver"))) continue;
         itens.push({ rotulo: i.rotulo, href: null });
       }
     }
