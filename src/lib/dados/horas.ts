@@ -6,7 +6,7 @@ import { ErroApp } from "./erros";
 
 export type Registo = Horas & {
   id: string; data: string; tipo: string; obra_id: string | null; obra: string | null;
-  colaborador_id: string | null; trabalhador_id: string | null; pessoa: string; empresa: string | null;
+  colaborador_id: string; pessoa: string; empresa: string | null;
   estadia: boolean; obs: string | null; custo: number | null; criado_por: string | null;
 };
 
@@ -16,32 +16,31 @@ export async function listarRegistos(q: Quem, f: { mes: string; obraId?: string 
   const eu = q.colaborador.id;
   const inicio = `${f.mes}-01`;
   return sql<Registo[]>`
-    select r.id, r.data, r.tipo, r.obra_id, o.codigo as obra, r.colaborador_id, r.trabalhador_id,
-           coalesce(c.nome, w.nome) as pessoa, e.nome as empresa, r.h_normal::float8 as h_normal, r.h_extra::float8 as h_extra, r.h_noturna::float8 as h_noturna,
+    select r.id, r.data, r.tipo, r.obra_id, o.codigo as obra, r.colaborador_id,
+           c.nome as pessoa, case when e.e_propria then null else e.nome end as empresa, r.h_normal::float8 as h_normal, r.h_extra::float8 as h_extra, r.h_noturna::float8 as h_noturna,
            r.h_sab::float8 as h_sab, r.h_sab_extra::float8 as h_sab_extra, r.h_sab_noturna::float8 as h_sab_noturna,
            r.h_dom::float8 as h_dom, r.h_dom_extra::float8 as h_dom_extra, r.h_dom_noturna::float8 as h_dom_noturna,
            r.estadia, r.obs, r.custo::float8 as custo, r.criado_por
       from registos_horas r
       left join obras o on o.id = r.obra_id
-      left join colaboradores c on c.id = r.colaborador_id
-      left join trabalhadores w on w.id = r.trabalhador_id
-      left join empresas e on e.id = w.empresa_id
+      join colaboradores c on c.id = r.colaborador_id
+      join empresas e on e.id = c.empresa_id
      where r.data >= ${inicio}::date and r.data < (${inicio}::date + interval '1 month')
        ${f.obraId ? sql`and r.obra_id = ${f.obraId}` : sql``}
        ${todos ? sql`` : sql`and (r.criado_por = ${eu} or r.colaborador_id = ${eu})`}
      order by pessoa, r.data`;
 }
 
-/** Pessoas a quem se lançam horas: colaboradores H2P e trabalhadores dos subempreiteiros. */
-export const pessoasParaHoras = () => sql<{ valor: string; nome: string; grupo: string }[]>`
-  select * from (
-    select 'c:' || id as valor, nome, 'H2P' as grupo from colaboradores where ativo
-    union all
-    select 't:' || w.id, w.nome, e.nome from trabalhadores w join empresas e on e.id = w.empresa_id where w.ativo and e.ativa
-  ) p order by grupo = 'H2P' desc, grupo, nome`;
+/** Trabalhadores a quem se lançam horas (H2P e subempreiteiros), com as obras em que estão atribuídos. */
+export const pessoasParaHoras = () => sql<{ valor: string; nome: string; grupo: string; obras: string[] }[]>`
+  select c.id as valor, c.nome, case when e.e_propria then 'H2P' else e.nome end as grupo,
+         coalesce((select array_agg(ot.obra_id::text) from obra_trabalhadores ot where ot.colaborador_id = c.id), '{}') as obras
+    from colaboradores c join empresas e on e.id = c.empresa_id
+   where c.ativo and (e.e_propria or e.ativa)
+   order by e.e_propria desc, e.nome, c.nome`;
 
 export type NovoRegisto = Horas & {
-  data: string; tipo: string; obra_id: string | null; colaborador_id: string | null; trabalhador_id: string | null;
+  data: string; tipo: string; obra_id: string | null; colaborador_id: string;
   estadia: boolean; obs: string | null;
 };
 
@@ -58,18 +57,12 @@ export async function criarRegisto(eu: Quem, r: NovoRegisto) {
       if (!o) throw new ErroApp("Obra não encontrada.");
       if (o.estado === "fechada") throw new ErroApp("A obra está fechada: já não aceita horas.");
     }
-    let custoHora: number | null = null;
-    if (r.colaborador_id) {
-      const [c] = await tx<{ custo_hora: number | null }[]>`select custo_hora::float8 as custo_hora from colaboradores where id = ${r.colaborador_id} and ativo`;
-      if (!c) throw new ErroApp("Colaborador inválido.");
-      custoHora = c.custo_hora;
-    } else {
-      const [w] = await tx<{ custo_hora: number | null }[]>`
-        select coalesce(w.custo_hora, e.custo_hora)::float8 as custo_hora from trabalhadores w join empresas e on e.id = w.empresa_id
-         where w.id = ${r.trabalhador_id} and w.ativo`;
-      if (!w) throw new ErroApp("Trabalhador inválido.");
-      custoHora = w.custo_hora;
-    }
+    // Valor/hora do trabalhador; sem valor, o da empresa (subempreiteiro).
+    const [c] = await tx<{ custo_hora: number | null }[]>`
+      select coalesce(c.custo_hora, e.custo_hora)::float8 as custo_hora from colaboradores c join empresas e on e.id = c.empresa_id
+       where c.id = ${r.colaborador_id} and c.ativo`;
+    if (!c) throw new ErroApp("Trabalhador inválido.");
+    const custoHora = c.custo_hora;
     const custo = r.tipo === "obra" ? custoHoras(r, custoHora, await lerFatores()) : null;
     await tx`insert into registos_horas ${tx({ ...r, custo_hora: custoHora, custo, criado_por: eu.colaborador.id })}`;
   });

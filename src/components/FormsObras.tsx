@@ -1,10 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { Resultado } from "@/app/(app)/acoes";
+import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 import {
-  apagarDocumentoAcao, apagarHoras, guardarDocumento, guardarEmpresa, guardarObra, guardarTrabalhador, juntarSubempreiteiroAcao,
-  guardarFatores, lancarHoras, retirarSubempreiteiroAcao,
+  apagarDocumentoAcao, apagarHoras, atribuirTrabalhadorAcao, guardarDocumento, guardarEmpresa, guardarObra, guardarTipoDocumento,
+  juntarSubempreiteiroAcao, guardarFatores, lancarHoras, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
 } from "@/app/(app)/acoes-obras";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
@@ -122,6 +122,47 @@ export function BotaoRetirarSub({ obraId, empresaId }: { obraId: string; empresa
   );
 }
 
+// ---------- Trabalhadores na obra ----------
+
+export function FormObraTrabalhador({ obraId, pessoas }: { obraId: string; pessoas: { id: string; nome: string; grupo: string }[] }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(atribuirTrabalhadorAcao, {});
+  const grupos = [...new Set(pessoas.map((p) => p.grupo))];
+  if (!pessoas.length) return <p className="text-xs text-muted">Todos os trabalhadores disponíveis já estão na obra. Para juntar trabalhadores de um subempreiteiro, atribua primeiro o subempreiteiro.</p>;
+  return (
+    <form action={acao} className="grid gap-3 sm:grid-cols-4">
+      <input type="hidden" name="obra_id" value={obraId} />
+      <div className="sm:col-span-2">
+        <label className="rotulo" htmlFor="ot-pessoa">Trabalhador *</label>
+        <select id="ot-pessoa" name="colaborador_id" required defaultValue="" className="campo">
+          <option value="" disabled>Escolha…</option>
+          {grupos.map((g) => (
+            <optgroup key={g} label={g}>
+              {pessoas.filter((p) => p.grupo === g).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <Campo nome="funcao" rotulo="Função na obra" placeholder="Ex.: chefe de equipa" />
+      <div className="flex items-end gap-3">
+        <button className="btn-sec" disabled={pendente}>{pendente ? "A guardar…" : "Atribuir à obra"}</button>
+      </div>
+      <div className="sm:col-span-4"><Msg e={estado} /></div>
+    </form>
+  );
+}
+
+export function BotaoRetirarTrabalhador({ obraId, colaboradorId }: { obraId: string; colaboradorId: string }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(retirarTrabalhadorAcao, {});
+  return (
+    <form action={acao} className="inline">
+      <input type="hidden" name="obra_id" value={obraId} />
+      <input type="hidden" name="colaborador_id" value={colaboradorId} />
+      <button className="text-xs text-negative hover:underline" disabled={pendente}>Retirar</button>
+      {estado.erro && <span className="ml-2 text-xs text-negative">{estado.erro}</span>}
+    </form>
+  );
+}
+
 // ---------- Empresa ----------
 
 export type EmpresaForm = Partial<{
@@ -178,8 +219,9 @@ export function FormEmpresa({ e = {} }: { e?: EmpresaForm }) {
   );
 }
 
+/** Novo trabalhador de um subempreiteiro (fica na lista única de trabalhadores, sem acesso à app até ter email e conta). */
 export function FormTrabalhador({ empresaId }: { empresaId: string }) {
-  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarTrabalhador, {});
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarColaborador, {});
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-5">
       <input type="hidden" name="empresa_id" value={empresaId} />
@@ -198,7 +240,7 @@ export function FormTrabalhador({ empresaId }: { empresaId: string }) {
 // ---------- Documentos ----------
 
 type TipoDoc = { codigo: string; nome: string; aplica_a: string; tem_validade: boolean };
-export type Dono = { entidade: "obra" | "empresa" | "colaborador" | "trabalhador"; id: string; nome: string };
+export type Dono = { entidade: "obra" | "subempreiteiro" | "trabalhador"; id: string; nome: string };
 
 /** Juntar um documento. `donos` = a quem pode pertencer (ex.: a empresa e os seus trabalhadores). */
 export function FormDocumento({ tipos, donos }: { tipos: TipoDoc[]; donos: Dono[] }) {
@@ -206,8 +248,7 @@ export function FormDocumento({ tipos, donos }: { tipos: TipoDoc[]; donos: Dono[
   const [dono, setDono] = useState(donos.length === 1 ? `${donos[0].entidade}:${donos[0].id}` : "");
   const [tipo, setTipo] = useState("");
   const ent = dono.split(":")[0];
-  const aplica = ent === "colaborador" || ent === "trabalhador" ? "pessoa" : ent;
-  const possiveis = tipos.filter((t) => t.aplica_a === aplica);
+  const possiveis = tipos.filter((t) => t.aplica_a === ent);
   const t = possiveis.find((x) => x.codigo === tipo);
   return (
     <form action={(fd) => { fd.set("entidade", ent); fd.set("entidade_id", dono.split(":")[1] ?? ""); acao(fd); }} className="grid gap-3 sm:grid-cols-3">
@@ -254,7 +295,7 @@ export function BotaoApagarDocumento({ id }: { id: string }) {
 // ---------- Horas ----------
 
 export function FormHoras({ pessoas, obras, obraPadrao }: {
-  pessoas: { valor: string; nome: string; grupo: string }[]; obras: { id: string; codigo: string; nome: string }[]; obraPadrao?: string;
+  pessoas: { valor: string; nome: string; grupo: string; obras?: string[] }[]; obras: { id: string; codigo: string; nome: string }[]; obraPadrao?: string;
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(lancarHoras, {});
   const [data, setData] = useState(hoje());
@@ -272,7 +313,7 @@ export function FormHoras({ pessoas, obras, obraPadrao }: {
       </div>
       <div>
         <label className="rotulo" htmlFor="h-pessoa">Pessoa *</label>
-        <select id="h-pessoa" name="pessoa" required defaultValue="" className="campo">
+        <select id="h-pessoa" name="colaborador_id" required defaultValue="" className="campo">
           <option value="" disabled>Escolha…</option>
           {grupos.map((g) => (
             <optgroup key={g} label={g}>
@@ -328,6 +369,52 @@ export function BotaoApagarHoras({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <button className="text-xs text-negative hover:underline" disabled={pendente} aria-label="Apagar registo">Apagar</button>
       {estado.erro && <span className="ml-2 text-xs text-negative">{estado.erro}</span>}
+    </form>
+  );
+}
+
+// ---------- Tipos de documento ----------
+
+export type TipoDocForm = {
+  codigo: string; nome: string; aplica_a: string; tem_validade: boolean; dias_aviso: number; obrigatorio: boolean; ordem: number; ativo: boolean;
+};
+
+export function FormTipoDocumento({ t, aplica }: { t?: TipoDocForm; aplica: Record<string, string> }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarTipoDocumento, {});
+  const p = t?.codigo ?? "novo";
+  return (
+    <form onSubmit={semReiniciar(acao)} className="grid items-end gap-2 sm:grid-cols-9">
+      <input type="hidden" name="novo" value={t ? "" : "on"} />
+      <div>
+        <label className="rotulo" htmlFor={`${p}-codigo`}>Código</label>
+        <input id={`${p}-codigo`} name="codigo" defaultValue={t?.codigo ?? ""} readOnly={Boolean(t)} required className="campo font-mono text-xs" />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="rotulo" htmlFor={`${p}-nome`}>Nome</label>
+        <input id={`${p}-nome`} name="nome" defaultValue={t?.nome ?? ""} required className="campo" />
+      </div>
+      <div>
+        <label className="rotulo" htmlFor={`${p}-aplica`}>De quem</label>
+        <select id={`${p}-aplica`} name="aplica_a" defaultValue={t?.aplica_a ?? "trabalhador"} className="campo">
+          {Object.entries(aplica).map(([k, r]) => <option key={k} value={k}>{r}</option>)}
+        </select>
+      </div>
+      <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="tem_validade" defaultChecked={t?.tem_validade ?? true} /> Validade</label>
+      <div>
+        <label className="rotulo" htmlFor={`${p}-dias`}>Aviso (dias)</label>
+        <input id={`${p}-dias`} name="dias_aviso" inputMode="numeric" defaultValue={t?.dias_aviso ?? 30} className="campo w-20 tabular-nums" />
+      </div>
+      <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="obrigatorio" defaultChecked={t?.obrigatorio ?? false} /> Obrigatório</label>
+      <div className="flex gap-2">
+        <input name="ordem" type="hidden" value={t?.ordem ?? 50} />
+        <select name="ativo" defaultValue={t?.ativo === false ? "nao" : "sim"} aria-label="Ativo" className="campo">
+          <option value="sim">Ativo</option><option value="nao">Inativo</option>
+        </select>
+      </div>
+      <div className="flex items-center gap-2">
+        <button className={t ? "btn-sec" : "btn"} disabled={pendente}>{pendente ? "…" : t ? "Guardar" : "Criar"}</button>
+      </div>
+      {(estado.erro || estado.ok) && <div className="sm:col-span-9"><Msg e={estado} /></div>}
     </form>
   );
 }

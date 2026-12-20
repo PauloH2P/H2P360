@@ -10,7 +10,8 @@ import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
-import { guardarColaboradorBD } from "@/lib/dados/colaboradores";
+import { guardarColaboradorBD, obterColaborador } from "@/lib/dados/colaboradores";
+import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
 import { ESTADOS } from "@/lib/tipos";
@@ -19,7 +20,7 @@ import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
 import { guardarEscolhaBD } from "@/lib/dados/dashboard";
 import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
-import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
 export type Resultado = { ok?: string; erro?: string };
 
@@ -93,38 +94,63 @@ export async function guardarFerramenta(_: Resultado, formData: FormData): Promi
   redirect(`/ferramentas/${novo}`);
 }
 
-// ---------- Colaboradores ----------
+// ---------- Colaboradores / trabalhadores ----------
 
 const esquemaColaborador = z.object({
   id: uuidOpc,
+  empresa_id: uuid,
   nome: textoObrig(150, "O nome é obrigatório."),
   email: emailOpc,
-  telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : v),
+  telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""),
     z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
   perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
   ativo: z.preprocess((v) => v !== "nao", z.boolean()),
+  nif: nifOpc,
   categoria: textoOpc(80),
   custo_hora: z.preprocess((v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); return t === "" ? null : Number(t); },
     z.number({ error: "Valor/hora inválido." }).min(0, "Valor/hora negativo.").max(1000, "Valor/hora demasiado alto.").nullable()),
+  notas: textoOpc(2000),
 });
 
+/**
+ * Quem gere utilizadores altera tudo. Quem edita empresas gere os trabalhadores dos subempreiteiros,
+ * mas não lhes muda o perfil nem o email (o login).
+ */
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const gerirUtilizadores = podeTodos(await getSessao(), "utilizadores", "gerir");
+  const s = await exigir(gerirUtilizadores ? "utilizadores" : "empresas", gerirUtilizadores ? "gerir" : "editar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaColaborador, formData);
   if (!v.ok) return { erro: v.erro };
   const { id, ...dados } = v.dados;
+  const gerir = gerirUtilizadores;
+  const atual = id ? await obterColaborador(id) : null;
+  if (id && !atual) return { erro: "Trabalhador não encontrado." };
+  const destino = (await empresasDeTrabalhadores()).find((e) => e.id === dados.empresa_id);
+  if (!destino) return { erro: "Escolha a empresa (a H2P ou um subempreiteiro ativo)." };
+  if (!gerir) {
+    if (!podeTodos(s, "empresas", "editar") || destino.e_propria || atual?.empresa_propria) {
+      return { erro: "Só quem gere utilizadores altera os colaboradores da H2P." };
+    }
+    dados.perfil = atual?.perfil ?? "COLABORADOR";
+    dados.email = atual?.email ?? null;
+  }
   if (id === s.colaborador.id && (dados.perfil !== s.colaborador.perfil || !dados.ativo)) {
     return { erro: "Não pode alterar o seu próprio perfil nem desativar-se." };
   }
+  let novo: string;
   try {
-    await guardarColaboradorBD(id, dados);
+    novo = await guardarColaboradorBD(id, dados);
   } catch (e) {
-    return { erro: mensagemErro(e).replace("registo com esse valor", "colaborador com esse email") };
+    return { erro: mensagemErro(e).replace("registo com esse valor", "trabalhador com esse email") };
   }
   revalidatePath("/colaboradores");
-  return { ok: id ? "Colaborador atualizado." : "Colaborador adicionado." };
+  revalidatePath(`/empresas/${dados.empresa_id}`);
+  if (atual && atual.empresa_id !== dados.empresa_id) revalidatePath(`/empresas/${atual.empresa_id}`);
+  if (!id) redirect(`/colaboradores/${novo}`);
+  revalidatePath(`/colaboradores/${novo}`);
+  return { ok: "Trabalhador atualizado." };
 }
 
 // ---------- Frota ----------

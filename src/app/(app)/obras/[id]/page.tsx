@@ -4,11 +4,11 @@ import { exigir } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { empresasParaEscolher } from "@/lib/dados/empresas";
-import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra } from "@/lib/dados/obras";
+import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalhadoresDaObra, trabalhadoresParaObra } from "@/lib/dados/obras";
 import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoRetirarSub, FormDocumento, FormObra, FormSubempreiteiro } from "@/components/FormsObras";
+import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormDocumento, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
 
@@ -30,10 +30,11 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
   if (!o || !podeNaObra(s, o, "ver")) notFound();
   const editar = podeNaObra(s, o, "editar");
   const verCustos = podeTodos(s, "custos", "ver");
-  const [subs, mo, docs, tipos, clientes, donos, colaboradores, subsTodos] = await Promise.all([
+  const [subs, mo, docs, tipos, clientes, donos, colaboradores, subsTodos, trabs, paraObra] = await Promise.all([
     subempreiteirosDaObra(id), maoDeObraDaObra(id), documentosDe("obra", id), tiposDocumento(),
     editar ? empresasParaEscolher("cliente") : [], editar ? empresasParaEscolher("dono") : [],
     editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
+    trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
   ]);
   const [compras] = verCustos ? await custosPorObra(id) : [];
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
@@ -110,6 +111,27 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           </table>
         )}
         {editar && <FormSubempreiteiro obraId={o.id} empresas={subsTodos} />}
+      </div>
+
+      <div className="cartao space-y-3">
+        <h2 className="font-semibold">Trabalhadores na obra ({trabs.length})</h2>
+        {trabs.length === 0 ? <p className="text-sm text-muted">Ainda sem trabalhadores atribuídos.</p> : (
+          <table className="tabela">
+            <thead><tr><th>Nome</th><th>Empresa</th><th>Categoria</th><th>Função</th>{editar && <th />}</tr></thead>
+            <tbody>
+              {trabs.map((t) => (
+                <tr key={t.colaborador_id}>
+                  <td><Link href={`/colaboradores/${t.colaborador_id}`} className="hover:underline">{t.nome}</Link></td>
+                  <td className="text-xs">{t.empresa ?? "H2P"}</td>
+                  <td className="text-xs">{t.categoria ?? "—"}</td>
+                  <td className="text-xs">{t.funcao ?? "—"}</td>
+                  {editar && <td><BotaoRetirarTrabalhador obraId={o.id} colaboradorId={t.colaborador_id} /></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {editar && <FormObraTrabalhador obraId={o.id} pessoas={paraObra} />}
       </div>
 
       <div className="cartao space-y-3">

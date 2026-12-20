@@ -20,9 +20,9 @@ describe("menu", () => {
   });
   it("Utilizadores e Menus exigem gerir com âmbito todos", () => {
     const m = menu(quem({ "utilizadores.ver": "todos" }));
-    expect(m[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores"]);
+    expect(m[0].itens.map((i) => i.rotulo)).toEqual(["Trabalhadores"]);
     const admin = menu(quem({ "utilizadores.ver": "todos", "utilizadores.gerir": "todos" }));
-    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Colaboradores", "Utilizadores", "Níveis de acesso", "Menus"]);
+    expect(admin[0].itens.map((i) => i.rotulo)).toEqual(["Trabalhadores", "Utilizadores", "Níveis de acesso", "Menus"]);
   });
   it("respeita nomes, ordem, área e visível vindos da base de dados", () => {
     const d: DadosMenu = {

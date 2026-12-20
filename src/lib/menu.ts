@@ -13,7 +13,8 @@ export const PAGINAS = {
   "fatores-horas": { href: "/fatores-horas", nome: "Acréscimos das horas", modulo: "custos", soTodos: "gerir" },
   ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", rotuloProprio: "As minhas ferramentas" },
   viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", rotuloProprio: "A minha viatura" },
-  colaboradores: { href: "/colaboradores", nome: "Colaboradores", modulo: "utilizadores", soTodos: "ver" },
+  colaboradores: { href: "/colaboradores", nome: "Trabalhadores", modulo: "utilizadores", soTodos: "ver" },
+  "tipos-documento": { href: "/tipos-documento", nome: "Tipos de documento", modulo: "qas", soTodos: "gerir" },
   utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", soTodos: "gerir" },
   seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", soTodos: "ver" },
   niveis: { href: "/niveis-acesso", nome: "Níveis de acesso", modulo: "utilizadores", soTodos: "gerir" },
@@ -54,9 +55,10 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["qas", "Documentos e registos", "documentos", "qas"], ["qas", "Não conformidades", null, "qas"], ["qas", "Formações", null, "qas"],
     ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
     ["financeiro", "Custos e margem por obra", "custos", "custos"], ["financeiro", "Faturação", null, "autos"],
-    ["backoffice", "Colaboradores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
+    ["backoffice", "Trabalhadores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
     ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Acréscimos das horas", "fatores-horas", "custos"],
     ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
+    ["backoffice", "Tipos de documento", "tipos-documento", "qas"],
   ];
   return {
     areas: areas.map(([codigo, rotulo, titulo], i) => ({ codigo, rotulo, titulo, ordem: (i + 1) * 10, visivel: true })),

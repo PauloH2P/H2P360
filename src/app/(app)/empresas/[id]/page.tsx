@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { exigir } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
 import { obrasDaEmpresa, obterEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
-import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
+import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
 import { FormDocumento, FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
 import { TabelaDocumentos } from "@/components/Documentos";
@@ -16,11 +16,12 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
   const editar = podeTodos(s, "empresas", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
-  const [obras, trabalhadores, docs, tipos] = await Promise.all([
-    obrasDaEmpresa(id), e.e_subempreiteiro ? trabalhadoresDaEmpresa(id) : [], documentosDe("empresa", id), tiposDocumento(),
+  const [obras, trabalhadores, docs, tipos, emFalta] = await Promise.all([
+    obrasDaEmpresa(id), e.e_subempreiteiro ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
+    e.e_subempreiteiro ? obrigatoriosEmFalta("subempreiteiro", id) : [],
   ]);
   const donos: Dono[] = [
-    { entidade: "empresa", id: e.id, nome: `${e.nome} (empresa)` },
+    { entidade: "subempreiteiro", id: e.id, nome: `${e.nome} (empresa)` },
     ...trabalhadores.filter((t) => t.ativo).map((t) => ({ entidade: "trabalhador" as const, id: t.id, nome: t.nome })),
   ];
   const voltar = e.e_subempreiteiro ? ["/subempreiteiros", "Subempreiteiros"] : ["/clientes", "Clientes e donos de obra"];
@@ -62,12 +63,13 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
           <h2 className="font-semibold">Trabalhadores</h2>
           {trabalhadores.length === 0 ? <p className="text-sm text-muted">Sem trabalhadores registados.</p> : (
             <table className="tabela">
-              <thead><tr><th>Nome</th><th>NIF</th><th>Categoria</th>{verCustos && <th className="text-right">Valor/hora</th>}<th>Ativo</th></tr></thead>
+              <thead><tr><th>Nome</th><th>NIF</th><th>Categoria</th>{verCustos && <th className="text-right">Valor/hora</th>}<th>Acesso</th><th>Ativo</th></tr></thead>
               <tbody>
                 {trabalhadores.map((t) => (
                   <tr key={t.id} className={t.ativo ? "" : "opacity-60"}>
-                    <td>{t.nome}</td><td className="font-mono text-xs">{t.nif ?? "—"}</td><td className="text-xs">{t.categoria ?? "—"}</td>
+                    <td><Link href={`/colaboradores/${t.id}`} className="text-brand-ink hover:underline">{t.nome}</Link></td><td className="font-mono text-xs">{t.nif ?? "—"}</td><td className="text-xs">{t.categoria ?? "—"}</td>
                     {verCustos && <td className="text-right tabular-nums">{t.custo_hora != null ? euro(t.custo_hora) : <span className="text-muted">{euro(e.custo_hora)} (empresa)</span>}</td>}
+                    <td className="text-xs">{t.tem_conta ? "✓ com conta" : "—"}</td>
                     <td className="text-xs">{t.ativo ? "Sim" : "Não"}</td>
                   </tr>
                 ))}
@@ -80,6 +82,11 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
 
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Documentos {e.e_subempreiteiro && "da empresa e dos trabalhadores"}</h2>
+        {emFalta.length > 0 && (
+          <p className="rounded-md bg-warning-tint px-3 py-2 text-sm text-warning">
+            Documentos obrigatórios da empresa em falta ou expirados: {emFalta.map((t) => t.nome).join(", ")}
+          </p>
+        )}
         <TabelaDocumentos docs={docs} comDono apagar={docsQas} />
         {docsQas && <FormDocumento tipos={tipos} donos={donos} />}
       </div>

@@ -9,14 +9,14 @@ const COR: Record<EstadoDoc, string> = {
   sem_validade: "bg-surface-100 text-muted",
 };
 
-export function EstadoDocumento({ validade }: { validade: string | null }) {
-  const e = estadoDocumento(validade);
+export function EstadoDocumento({ validade, dias }: { validade: string | null; dias?: number }) {
+  const e = estadoDocumento(validade, undefined, dias);
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${COR[e]}`}>{NOMES_ESTADO_DOC[e]}</span>;
 }
 
 type Doc = {
   id: string; tipo: string; descricao: string | null; link: string | null; nome_ficheiro: string | null;
-  data_validade: string | null; entidade_nome: string;
+  data_validade: string | null; entidade_nome: string; dias_aviso?: number;
 };
 
 /** Tabela de documentos de uma obra, empresa ou pessoa. */
@@ -32,7 +32,7 @@ export function TabelaDocumentos({ docs, comDono = false, apagar = false }: { do
               {comDono && <td className="text-xs">{d.entidade_nome}</td>}
               <td>{d.tipo}{d.descricao && <div className="text-xs text-muted">{d.descricao}</div>}</td>
               <td className="whitespace-nowrap text-xs tabular-nums">{dataPt(d.data_validade)}</td>
-              <td><EstadoDocumento validade={d.data_validade} /></td>
+              <td><EstadoDocumento validade={d.data_validade} dias={d.dias_aviso} /></td>
               <td className="text-xs">
                 {d.link ? <a href={d.link} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{d.nome_ficheiro ?? "Abrir"}</a>
                   : (d.nome_ficheiro ?? "—")}

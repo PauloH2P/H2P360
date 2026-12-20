@@ -9,7 +9,7 @@ describe("obras, documentos e horas", () => {
     expect(nifValido("501964844")).toBe(false);
     expect(nifValido("12345678")).toBe(false);
   });
-  it("estado da validade: expirado, a expirar (≤ 30 dias), em dia, sem validade", () => {
+  it("estado da validade: expirado, a expirar (dentro do aviso), em dia, sem validade", () => {
     const hoje = new Date("2026-12-20T10:00:00Z");
     expect(estadoDocumento("2025-01-26", hoje)).toBe("expirado");
     expect(estadoDocumento("2026-12-20", hoje)).toBe("a_expirar");
