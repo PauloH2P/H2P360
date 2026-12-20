@@ -5,6 +5,8 @@
 export const PERFIS = {
   ADMIN: "ADMIN",
   PRODUCAO: "Produção",
+  COMERCIAL: "Comercial",
+  QAS: "QAS",
   ENCARREGADO: "Encarregado",
   COLABORADOR: "Colaborador",
 } as const;
