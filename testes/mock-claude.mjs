@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+// Uso: node testes/mock-claude.mjs (porta 4010); arrancar a app com ANTHROPIC_BASE_URL=http://localhost:4010 ANTHROPIC_API_KEY=sk-ant-teste-...
+import http from "node:http";
+// Simula a API do Claude: devolve sempre a mesma leitura (para testes da zona de largar ficheiros).
+let ultimo = null;
+http.createServer((req, res) => {
+  let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+    if (req.url === "/ultimo") { res.end(JSON.stringify(ultimo)); return; }
+    ultimo = { url: req.url, headers: req.headers, body: JSON.parse(b || "{}") };
+    const leitura = {
+      tipo_documento: "proposta", entidade_nome: "FORNECEDOR TESTE, LDA", entidade_nif: null, numero_documento: "PROP 2026/77", data: "2026-12-18",
+      obra: "Obra IE117", observacoes: "Prazo de entrega: 5 dias úteis", total_sem_iva: 290, total_com_iva: 356.7,
+      linhas: [
+        { referencia: "CAB-3G2,5", designacao: "Cabo 3G2,5", quantidade: 100, unidade: "m", preco_unitario: 2, desconto_pct: 10, iva_pct: 23 },
+        { referencia: "X-999", designacao: "Calha técnica 60x40", quantidade: 10, unidade: "M", preco_unitario: 11, desconto_pct: 0, iva_pct: 23 },
+      ],
+      avisos: ["Página 2 com pouca qualidade."],
+    };
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "msg_teste", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", stop_sequence: null,
+      content: [{ type: "text", text: JSON.stringify(leitura) }], usage: { input_tokens: 10, output_tokens: 10 } }));
+  });
+}).listen(4010, () => console.log("mock 4010"));

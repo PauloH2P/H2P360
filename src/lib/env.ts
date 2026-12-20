@@ -23,6 +23,8 @@ const esquema = z.object({
   CORS_ORIGENS: z.string().optional(),
   /** Opcional: chave da API do NIF.PT para preencher clientes e fornecedores a partir do NIF. */
   NIFPT_API_KEY: z.string().min(8).max(200).optional(),
+  /** Opcional: chave da API do Claude para ler propostas, guias e faturas largadas em Documentos. */
+  ANTHROPIC_API_KEY: z.string().min(20).max(300).optional(),
 });
 
 export type Env = z.infer<typeof esquema>;

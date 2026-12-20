@@ -8,10 +8,11 @@ import {
   associados, linhasDoc, linhasPendentes, listaClientes, listaFornecedoresAtivos, listaMoradasAtivas, listaResponsaveis, listarSeries, listarTipos,
   obterDoc, podeDoc,
 } from "@/lib/dados/docs";
-import { NATUREZAS, TIPOS_ENTIDADE, numeroDoc } from "@/lib/documentos";
+import { NATUREZAS, TIPOS_ENTIDADE, numeroDoc, totaisDoc } from "@/lib/documentos";
 import { euro, pct, qtd } from "@/lib/compras";
 import { dataPt } from "@/lib/tipos";
 import { EstadoDoc } from "@/components/Compras";
+import { Totais } from "@/components/NovoDocumento";
 import { BotaoDoc, EditarLinha, FormDocumento, FormImportarLinhas, FormImportarXls, FormLinhaDoc } from "@/components/FormsDocs";
 
 export default async function DocumentoPage({ params }: PageProps<"/documentos-emitidos/[id]">) {
@@ -52,7 +53,7 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        {([["Total líquido", euro(d.total_liquido)], ["IVA", euro(d.total_iva)], ["Total com IVA", euro(d.total_liquido + d.total_iva)],
+        {([["Base de incidência", euro(d.total_liquido)], ["IVA", euro(d.total_iva)], ["Total do documento", euro(d.total_liquido + d.total_iva)],
            ["Linhas pendentes", String(linhas.filter((l) => l.qtd_pendente > 0).length)]] as const).map(([k, v]) => (
           <div key={k} className="cartao"><div className="text-xs text-muted">{k}</div><div className="text-xl font-bold tabular-nums">{v}</div></div>
         ))}
@@ -96,6 +97,7 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
             </tbody>
           </table>
         </div>
+        {linhas.length > 0 && <Totais t={totaisDoc(linhas)} />}
         {editar && <div className="border-t border-line p-4"><FormLinhaDoc documentoId={d.id} artigos={artigos} unidades={unidades} ivaPadrao={ivaPadrao} /></div>}
       </section>
 

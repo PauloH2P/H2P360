@@ -160,3 +160,69 @@ export function lerCsv(texto: string): string[][] {
   return linhas;
 }
 
+
+// ---------- Totais (rodapé do documento) ----------
+
+export type LinhaTotais = { quantidade: number; preco_unitario: number; desconto_pct: number; iva_pct: number };
+export type TotaisDoc = {
+  bruto: number; descontos: number; base: number; iva: number; total: number;
+  porTaxa: { taxa: number; base: number; iva: number }[];
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Totais do documento, linha a linha como na BD (total líquido arredondado a 2 casas; IVA da linha também).
+ * Bruto = Σ Qtd × Preço; Descontos = Bruto − Base; Base = Σ total líquido; Total = Base + IVA.
+ */
+export function totaisDoc(linhas: readonly LinhaTotais[]): TotaisDoc {
+  let bruto = 0, base = 0, iva = 0;
+  const taxas = new Map<number, { base: number; iva: number }>();
+  for (const l of linhas) {
+    const q = Number(l.quantidade) || 0, p = Number(l.preco_unitario) || 0, t = Number(l.iva_pct) || 0;
+    const b = totalLinha(q, p, Number(l.desconto_pct) || 0);
+    const i = r2(b * t / 100);
+    bruto += r2(q * p); base += b; iva += i;
+    const x = taxas.get(t) ?? { base: 0, iva: 0 };
+    x.base += b; x.iva += i;
+    taxas.set(t, x);
+  }
+  bruto = r2(bruto); base = r2(base); iva = r2(iva);
+  return {
+    bruto, descontos: r2(bruto - base), base, iva, total: r2(base + iva),
+    porTaxa: [...taxas].sort((a, b) => a[0] - b[0]).map(([taxa, v]) => ({ taxa, base: r2(v.base), iva: r2(v.iva) })),
+  };
+}
+
+// ---------- Leitura de ficheiros (zona para largar ficheiros) ----------
+
+/** Ficheiros que o Claude lê: PDF e fotografias; Excel e CSV leem-se no servidor e vão como texto. */
+export const TIPOS_LEITURA = {
+  "application/pdf": "pdf", "image/jpeg": "imagem", "image/png": "imagem", "image/webp": "imagem", "image/gif": "imagem",
+} as const;
+export const EXTENSOES_LEITURA = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xlsm,.csv";
+export const MAX_BYTES_LEITURA = 10 * 1024 * 1024;
+
+/** Normaliza nomes para comparar (sem acentos, sem pontuação, sem "Lda", "S.A.", "Unipessoal"). */
+export function nomeComparavel(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\b(lda|limitada|s\.?\s?a|sa|unipessoal|sociedade|comercio|comercial|e filhos)\b\.?/g, " ")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** Procura a entidade pelo NIF; senão pelo nome (igual, ou um contido no outro com pelo menos 5 letras). */
+export function encontrarEntidade<T extends { id: string; nome: string; nif?: string | null }>(lista: readonly T[], nome: string | null, nif: string | null): T | null {
+  const n = nif?.replace(/\D/g, "").slice(-9);
+  if (n && n.length === 9) {
+    const porNif = lista.find((x) => x.nif === n);
+    if (porNif) return porNif;
+  }
+  if (!nome) return null;
+  const alvo = nomeComparavel(nome);
+  if (alvo.length < 3) return null;
+  const iguais = lista.filter((x) => nomeComparavel(x.nome) === alvo);
+  if (iguais.length === 1) return iguais[0];
+  if (alvo.length < 5) return null;
+  const parecidos = lista.filter((x) => { const c = nomeComparavel(x.nome); return c.length >= 5 && (c.includes(alvo) || alvo.includes(c)); });
+  return parecidos.length === 1 ? parecidos[0] : null;
+}
