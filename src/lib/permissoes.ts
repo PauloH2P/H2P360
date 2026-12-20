@@ -3,7 +3,7 @@
 // Aqui fica só o vocabulário válido e a regra de decisão, usada em todas as páginas e ações do servidor.
 
 export const PERFIS = {
-  ADMIN: "Administrador",
+  ADMIN: "ADMIN",
   PRODUCAO: "Produção",
   ENCARREGADO: "Encarregado",
   COLABORADOR: "Colaborador",

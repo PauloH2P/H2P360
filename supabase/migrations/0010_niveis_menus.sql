@@ -26,3 +26,6 @@ begin
     create policy app_alterar on public.permissoes for all to h2p360_app using (perfil_codigo <> 'ADMIN') with check (perfil_codigo <> 'ADMIN');
   end if;
 end $$;
+
+-- 3) Nome do perfil ADMIN (pedido do Paulo, 2026-12-20).
+update public.perfis set nome = 'ADMIN' where codigo = 'ADMIN';

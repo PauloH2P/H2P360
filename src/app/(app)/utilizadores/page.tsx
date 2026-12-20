@@ -28,7 +28,7 @@ export default async function UtilizadoresPage() {
       <div className="grid grid-cols-3 gap-3">
         <div className="cartao"><p className="text-xs text-muted">Colaboradores</p><p className="text-2xl font-bold">{total}</p></div>
         <div className="cartao"><p className="text-xs text-muted">Com conta</p><p className="text-2xl font-bold">{comConta}</p></div>
-        <div className="cartao"><p className="text-xs text-muted">Administradores</p><p className="text-2xl font-bold">{admins}</p></div>
+        <div className="cartao"><p className="text-xs text-muted">ADMIN</p><p className="text-2xl font-bold">{admins}</p></div>
       </div>
 
       <div className="cartao overflow-x-auto p-0">
