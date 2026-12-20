@@ -50,6 +50,7 @@ await teste("Produção junta um trabalhador ao subempreiteiro", async () => {
   await prod.goto(`${BASE}/empresas/${sub.id}`);
   const f = prod.locator("form:has(button:has-text('Adicionar trabalhador'))");
   await f.locator("input[name=nome]").fill("Joaquim Sub"); await f.locator("input[name=custo_hora]").fill("");
+  await f.locator("input[name=nif]").fill("123456789");
   await f.locator("button").click();
   await prod.waitForURL(/\/colaboradores\/[0-9a-f-]{36}$/);
   trabId = prod.url().split("/").pop();
@@ -155,6 +156,31 @@ await teste("Tipo obrigatório novo aparece em falta e some com o documento", as
   await ok(prod, "A expirar");  // 5 dias < 10 de aviso
   const [d] = await db`select count(*)::int n from documentos_trabalhador where colaborador_id = ${trabId}`;
   assert(d.n === 1, "não gravou em documentos_trabalhador");
+});
+
+await teste("Ficha do trabalhador: identificação, validades nos alertas, IBAN restrito e saída", async () => {
+  await prod.goto(`${BASE}/colaboradores/${trabId}`);
+  assert(await prod.locator("#fc-iban").count() === 0, "Produção vê o IBAN");
+  await prod.fill("#fc-niss", "1234567890"); await prod.click("button:has-text('Gravar')"); await ok(prod, "11 algarismos");
+  await prod.fill("#fc-niss", "12345678901");
+  await prod.fill("#fc-tr_numero", "TR123"); await prod.fill("#fc-tr_validade", new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10));
+  await prod.fill("#fc-nacionalidade", "Nepalesa"); await prod.check("input[name=hab_9ano]");
+  await prod.click("button:has-text('Gravar')"); await ok(prod, "Trabalhador atualizado.");
+  const [c] = await db`select niss, tr_numero, nacionalidade, hab_9ano, iban from colaboradores where id = ${trabId}`;
+  assert(c.niss === "12345678901" && c.tr_numero === "TR123" && c.hab_9ano && c.iban === null, JSON.stringify(c));
+  await prod.reload();
+  await ok(prod, "N.º TR123");  // o título de residência aparece nos documentos, a expirar
+  const falta = await prod.locator("p:has-text('Em falta ou expirados')").textContent().catch(() => "");
+  assert(!String(falta).includes("Cartão de cidadão"), "o título de residência devia cumprir o CC obrigatório");
+  const adm = await sessao("admin@teste.pt");
+  await adm.goto(`${BASE}/colaboradores/${trabId}`);
+  await adm.fill("#fc-iban", "PT50 0002 0123 1234 5678 9015 5"); await adm.click("button:has-text('Gravar')"); await ok(adm, "IBAN inválido.");
+  await adm.fill("#fc-iban", "PT50 0002 0123 1234 5678 9015 4"); await adm.click("button:has-text('Gravar')"); await ok(adm, "Trabalhador atualizado.");
+  const [i] = await db`select iban from colaboradores where id = ${trabId}`;
+  assert(i.iban === "PT50000201231234567890154", i.iban);
+  await adm.goto(`${BASE}/colaboradores?q=Joaquim`);
+  await ok(adm, "TR123"); assert(await adm.locator("text=Colab Teste").count() === 0, "pesquisa não filtra");
+  await adm.context().close();
 });
 
 await teste("Documento do subempreiteiro vai para documentos_subempreiteiro", async () => {

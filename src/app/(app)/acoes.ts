@@ -20,7 +20,7 @@ import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
 import { guardarEscolhaBD } from "@/lib/dados/dashboard";
 import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
-import { dataOpc, emailOpc, enumDe, euroOpc, kmOpc, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import { dataOpc, emailOpc, enumDe, euroOpc, ibanValido, kmOpc, lerForm, nifOpc, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 
 export type Resultado = { ok?: string; erro?: string };
 
@@ -96,6 +96,9 @@ export async function guardarFerramenta(_: Resultado, formData: FormData): Promi
 
 // ---------- Colaboradores / trabalhadores ----------
 
+const vazio = (v: unknown) => { const t = typeof v === "string" ? v.trim() : v; return t === "" || t === undefined ? null : t; };
+const caixa = z.preprocess((v) => v === "on" || v === "1" || v === "sim", z.boolean());
+
 const esquemaColaborador = z.object({
   id: uuidOpc,
   empresa_id: uuid,
@@ -104,13 +107,31 @@ const esquemaColaborador = z.object({
   telefone: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""),
     z.string().max(30).regex(/^[0-9 +()-]*$/, "Telefone inválido.")).transform((t) => t || null),
   perfil: enumDe(CODIGOS_PERFIL, "COLABORADOR"),
-  ativo: z.preprocess((v) => v !== "nao", z.boolean()),
   nif: nifOpc,
   categoria: textoOpc(80),
+  // Ficha do trabalhador (0015)
+  morada: textoOpc(300), localidade: textoOpc(100),
+  codigo_postal: z.preprocess(vazio, z.string().regex(/^[0-9]{4}-[0-9]{3}$/, "Código postal no formato 0000-000.").nullable()),
+  niss: z.preprocess((v) => vazio(typeof v === "string" ? v.replace(/\s/g, "") : v), z.string().regex(/^[0-9]{11}$/, "N.º de Segurança Social: 11 algarismos.").nullable()),
+  funcao: textoOpc(100), num_utente: textoOpc(30),
+  cc_numero: textoOpc(30), cc_validade: dataOpc,
+  passaporte_numero: textoOpc(30), passaporte_validade: dataOpc,
+  tr_numero: textoOpc(30), tr_validade: dataOpc,
+  nacionalidade: textoOpc(60), data_nascimento: dataOpc,
+  email_pessoal: emailOpc,
+  iban: z.preprocess((v) => vazio(typeof v === "string" ? v.replace(/\s/g, "").toUpperCase() : v),
+    z.string().refine(ibanValido, "IBAN inválido.").nullable()),
+  contacto_emergencia: textoOpc(100), parentesco: textoOpc(40), num_mecanografico: textoOpc(20),
+  hab_9ano: caixa, hab_12ano: caixa, hab_ens_superior: caixa,
+  curso: textoOpc(150), estado_civil: textoOpc(30), cargo: textoOpc(100),
+  data_admissao: dataOpc, data_saida: dataOpc,
+  email_empresa: emailOpc,
+  contacto_empresa: z.preprocess((v) => (typeof v === "string" ? v.trim() : ""),
+    z.string().max(30).regex(/^[0-9 +()-]*$/, "Contacto da empresa inválido.")).transform((t) => t || null),
   custo_hora: z.preprocess((v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); return t === "" ? null : Number(t); },
     z.number({ error: "Valor/hora inválido." }).min(0, "Valor/hora negativo.").max(1000, "Valor/hora demasiado alto.").nullable()),
   notas: textoOpc(2000),
-});
+}).refine((c) => !c.data_admissao || !c.data_saida || c.data_saida >= c.data_admissao, { message: "A data de saída é anterior à admissão." });
 
 /**
  * Quem gere utilizadores altera tudo. Quem edita empresas gere os trabalhadores dos subempreiteiros,
@@ -123,10 +144,13 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
   if (lim) return lim;
   const v = lerForm(esquemaColaborador, formData);
   if (!v.ok) return { erro: v.erro };
-  const { id, ...dados } = v.dados;
+  const { id, ...resto } = v.dados;
+  // Ativo enquanto não houver data de saída (ou ela ainda não chegou).
+  const dados = { ...resto, ativo: !resto.data_saida || resto.data_saida > new Date().toISOString().slice(0, 10) };
   const gerir = gerirUtilizadores;
   const atual = id ? await obterColaborador(id) : null;
   if (id && !atual) return { erro: "Trabalhador não encontrado." };
+  if (!id && !dados.nif) return { erro: "O NIF é obrigatório." };
   const destino = (await empresasDeTrabalhadores()).find((e) => e.id === dados.empresa_id);
   if (!destino) return { erro: "Escolha a empresa (a H2P ou um subempreiteiro ativo)." };
   if (!gerir) {
@@ -136,6 +160,8 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
     dados.perfil = atual?.perfil ?? "COLABORADOR";
     dados.email = atual?.email ?? null;
   }
+  // O IBAN só se vê e muda com Utilizadores > gerir.
+  if (!gerir) dados.iban = atual?.iban ?? null;
   if (id === s.colaborador.id && (dados.perfil !== s.colaborador.perfil || !dados.ativo)) {
     return { erro: "Não pode alterar o seu próprio perfil nem desativar-se." };
   }
@@ -143,7 +169,7 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
   try {
     novo = await guardarColaboradorBD(id, dados);
   } catch (e) {
-    return { erro: mensagemErro(e).replace("registo com esse valor", "trabalhador com esse email") };
+    return { erro: mensagemErro(e).replace("registo com esse valor", "trabalhador com esse email ou com esse NIF nesta empresa") };
   }
   revalidatePath("/colaboradores");
   revalidatePath(`/empresas/${dados.empresa_id}`);

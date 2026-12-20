@@ -226,7 +226,7 @@ export function FormTrabalhador({ empresaId }: { empresaId: string }) {
     <form action={acao} className="grid gap-3 sm:grid-cols-5">
       <input type="hidden" name="empresa_id" value={empresaId} />
       <div className="sm:col-span-2"><Campo nome="nome" rotulo="Nome *" required /></div>
-      <Campo nome="nif" rotulo="NIF" inputMode="numeric" />
+      <Campo nome="nif" rotulo="NIF *" inputMode="numeric" required />
       <Campo nome="categoria" rotulo="Categoria" placeholder="Ex.: Oficial" />
       <Campo nome="custo_hora" rotulo="Valor/hora (€)" inputMode="decimal" placeholder="o da empresa" />
       <div className="flex items-center gap-3 sm:col-span-5">

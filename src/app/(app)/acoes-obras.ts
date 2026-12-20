@@ -237,6 +237,7 @@ export async function apagarDocumentoAcao(_: Resultado, fd: FormData): Promise<R
   if (!v.ok) return { erro: v.erro };
   const d = await obterDocumento(v.dados.id);
   if (!d) return { erro: "Documento não encontrado." };
+  if (d.origem === "ficha") return { erro: "Este documento vem da ficha do trabalhador: altere-o lá." };
   if (!(await podeDocumento(s, d.entidade, d.entidade_id, "editar"))) return { erro: "Sem permissão para apagar este documento." };
   await apagarDocumento(d);
   revalidatePath("/documentos");
