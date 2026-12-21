@@ -29,6 +29,13 @@ function criar() {
     // Pooler em modo transação (Supabase/PgBouncer) não suporta prepared statements com nome.
     prepare: false,
     max: 5,
+    // Sem pipelining: o Supavisor (porta 6543, modo transação) antes da 2.10 fica pendurado quando
+    // recebe várias consultas seguidas na mesma ligação (ficam em ClientRead e a resposta nunca chega).
+    // Era isto que travava as páginas com várias consultas em paralelo, como o Novo documento.
+    max_pipeline: 1,
+    // Rede de segurança do lado da app: uma consulta (espera + execução) nunca passa de 20 s.
+    // Se o servidor não responder, a consulta falha com QUERY_TIMEOUT e o pool volta a ligar.
+    query_timeout: 20,
     // Ligações paradas fecham depressa e nenhuma vive mais de 5 min (evita sockets mortos).
     idle_timeout: 5,
     max_lifetime: 300,
