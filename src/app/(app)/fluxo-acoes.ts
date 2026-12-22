@@ -16,6 +16,8 @@ import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD 
 import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
 import { identificarBD } from "@/lib/dados/qr";
 import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCodigoQr, lerLinhasMapa } from "@/lib/fluxo";
+import { lerComprasHistorico } from "@/lib/compras-historico";
+import { importarHistoricoBD } from "@/lib/dados/compras-historico";
 import { MAX_BYTES_XLS } from "@/lib/documentos";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
@@ -87,7 +89,7 @@ export async function adjudicarOrcamento(_: Resultado, fd: FormData): Promise<Re
   let obra = "";
   const r = await correr(s.colaborador.id, z.object({
     id: uuid, versao_id: z.preprocess(vazio, z.guid("Escolha a versão adjudicada.")), data,
-    codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z]{2}[0-9]{3,5}$/, "Código da obra inválido (ex.: IE117).")),
+    codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z]{2}[0-9]{3,5}(\.[0-9]{1,2})?$/, "Código da obra inválido (ex.: IE117).")),
     localidade: textoObrig(100, "Indique a localidade da obra."), diretor_obra_id: z.preprocess(vazio, z.guid("Escolha o diretor de obra.")),
   }), fd, async ({ id, ...d }) => { obra = await adjudicarBD(s, id, d); return "Obra aberta."; }, "/orcamentos", "/obras");
   if (r.erro) return { erro: r.erro.replace("registo com esse valor", "obra com esse código") };
@@ -128,21 +130,39 @@ export async function importarMapas(_: Resultado, fd: FormData): Promise<Resulta
   redirect(`/mapas?obra=${obra}`);
 }
 
-async function linhasDoOrcamento(f: unknown) {
+async function folhasExcel(f: unknown): Promise<unknown[][][]> {
   const { ErroApp } = await import("@/lib/dados/erros");
-  if (!(f instanceof File) || !f.size) throw new ErroApp("Escolha o ficheiro Excel do orçamento.");
+  if (!(f instanceof File) || !f.size) throw new ErroApp("Escolha o ficheiro Excel.");
   if (f.size > MAX_BYTES_XLS) throw new ErroApp("O ficheiro tem mais de 5 MB.");
   if (!/\.xls[xm]$/i.test(f.name)) throw new ErroApp("Formato não suportado: use .xlsx ou .xlsm.");
   const buf = Buffer.from(await f.arrayBuffer());
   if (buf.readUInt32BE(0) !== 0x504b0304) throw new ErroApp("O ficheiro não é um Excel válido.");
-  let folhas: { data: unknown[][] }[];
   try {
-    folhas = (await (await import("read-excel-file/node")).default(buf)) as unknown as { data: unknown[][] }[];
+    return ((await (await import("read-excel-file/node")).default(buf)) as unknown as { data: unknown[][] }[]).map((x) => x.data);
   } catch {
     throw new ErroApp("Não foi possível ler o ficheiro.");
   }
+}
+
+/** Histórico do ficheiro COMPRAS: substitui o que tinha sido importado antes. Só para quem gere utilizadores. */
+export async function importarHistorico(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  return correr(s.colaborador.id, z.object({ ficheiro: z.unknown() }), fd, async (d) => {
+    const { ErroApp } = await import("@/lib/dados/erros");
+    const l = (await folhasExcel(d.ficheiro)).map(lerComprasHistorico).find((x) => x !== null);
+    if (!l) throw new ErroApp("Não encontrei os cabeçalhos OBRA, ESPECIALIDADE, COMPRA e FORNECEDOR em nenhuma folha.");
+    if (l.erros.length) throw new ErroApp(`Nada foi importado. ${l.erros.slice(0, 5).join(" ")}${l.erros.length > 5 ? ` E mais ${l.erros.length - 5}.` : ""}`);
+    if (!l.linhas.length) throw new ErroApp("O ficheiro não tem linhas com valores.");
+    const r = await importarHistoricoBD(l, s.colaborador.id);
+    return `${r.linhas} linhas importadas (${l.vazias} sem valores ficaram de fora). Obras criadas: ${r.obrasNovas}. Fornecedor reconhecido em ${r.comFornecedor} de ${r.comTexto} linhas; nas outras fica o texto do Excel.`;
+  }, "/compras", "/analise", "/obras", "/familias");
+}
+
+async function linhasDoOrcamento(f: unknown) {
+  const { ErroApp } = await import("@/lib/dados/erros");
+  const folhas = await folhasExcel(f);
   // Serve a primeira folha com os cabeçalhos do mapa e linhas com quantidade.
-  const lidas = folhas.map((x) => lerLinhasMapa(x.data)).filter((x) => x !== null);
+  const lidas = folhas.map((x) => lerLinhasMapa(x)).filter((x) => x !== null);
   const r = lidas.find((x) => x.linhas.length) ?? lidas[0];
   if (!r) throw new ErroApp("Não encontrei os cabeçalhos ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA e SECO em nenhuma folha.");
   if (r.erros.length) throw new ErroApp(r.erros.slice(0, 5).join(" ") + (r.erros.length > 5 ? ` E mais ${r.erros.length - 5}.` : ""));

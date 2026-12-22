@@ -34,7 +34,7 @@ export type LinhaAnalise = {
 
 /**
  * Totais por mês (de um ano) ou por ano. Encomendas e faturas de compra: documentos fechados, pela data do documento.
- * Mapas: adjudicados, pela data da adjudicação. Autos: pelo mês do auto.
+ * Mapas: adjudicados, pela data da adjudicação, mais o histórico do COMPRAS que tem data. Autos: pelo mês do auto.
  */
 export function analise(porAno: boolean, ano: number, obraId?: string) {
   const fmt = porAno ? "YYYY" : "YYYY-MM";
@@ -52,6 +52,9 @@ export function analise(porAno: boolean, ano: number, obraId?: string) {
         union all
         select m.data_adjudicacao, 0, 0, 0, 0, t.seco, m.valor_compra from mapas m join mapas_totais t on t.mapa_id = m.id
          where m.proposta_id is not null ${obraId ? sql`and m.obra_id = ${obraId}` : sql``}
+        union all
+        select h.data, 0, 0, 0, 0, coalesce(h.seco, 0), h.compra from compras_historico h
+         where h.compra is not null and h.data is not null and not h.anulado ${obraId ? sql`and h.obra_id = ${obraId}` : sql``}
       ) x ${doAno}
      group by 1 order by 1`;
 }

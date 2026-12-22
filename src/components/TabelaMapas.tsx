@@ -6,11 +6,15 @@ import { dataPt } from "@/lib/tipos";
 import { Pilula } from "./Campos";
 
 const Dif = ({ v }: { v: number | null }) => v === null ? <>—</> : <span className={v < 0 ? "text-negative" : "text-positive"}>{euro(v)}</span>;
+/** Linhas do antigo ficheiro COMPRAS: não têm mapa para abrir. */
+const historico = (m: Mapa & { anulado?: boolean }) => m.anulado !== undefined;
+const nomeFamilia = (m: Mapa) => (m.familia_nome === m.familia ? m.familia : `${m.familia} · ${m.familia_nome}`);
 const somar = (l: Mapa[], f: (m: Mapa) => number) => l.reduce((t, m) => t + f(m), 0);
 
 /** Uma linha por mapa. `compras`: colunas do ficheiro COMPRAS (compra, fornecedor, data e diferenças). */
-export function TabelaMapas({ mapas, compras }: { mapas: Mapa[]; compras?: boolean }) {
-  const adj = mapas.filter((m) => m.compra !== null);
+export function TabelaMapas({ mapas, compras }: { mapas: (Mapa & { anulado?: boolean })[]; compras?: boolean }) {
+  const validos = mapas.filter((m) => !m.anulado);
+  const adj = validos.filter((m) => m.compra !== null);
   return (
     <div className="cartao overflow-x-auto p-0">
       <table className="tabela">
@@ -22,14 +26,14 @@ export function TabelaMapas({ mapas, compras }: { mapas: Mapa[]; compras?: boole
         </thead>
         <tbody>
           {mapas.map((m) => (
-            <tr key={m.id} className="hover:bg-brand-tint/40">
+            <tr key={m.id} className={`hover:bg-brand-tint/40 ${m.anulado ? "text-muted line-through" : ""}`}>
               <td><span className="font-mono">{m.obra}</span><div className="max-w-48 truncate text-xs text-muted">{m.obra_nome}</div></td>
-              <td><Link href={`/mapas/${m.id}`} className="font-medium text-brand-ink hover:underline">{m.familia}{m.familia_nome !== m.familia && ` · ${m.familia_nome}`}</Link><div className="text-xs text-muted">{TIPOS_MAPA[m.tipo]}</div></td>
+              <td>{historico(m) ? <span className="font-medium">{nomeFamilia(m)}</span> : <Link href={`/mapas/${m.id}`} className="font-medium text-brand-ink hover:underline">{nomeFamilia(m)}</Link>}<div className="text-xs text-muted">{TIPOS_MAPA[m.tipo]}{historico(m) && " · histórico"}</div></td>
               <td className="text-right tabular-nums">{euro(m.venda)}</td><td className="text-right tabular-nums">{euro(m.seco)}</td><td className="text-right tabular-nums">{euro(m.objetivo)}</td>
               {compras ? (
                 <>
                   <td className="text-right font-semibold tabular-nums">{euro(m.compra)}</td><td className="whitespace-nowrap text-xs">{dataPt(m.data_adjudicacao)}</td>
-                  <td>{m.fornecedor ?? <span className="text-muted">por adjudicar</span>}{m.observacoes && <div className="max-w-48 truncate text-xs text-muted" title={m.observacoes}>{m.observacoes}</div>}</td>
+                  <td>{m.fornecedor ?? <span className="text-muted">{m.compra === null ? "por adjudicar" : "sem fornecedor"}</span>}{m.observacoes && <div className="max-w-48 truncate text-xs text-muted" title={m.observacoes}>{m.observacoes}</div>}</td>
                   <td className="text-right tabular-nums"><Dif v={diferenca(m.seco, m.compra)} /></td><td className="text-right tabular-nums"><Dif v={diferenca(m.objetivo, m.compra)} /></td>
                 </>
               ) : (
@@ -45,8 +49,8 @@ export function TabelaMapas({ mapas, compras }: { mapas: Mapa[]; compras?: boole
         {mapas.length > 0 && (
           <tfoot>
             <tr className="font-semibold">
-              <td colSpan={2}>Total ({mapas.length})</td>
-              <td className="text-right tabular-nums">{euro(somar(mapas, (m) => m.venda))}</td><td className="text-right tabular-nums">{euro(somar(mapas, (m) => m.seco))}</td><td className="text-right tabular-nums">{euro(somar(mapas, (m) => m.objetivo))}</td>
+              <td colSpan={2}>Total ({validos.length})</td>
+              <td className="text-right tabular-nums">{euro(somar(validos, (m) => m.venda))}</td><td className="text-right tabular-nums">{euro(somar(validos, (m) => m.seco))}</td><td className="text-right tabular-nums">{euro(somar(validos, (m) => m.objetivo))}</td>
               {compras ? (
                 <>
                   <td className="text-right tabular-nums">{euro(somar(adj, (m) => m.compra!))}</td><td colSpan={2} className="text-xs font-normal">{adj.length} adjudicados</td>
