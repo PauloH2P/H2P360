@@ -251,6 +251,26 @@ await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do
   const [outros] = await db`select perfis from menu_itens where pagina = 'bobines'`; assert(outros.perfis.includes("PRODUCAO") && !outros.perfis.includes("ENCARREGADO"), JSON.stringify(outros));
 });
 
+await teste("Histórico do COMPRAS: importar, repetir sem duplicar, anulados fora dos totais e só o administrador importa", async () => {
+  await prod.goto(`${BASE}/compras/importar`); assert(!(await prod.locator("#ficheiro").count()), "a produção consegue importar");
+  await admin.goto(`${BASE}/compras/importar`);
+  await admin.setInputFiles("#ficheiro", "testes/orcamento.xlsx"); await admin.click("button:text-is('Importar')"); await ok(admin, "Não encontrei os cabeçalhos");
+  for (const novas of [3, 0]) {
+    await admin.goto(`${BASE}/compras/importar`);
+    await admin.setInputFiles("#ficheiro", "testes/compras-historico.xlsx"); await admin.click("button:text-is('Importar')");
+    await ok(admin, `3 linhas importadas (1 sem valores ficaram de fora). Obras criadas: ${novas}. Fornecedor reconhecido em 2 de 3`);
+  }
+  const [h] = await db`select id from obras where codigo = 'IE901'`;
+  await prod.goto(`${BASE}/compras?obra=${h.id}`);
+  assert(await prod.locator("tbody tr:has-text('histórico')").count() === 2, "linhas do histórico");
+  const pe = (await prod.locator("tfoot").textContent()).replace(/\s/g, " ");
+  assert(pe.includes("1500,00") || pe.includes("1 500,00") || pe.includes("1.500,00"), pe); assert(pe.includes("110,00"), pe);
+  await prod.goto(`${BASE}/compras?q=Subobra`); assert(await prod.locator("tr.line-through").count() === 1 && (await prod.locator("tfoot").textContent()).includes("Total (0)"), "anulado conta");
+  await prod.goto(`${BASE}/analise?ano=2024&obra=${h.id}`); const a = (await prod.locator("tfoot").textContent()).replace(/\s/g, " ");
+  assert(a.includes("700,00") && !a.includes("390,00"), a);
+  await prod.goto(`${BASE}/compras`); await foto(prod, "compras-historico");
+});
+
 await browser.close();
 await db.end();
 console.log(falhas ? `${falhas} falha(s)` : "Tudo OK");

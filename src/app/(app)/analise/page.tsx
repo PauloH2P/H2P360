@@ -57,7 +57,7 @@ export default async function AnalisePage({ searchParams }: PageProps<"/analise"
           {linhas.length > 0 && <tfoot><tr className="font-semibold"><td>Total</td>{COLUNAS.map(([k]) => <td key={k} className="text-right tabular-nums">{euro(total(k))}</td>)}<td className="text-right tabular-nums">{euro(total("autos_aprovados") - total("faturas_compra"))}</td></tr></tfoot>}
         </table>
       </div>
-      <p className="text-xs text-muted">Valores sem IVA. Encomendas e faturas de compra: documentos fechados, pela data do documento. Mapas: adjudicados, pela data da adjudicação. A mão de obra está em Custos e margem por obra.</p>
+      <p className="text-xs text-muted">Valores sem IVA. Encomendas e faturas de compra: documentos fechados, pela data do documento. Mapas: adjudicados, pela data da adjudicação, incluindo o histórico do COMPRAS (as compras sem data não entram). A mão de obra está em Custos e margem por obra.</p>
     </div>
   );
 }

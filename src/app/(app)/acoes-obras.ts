@@ -41,7 +41,7 @@ const horasCampo = z.preprocess((v) => numero(v) ?? 0, z.number({ error: "Horas 
 const esquemaObra = z.object({
   id: uuidOpc,
   codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v),
-    z.string().regex(/^[A-Z]{2}[0-9]{3,5}$/, "Código da obra inválido (ex.: IE117).")),
+    z.string().regex(/^[A-Z]{2}[0-9]{3,5}(\.[0-9]{1,2})?$/, "Código da obra inválido (ex.: IE117).")),
   nome: textoObrig(200, "O nome da obra é obrigatório."),
   estado: enumDe(Object.keys(ESTADOS_OBRA) as [string, ...string[]], "em_curso"),
   cliente_id: z.preprocess(vazioNull, z.guid("Escolha o cliente.")),
