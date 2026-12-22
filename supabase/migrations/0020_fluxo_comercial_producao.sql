@@ -101,7 +101,7 @@ create table if not exists public.proposta_precos (
 );
 create index if not exists proposta_precos_linha on public.proposta_precos (linha_id);
 
-create or replace view public.mapas_totais as
+create or replace view public.mapas_totais with (security_invoker = true) as
 select m.id as mapa_id, count(l.id)::int as n_linhas,
        coalesce(sum(round(l.quantidade * l.venda_unit, 2)), 0)::numeric(14,2) as venda,
        coalesce(sum(round(l.quantidade * l.seco_unit, 2)), 0)::numeric(14,2) as seco,
@@ -110,7 +110,7 @@ select m.id as mapa_id, count(l.id)::int as n_linhas,
  group by m.id;
 
 -- Total da proposta: a soma das linhas com preço; sem preços por linha, o valor indicado.
-create or replace view public.propostas_totais as
+create or replace view public.propostas_totais with (security_invoker = true) as
 select p.id as proposta_id, count(x.linha_id)::int as n_precos,
        case when count(x.linha_id) > 0 then sum(round(l.quantidade * x.preco_unitario, 2)) else p.valor end::numeric(14,2) as total
   from public.propostas_fornecedor p
@@ -184,6 +184,10 @@ do $$ declare t text; begin
     grant select on public.mapas_totais, public.propostas_totais to h2p360_app;
   end if;
 end $$;
+
+-- As vistas respeitam o RLS das tabelas (sem isto, a API do Supabase mostrava os totais a quem tivesse a chave pública).
+alter view public.documentos_totais set (security_invoker = true);
+alter view public.documentos_linhas_estado set (security_invoker = true);
 
 -- Módulo novo "bobines": quem gere ferramentas em todas gere bobines; o encarregado trata das das suas obras.
 insert into public.permissoes (perfil_codigo, modulo, acao, ambito)
