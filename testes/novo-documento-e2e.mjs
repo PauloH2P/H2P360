@@ -15,14 +15,14 @@ try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["r
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const MOCK = process.env.MOCK;
 const SHOTS = process.env.SHOTS;
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "h2p360_teste" });
+const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
 let falhas = 0;
 async function teste(nome, fn) {
   try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0]); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: "postgres://h2p360_app:teste_local@localhost:5433/h2p360_teste", APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 const browser = await pw.chromium.launch();

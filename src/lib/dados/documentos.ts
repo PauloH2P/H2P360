@@ -91,6 +91,21 @@ export async function obrigatoriosEmFalta(ent: "subempreiteiro" | "trabalhador",
      order by td.ordem`;
 }
 
+export type EmFalta = { entidade: Entidade; entidade_id: string; entidade_nome: string; empresa_nome: string | null; tipo: string };
+
+/** Documentos obrigatórios que nunca foram entregues: obras por fechar, subempreiteiros e trabalhadores ativos. Os expirados estão na lista de documentos. */
+export const documentosEmFalta = (entidade?: Entidade) => sql<EmFalta[]>`
+  select x.entidade, x.id as entidade_id, x.nome as entidade_nome, x.empresa as empresa_nome, td.nome as tipo
+    from (
+      select 'obra' as entidade, id, codigo || ' · ' || nome as nome, null as empresa from obras where estado in ('em_preparacao', 'em_curso')
+      union all select 'subempreiteiro', id, nome, null from empresas where e_subempreiteiro and ativa
+      union all select 'trabalhador', c.id, c.nome, e.nome from colaboradores c join empresas e on e.id = c.empresa_id where c.ativo and e.ativa
+    ) x join tipos_documento td on td.aplica_a = x.entidade and td.ativo and td.obrigatorio
+   where not exists (select 1 from documentos_todos d where d.entidade = x.entidade and d.entidade_id = x.id
+                       and (d.tipo_codigo = td.codigo or (td.codigo = 'cartao_cidadao' and d.tipo_codigo in ('titulo_residencia', 'passaporte'))))
+     ${entidade ? sql`and x.entidade = ${entidade}` : sql``}
+   order by x.entidade, x.nome, td.ordem`;
+
 /** Contagens para o dashboard e o topo da página. */
 export async function contarValidades(soColaborador?: string) {
   const [r] = await sql<{ expirados: number; a_expirar: number }[]>`

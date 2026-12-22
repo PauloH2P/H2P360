@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "h2p360_teste" });
+const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
 const SHOTS = process.env.SHOTS;
 let falhas = 0;
 async function teste(nome, fn) {
@@ -18,7 +18,7 @@ async function teste(nome, fn) {
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: "postgres://h2p360_app:teste_local@localhost:5433/h2p360_teste", APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 
@@ -36,6 +36,8 @@ async function sessao(email) {
   return p;
 }
 await db`truncate limites_pedidos`.catch(() => {});
+// Pedidos de cotação e guias estão desligados de origem (migração 0020): ligam-se aqui para testar o circuito completo.
+await db`update conf_documentos set ativo = true where codigo in ('PC', 'GR')`;
 // Obra de teste com 15 000 € de mão de obra
 await db`insert into obras (codigo, nome, estado, valor_adjudicado, margem_prevista_pct) values ('IE117', 'Escola Teste', 'em_curso', 100000, 20) on conflict (codigo) do nothing`;
 await db`insert into registos_horas (obra_id, colaborador_id, data, tipo, custo)
@@ -135,7 +137,7 @@ await teste("Guias: parcial e resto, pendente a zero, preço do artigo atualizad
 
 await teste("Fatura de fornecedor a partir das guias", async () => {
   const [o] = await db`select id from obras where codigo = 'IE117'`;
-  await novoDoc(prod, "FF · Fatura de fornecedor", o.id, "Fornecedor Teste Lda");
+  await novoDoc(prod, "FF · Fatura de compra", o.id, "Fornecedor Teste Lda");
   await abrir(prod, "Importar linhas de outro documento");
   await prod.click("label:has-text('Agrupar linhas iguais')");
   await prod.click("button:text-is('Importar linhas')"); await ok(prod, "importada");
@@ -188,9 +190,9 @@ await teste("Lista, filtros e exportação de documentos", async () => {
   assert(prod.url().includes("/documentos-emitidos?natureza=encomenda"), `link antigo: ${prod.url()} ${antigo.status()}`);
 });
 
-await teste("Menu PRODUÇÃO mostra Documentos, Requisições, Fornecedores e Artigos", async () => {
+await teste("Menu PRODUÇÃO mostra Clientes, Fornecedores, Obras, Mapa Comparativo e Documentos", async () => {
   await prod.goto(`${BASE}/documentos-emitidos`);
-  for (const t of ["Fornecedores", "Artigos", "Documentos", "Requisições"]) assert(await prod.locator(`nav a:has-text('${t}')`).count(), `falta ${t}`);
+  for (const t of ["Clientes", "Fornecedores", "Obras", "Mapa Comparativo", "Documentos"]) assert(await prod.locator(`nav a:has-text('${t}')`).count(), `falta ${t}`);
 });
 
 const enc = await sessao("encarregado@teste.pt");

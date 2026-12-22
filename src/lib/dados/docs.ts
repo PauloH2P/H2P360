@@ -84,7 +84,7 @@ export type DocLista = {
 };
 
 export type FiltroDocs = {
-  id?: string; natureza?: string; tipoId?: string; obraId?: string; fornecedorId?: string; estado?: string; q?: string;
+  id?: string; natureza?: string; tipoId?: string; obraId?: string; fornecedorId?: string; estado?: string; q?: string; soTiposAtivos?: boolean;
   de?: string; ate?: string; limite?: number;
 };
 
@@ -109,6 +109,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
      where ${visiveis(eu)}
        ${f.id ? sql`and d.id = ${f.id}` : sql``}
        ${f.natureza ? sql`and c.natureza = ${f.natureza}` : sql``}
+       ${f.soTiposAtivos ? sql`and c.ativo` : sql``}
        ${f.tipoId ? sql`and c.id = ${f.tipoId}` : sql``}
        ${f.obraId ? sql`and d.obra_id = ${f.obraId}` : sql``}
        ${f.fornecedorId ? sql`and d.fornecedor_id = ${f.fornecedorId}` : sql``}
@@ -432,8 +433,8 @@ export async function fecharDocBD(eu: Quem, id: string) {
     if (d.obriga_morada_descarga && !d.morada_descarga_id) throw new ErroApp("Este tipo de documento obriga a morada de descarga.");
     if (["encomenda", "fatura"].includes(d.natureza) && t.total_liquido <= 0) throw new ErroApp("O documento está a 0 €: confirme os preços antes de fechar.");
     await tx`update documentos set estado = 'fechado', fechado_em = now() where id = ${id}`;
-    // Guia de receção: o último preço de custo do artigo passa a ser o preço líquido da guia.
-    if (d.natureza === "guia") {
+    // Guia de receção ou fatura de compra: o último preço de custo do artigo passa a ser o preço líquido do documento.
+    if (d.natureza === "guia" || d.natureza === "fatura") {
       await tx`
         update artigos a set preco_custo = x.liquido, preco_atualizado_em = ${d.data}
           from (select distinct on (l.artigo_id) l.artigo_id, round(l.preco_unitario * (1 - l.desconto_pct / 100), 4) as liquido

@@ -12,7 +12,7 @@ import { Chip, EstadoDoc } from "@/components/Compras";
 const data = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 const uid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? v : undefined);
 
-/** PRODUÇÃO > Documentos: requisições, pedidos de cotação, encomendas, guias e faturas, por obra. */
+/** PRODUÇÃO > Documentos: os tipos ativos em Conf. Documentos (requisições, encomendas e faturas de compra), por obra. */
 export default async function DocumentosEmitidosPage({ searchParams }: PageProps<"/documentos-emitidos">) {
   const s = await getSessao();
   const verReq = pode(s, "requisicoes", "ver");
@@ -23,7 +23,7 @@ export default async function DocumentosEmitidosPage({ searchParams }: PageProps
   const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_DOC || sp.estado === "todos") ? sp.estado : "todos";
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const f = { natureza, estado, q, tipoId: uid(sp.tipo), obraId: uid(sp.obra), de: data(sp.de), ate: data(sp.ate) };
-  const [lista, tipos, obras] = await Promise.all([listarDocs(s, f), listarTipos(), listaObras()]);
+  const [lista, tipos, obras] = await Promise.all([listarDocs(s, { ...f, soTiposAtivos: true }), listarTipos(true), listaObras()]);
   const qs = (m: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ natureza, estado: estado === "todos" ? undefined : estado, q: q || undefined, tipo: f.tipoId, obra: f.obraId, de: f.de, ate: f.ate, ...m })) if (v) p.set(k, v);

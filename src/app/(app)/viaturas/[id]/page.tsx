@@ -46,6 +46,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
           {v.colaborador ? <>com <strong>{v.colaborador.nome}</strong></> : <>no(a) <strong>{v.localizacao ?? "—"}</strong></>}
           {v.atribuida_em && <> desde {dataPt(v.atribuida_em)}</>}
         </p>
+        <Link href={`/etiquetas/viaturas?id=${v.id}`} className="text-sm text-brand-ink hover:underline">Etiqueta QR code</Link>
         <div className="mt-2"><Alertas alertas={alertas} /></div>
       </div>
 

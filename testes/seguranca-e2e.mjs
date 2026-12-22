@@ -13,7 +13,7 @@ try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["r
 const { chromium } = pw;
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "h2p360_teste" });
+const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
 const resultados = [];
 let falhas = 0;
 
@@ -32,7 +32,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg); };
 
 function link(email) {
   return execFileSync("node", ["scripts/link-password.mjs", email], {
-    env: { ...process.env, DATABASE_URL: "postgres://h2p360_app:teste_local@localhost:5433/h2p360_teste", APP_URL: BASE },
+    env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
   }).toString().trim();
 }
 

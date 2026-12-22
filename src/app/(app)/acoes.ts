@@ -16,7 +16,7 @@ import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
 import { ESTADOS } from "@/lib/tipos";
 import { PAGINAS, eModulo, ePagina, type Pagina } from "@/lib/menu";
-import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
+import { guardarAreaBD, guardarItemBD, guardarPaginasPerfilBD } from "@/lib/dados/menus";
 import { guardarEscolhaBD } from "@/lib/dados/dashboard";
 import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
@@ -378,6 +378,25 @@ export async function guardarIndicadores(_: Resultado, formData: FormData): Prom
   }
   revalidatePath("/dashboard");
   return { ok: "Indicadores guardados." };
+}
+
+/** Níveis de acesso: que páginas aparecem no menu de um perfil. */
+export async function guardarPaginasPerfil(_: Resultado, formData: FormData): Promise<Resultado> {
+  const s = await exigir("utilizadores", "gerir");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const perfil = formData.get("perfil");
+  if (!ePerfil(perfil) || perfil === "ADMIN") return { erro: "As páginas do ADMIN não se alteram aqui." };
+  const ids = z.array(z.guid()).max(200).safeParse(formData.getAll("itens"));
+  if (!ids.success) return { erro: "Página inválida." };
+  try {
+    await guardarPaginasPerfilBD(perfil, ids.data);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, paginas: ids.data.length } });
+  revalidatePath("/", "layout");
+  return { ok: `Páginas de ${PERFIS[perfil]} guardadas.` };
 }
 
 const AMBITOS_FORM = ["", "proprio", "todos"] as const;

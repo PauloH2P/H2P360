@@ -1,0 +1,284 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { exigir, getSessao } from "@/lib/auth";
+import { pode } from "@/lib/permissoes";
+import { registarEvento } from "@/lib/seguranca/registo";
+import { dentroDoLimite } from "@/lib/seguranca/limites";
+import { mensagemErro } from "@/lib/dados/erros";
+import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, guardarVersaoBD, novaVersaoBD, receberPropostaBD } from "@/lib/dados/comercial";
+import {
+  adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, pedirPropostasBD, retirarPropostaBD,
+} from "@/lib/dados/mapas";
+import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
+import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
+import { identificarBD } from "@/lib/dados/qr";
+import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCodigoQr, lerLinhasMapa } from "@/lib/fluxo";
+import { MAX_BYTES_XLS } from "@/lib/documentos";
+import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import type { Resultado } from "./acoes";
+
+async function limite(colaboradorId: string): Promise<Resultado | null> {
+  if (await dentroDoLimite(`escrita:${colaboradorId}`, 60, 60)) return null;
+  await registarEvento("limite_excedido", "aviso", { colaboradorId, detalhe: { acao: "escrita" } });
+  return { erro: "Demasiados pedidos seguidos. Aguarde um minuto." };
+}
+
+/** Limite de escrita, validação, execução e atualização das páginas. */
+async function correr<S extends z.ZodType>(quem: string, esquema: S, fd: FormData, fn: (d: z.infer<S>) => Promise<string>, ...caminhos: string[]): Promise<Resultado> {
+  const lim = await limite(quem);
+  if (lim) return lim;
+  const v = lerForm(esquema, fd);
+  if (!v.ok) return { erro: v.erro };
+  let ok: string;
+  try {
+    ok = await fn(v.dados);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  for (const c of caminhos) revalidatePath(c, "layout");
+  return { ok };
+}
+
+const valor = decimalOpc(0, 100_000_000, 2, "Valor");
+const data = dataOpc.refine((d) => d !== null, "Indique a data.").transform((d) => d!);
+const link = z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : null), z.url({ protocol: /^https$/, error: "O link tem de começar por https://" }).max(2000).nullable());
+const vazio = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const familiaOpc = z.preprocess(vazio, z.string().regex(/^[A-Z0-9][A-Z0-9_.-]{0,19}$/, "Família inválida.").nullable());
+
+// ---------- Orçamentos ----------
+
+const camposOrcamento = {
+  numero: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z0-9][A-Z0-9._/-]{1,29}$/, "Número do orçamento inválido (ex.: H2P1241).")),
+  nome: textoObrig(200, "Indique o nome da empreitada."),
+  cliente_id: z.preprocess(vazio, z.guid("Escolha quem pediu o orçamento.")),
+  pedido_por: textoOpc(100), data_pedido: data, data_limite: dataOpc, responsavel_id: uuidOpc, pasta_sharepoint: link, notas: textoOpc(4000),
+};
+
+export async function criarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "criar");
+  let id = "";
+  const r = await correr(s.colaborador.id, z.object(camposOrcamento), fd, async (d) => { id = await criarOrcamentoBD(d, s.colaborador.id); return "Orçamento criado."; }, "/orcamentos");
+  if (r.erro) return { erro: r.erro.replace("registo com esse valor", "orçamento com esse número") };
+  redirect(`/orcamentos/${id}`);
+}
+
+export async function guardarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid, estado: enumDe(Object.keys(ESTADOS_ORCAMENTO)), ...camposOrcamento }), fd,
+    async ({ id, estado, ...d }) => { await atualizarOrcamentoBD(id, d, estado); return "Orçamento guardado."; }, "/orcamentos");
+}
+
+export async function novaVersao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => `Versão ${await novaVersaoBD(d.id, s.colaborador.id)} criada.`, "/orcamentos");
+}
+
+export async function guardarVersao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid, versao_id: uuid, valor, seco: valor, data_envio: dataOpc, notas: textoOpc(2000) }), fd,
+    async ({ id, versao_id, ...d }) => { await guardarVersaoBD(id, versao_id, d); return "Versão guardada."; }, "/orcamentos");
+}
+
+export async function adjudicarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "aprovar");
+  let obra = "";
+  const r = await correr(s.colaborador.id, z.object({
+    id: uuid, versao_id: z.preprocess(vazio, z.guid("Escolha a versão adjudicada.")), data,
+    codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z]{2}[0-9]{3,5}$/, "Código da obra inválido (ex.: IE117).")),
+    localidade: textoObrig(100, "Indique a localidade da obra."), diretor_obra_id: z.preprocess(vazio, z.guid("Escolha o diretor de obra.")),
+  }), fd, async ({ id, ...d }) => { obra = await adjudicarBD(s, id, d); return "Obra aberta."; }, "/orcamentos", "/obras");
+  if (r.erro) return { erro: r.erro.replace("registo com esse valor", "obra com esse código") };
+  redirect(`/obras/${obra}`);
+}
+
+// ---------- Propostas de fornecedores ----------
+
+export async function pedirProposta(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "criar");
+  return correr(s.colaborador.id, z.object({
+    fornecedor_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), orcamento_id: z.preprocess(vazio, z.guid("Escolha o orçamento.")), familia_codigo: familiaOpc, data_pedido: data,
+  }), fd, async (d) => { await criarPropostaBD(d, s.colaborador.id); return "Pedido registado."; }, "/propostas", "/orcamentos");
+}
+
+export async function receberProposta(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid, data_rececao: dataOpc, valor, link, notas: textoOpc(2000) }), fd,
+    async ({ id, ...d }) => { await receberPropostaBD(id, d); return "Proposta guardada."; }, "/propostas", "/orcamentos");
+}
+
+// ---------- Mapas comparativos ----------
+
+const objetivo = decimalOpc(0, 100, 2, "Objetivo").refine((v) => v !== null, "Indique a percentagem do objetivo.").transform((v) => v!);
+
+export async function importarMapas(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "criar");
+  let obra = "";
+  const r = await correr(s.colaborador.id, z.object({
+    obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")), tipo: enumDe(Object.keys(TIPOS_MAPA) as (keyof typeof TIPOS_MAPA)[]), objetivo_pct: objetivo, ficheiro: z.unknown(),
+  }), fd, async (d) => {
+    const linhas = await linhasDoOrcamento(d.ficheiro);
+    await criarMapasBD(d.obra_id, d.tipo, d.objetivo_pct, linhas, s.colaborador.id);
+    obra = d.obra_id;
+    return "Mapas criados.";
+  }, "/mapas", "/compras");
+  if (r.erro) return r;
+  redirect(`/mapas?obra=${obra}`);
+}
+
+async function linhasDoOrcamento(f: unknown) {
+  const { ErroApp } = await import("@/lib/dados/erros");
+  if (!(f instanceof File) || !f.size) throw new ErroApp("Escolha o ficheiro Excel do orçamento.");
+  if (f.size > MAX_BYTES_XLS) throw new ErroApp("O ficheiro tem mais de 5 MB.");
+  if (!/\.xls[xm]$/i.test(f.name)) throw new ErroApp("Formato não suportado: use .xlsx ou .xlsm.");
+  const buf = Buffer.from(await f.arrayBuffer());
+  if (buf.readUInt32BE(0) !== 0x504b0304) throw new ErroApp("O ficheiro não é um Excel válido.");
+  let folhas: { data: unknown[][] }[];
+  try {
+    folhas = (await (await import("read-excel-file/node")).default(buf)) as unknown as { data: unknown[][] }[];
+  } catch {
+    throw new ErroApp("Não foi possível ler o ficheiro.");
+  }
+  // Serve a primeira folha com os cabeçalhos do mapa e linhas com quantidade.
+  const lidas = folhas.map((x) => lerLinhasMapa(x.data)).filter((x) => x !== null);
+  const r = lidas.find((x) => x.linhas.length) ?? lidas[0];
+  if (!r) throw new ErroApp("Não encontrei os cabeçalhos ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA e SECO em nenhuma folha.");
+  if (r.erros.length) throw new ErroApp(r.erros.slice(0, 5).join(" ") + (r.erros.length > 5 ? ` E mais ${r.erros.length - 5}.` : ""));
+  if (!r.linhas.length) throw new ErroApp("O ficheiro não tem linhas com quantidade.");
+  if (r.linhas.length > MAX_LINHAS_MAPA) throw new ErroApp(`O ficheiro tem ${r.linhas.length} linhas: o máximo é ${MAX_LINHAS_MAPA}.`);
+  return r.linhas;
+}
+
+export async function guardarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid, objetivo_pct: objetivo, observacoes: textoOpc(2000) }), fd,
+    async ({ id, ...d }) => { await atualizarMapaBD(id, d); return "Mapa guardado."; }, "/mapas", "/compras");
+}
+
+export async function apagarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "anular");
+  let obra = "";
+  const r = await correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { obra = await apagarMapaBD(d.id); return "Mapa apagado."; }, "/mapas", "/compras");
+  if (r.erro) return r;
+  redirect(`/mapas?obra=${obra}`);
+}
+
+export async function pedirPropostasMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "editar");
+  const ids = z.array(z.guid()).min(1).max(30).safeParse(fd.getAll("fornecedores"));
+  if (!ids.success) return { erro: "Escolha entre 1 e 30 fornecedores." };
+  return correr(s.colaborador.id, z.object({ mapa_id: uuid, data_pedido: data }), fd,
+    async (d) => { await pedirPropostasBD(d.mapa_id, [...new Set(ids.data)], d.data_pedido, s.colaborador.id); return "Pedidos registados."; }, "/mapas", "/propostas");
+}
+
+const precoLinha = decimalOpc(0, 10_000_000, 4, "Preço");
+
+export async function guardarPrecos(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "editar");
+  const precos = new Map<string, number>();
+  for (const [k, v] of fd.entries()) {
+    if (!k.startsWith("p_")) continue;
+    const p = precoLinha.safeParse(v);
+    if (!p.success) return { erro: p.error.issues[0]?.message ?? "Preço inválido." };
+    if (p.data !== null) precos.set(k.slice(2), p.data);
+  }
+  return correr(s.colaborador.id, z.object({ mapa_id: uuid, proposta_id: uuid, data_rececao: data, valor, link, notas: textoOpc(2000) }), fd,
+    async ({ mapa_id, proposta_id, ...d }) => { await guardarPrecosBD(mapa_id, proposta_id, d, precos); return "Proposta guardada."; }, "/mapas", "/propostas");
+}
+
+const mapaEProposta = z.object({ mapa_id: uuid, proposta_id: uuid });
+
+export async function retirarProposta(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "editar");
+  return correr(s.colaborador.id, mapaEProposta, fd, async (d) => { await retirarPropostaBD(d.mapa_id, d.proposta_id); return "Fornecedor retirado."; }, "/mapas", "/propostas");
+}
+
+export async function adjudicarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "aprovar");
+  return correr(s.colaborador.id, z.object({ mapa_id: uuid, proposta_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), data }), fd,
+    async (d) => { await adjudicarMapaBD(d.mapa_id, d.proposta_id, d.data); return "Mapa adjudicado."; }, "/mapas", "/compras", "/propostas", "/analise");
+}
+
+export async function anularAdjudicacao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "aprovar");
+  return correr(s.colaborador.id, z.object({ mapa_id: uuid }), fd, async (d) => { await anularAdjudicacaoBD(d.mapa_id); return "Adjudicação anulada."; }, "/mapas", "/compras", "/propostas", "/analise");
+}
+
+export async function encomendarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "ver");
+  let doc = "";
+  // A permissão de criar encomendas confirma-se em criarDocBD.
+  const r = await correr(s.colaborador.id, z.object({ mapa_id: uuid }), fd, async (d) => { doc = await encomendarMapaBD(s, d.mapa_id); return "Encomenda criada."; }, "/mapas", "/documentos-emitidos");
+  if (r.erro) return r;
+  redirect(`/documentos-emitidos/${doc}`);
+}
+
+// ---------- Bobines ----------
+
+const camposBobine = {
+  matricula: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().min(1, "Indique a matrícula da bobine.").max(50)),
+  descricao: textoOpc(200), fornecedor_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), data_entrada: data,
+  doc_tipo: z.preprocess(vazio, z.enum(Object.keys(TIPOS_DOC_BOBINE) as [string, ...string[]], { error: "Tipo de documento inválido." }).nullable()),
+  doc_numero: textoOpc(50), notas: textoOpc(2000),
+};
+
+// O âmbito (todas ou só as das suas obras) é verificado nas funções da base de dados.
+export async function criarBobine(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("bobines", "criar", "proprio");
+  let id = "";
+  const r = await correr(s.colaborador.id, z.object({ obra_id: uuidOpc, ...camposBobine }), fd,
+    async ({ obra_id, ...d }) => { id = await criarBobineBD(s, d, obra_id); return "Bobine registada."; }, "/bobines");
+  if (r.erro) return { erro: r.erro.replace("registo com esse valor", "bobine com essa matrícula, fornecedor e data de entrada") };
+  redirect(`/bobines/${id}`);
+}
+
+export async function guardarBobine(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("bobines", "editar", "proprio");
+  return correr(s.colaborador.id, z.object({ id: uuid, ...camposBobine }), fd, async ({ id, ...d }) => { await atualizarBobineBD(s, id, d); return "Bobine guardada."; }, "/bobines");
+}
+
+export async function transferirBobine(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("bobines", "editar", "proprio");
+  return correr(s.colaborador.id, z.object({ id: uuid, para: uuidOpc, data, notas: textoOpc(500) }), fd,
+    async (d) => { await transferirBobineBD(s, d.id, d.para, d.data, d.notas); return "Transferência registada."; }, "/bobines");
+}
+
+export async function devolverBobine(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("bobines", "editar", "proprio");
+  return correr(s.colaborador.id, z.object({ id: uuid, data, doc_saida: textoOpc(50) }), fd,
+    async (d) => { await devolverBobineBD(s, d.id, d.data, d.doc_saida); return "Devolução registada."; }, "/bobines");
+}
+
+// ---------- Autos (faturação) ----------
+
+export async function guardarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("autos", fd.get("id") ? "editar" : "criar");
+  const r = await correr(s.colaborador.id, z.object({
+    id: uuidOpc, obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")),
+    numero: decimalOpc(1, 999, 0, "N.º do auto").refine((n) => n !== null, "Indique o n.º do auto.").transform((n) => n!),
+    mes: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Indique o mês do auto (AAAA-MM).").transform((m) => `${m}-01`),
+    valor_enviado: valor.refine((v) => v !== null, "Indique o valor enviado.").transform((v) => v!), data_envio: dataOpc,
+    valor_aprovado: valor, data_aprovacao: dataOpc, n_fatura: textoOpc(50), notas: textoOpc(1000),
+  }).refine((a) => (a.valor_aprovado === null) === (a.data_aprovacao === null), "Indique o valor aprovado e a data de aprovação em conjunto."), fd,
+  async ({ id, ...d }) => { await guardarAutoBD(id, d, s.colaborador.id); return "Auto guardado."; }, "/faturacao", "/analise", "/obras");
+  return r.erro ? { erro: r.erro.replace("registo com esse valor", "auto com esse número nesta obra") } : r;
+}
+
+export async function apagarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("autos", "anular");
+  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { await apagarAutoBD(d.id); return "Auto apagado."; }, "/faturacao", "/analise", "/obras");
+}
+
+// ---------- QR code ----------
+
+/** Identifica a ferramenta ou viatura de um QR code lido. Só devolve o que a pessoa pode ver. */
+export async function identificarQr(texto: string): Promise<{ href?: string; erro?: string }> {
+  const s = await getSessao();
+  if (!pode(s, "equipamentos", "ver") && !pode(s, "frota", "ver")) return { erro: "Sem acesso a ferramentas e viaturas." };
+  const c = typeof texto === "string" ? lerCodigoQr(texto) : null;
+  if (!c) return { erro: "O QR code está vazio." };
+  const href = await identificarBD(s, c);
+  return href ? { href } : { erro: "Não encontrei nenhuma ferramenta ou viatura a que tenha acesso com este código." };
+}

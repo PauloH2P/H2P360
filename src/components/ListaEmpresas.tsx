@@ -1,19 +1,17 @@
 import Link from "next/link";
-import type { EmpresaLista, Tipo } from "@/lib/dados/empresas";
+import type { EmpresaLista } from "@/lib/dados/empresas";
 
-/** Lista de clientes/donos de obra ou de subempreiteiros (a mesma tabela de empresas). */
-export function ListaEmpresas({ tipo, empresas, texto, inativas, criar }: {
-  tipo: Tipo; empresas: EmpresaLista[]; texto: string; inativas: boolean; criar: boolean;
+/** Lista de clientes e donos de obra. */
+export function ListaEmpresas({ empresas, texto, inativas, criar }: {
+  empresas: EmpresaLista[]; texto: string; inativas: boolean; criar: boolean;
 }) {
-  const base = tipo === "cliente" ? "/clientes" : "/subempreiteiros";
-  const sub = tipo === "subempreiteiro";
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{sub ? "Subempreiteiros" : "Clientes e donos de obra"}</h1>
-        {criar && <Link href={`/empresas/nova?tipo=${tipo}`} className="btn">+ Nova empresa</Link>}
+        <h1 className="text-2xl font-bold">Clientes e donos de obra</h1>
+        {criar && <Link href={`/empresas/nova?tipo=cliente`} className="btn">+ Nova empresa</Link>}
       </div>
-      <form className="flex flex-wrap items-end gap-2" action={base}>
+      <form className="flex flex-wrap items-end gap-2" action="/clientes">
         <div className="min-w-60 flex-1">
           <label className="rotulo" htmlFor="q">Procurar</label>
           <input id="q" name="q" defaultValue={texto} placeholder="Nome, NIF ou localidade" className="campo" />
@@ -27,7 +25,6 @@ export function ListaEmpresas({ tipo, empresas, texto, inativas, criar }: {
             <thead>
               <tr>
                 <th>Empresa</th><th>NIF</th><th>Localidade</th><th>Contacto</th><th className="text-right">Obras</th>
-                {sub && <><th className="text-right">Trabalhadores</th><th>Documentos</th></>}
               </tr>
             </thead>
             <tbody>
@@ -44,16 +41,6 @@ export function ListaEmpresas({ tipo, empresas, texto, inativas, criar }: {
                   <td className="text-xs">{e.localidade ?? "—"}</td>
                   <td className="text-xs">{e.email ?? e.telefone ?? "—"}</td>
                   <td className="text-right tabular-nums">{e.n_obras}</td>
-                  {sub && (
-                    <>
-                      <td className="text-right tabular-nums">{e.n_trabalhadores}</td>
-                      <td className="text-xs">
-                        {e.docs_expirados > 0 && <span className="mr-1 rounded-full bg-negative-tint px-2 py-0.5 text-negative">{e.docs_expirados} expirados</span>}
-                        {e.docs_a_expirar > 0 && <span className="rounded-full bg-warning-tint px-2 py-0.5 text-warning">{e.docs_a_expirar} a expirar</span>}
-                        {!e.docs_expirados && !e.docs_a_expirar && <span className="text-positive">Em dia</span>}
-                      </td>
-                    </>
-                  )}
                 </tr>
               ))}
             </tbody>

@@ -13,18 +13,21 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
   const s = await exigir("empresas", "ver");
   const e = await obterEmpresa(id);
   if (!e) notFound();
+  // Os trabalhadores da H2P só aparecem a quem pode ver utilizadores.
+  const comTrabalhadores = e.e_subempreiteiro || (!!e.e_propria && podeTodos(s, "utilizadores", "ver"));
   const editar = podeTodos(s, "empresas", "editar");
+  const juntar = e.e_propria ? podeTodos(s, "utilizadores", "gerir") : editar;
   const docsQas = podeTodos(s, "qas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
   const [obras, trabalhadores, docs, tipos, emFalta] = await Promise.all([
-    obrasDaEmpresa(id), e.e_subempreiteiro ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
+    obrasDaEmpresa(id), comTrabalhadores ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
     e.e_subempreiteiro ? obrigatoriosEmFalta("subempreiteiro", id) : [],
   ]);
   const donos: Dono[] = [
     { entidade: "subempreiteiro", id: e.id, nome: `${e.nome} (empresa)` },
     ...trabalhadores.filter((t) => t.ativo).map((t) => ({ entidade: "trabalhador" as const, id: t.id, nome: t.nome })),
   ];
-  const voltar = e.e_subempreiteiro ? ["/subempreiteiros", "Subempreiteiros"] : ["/clientes", "Clientes e donos de obra"];
+  const voltar = e.e_subempreiteiro || e.e_propria ? ["/empresas", "Empresas"] : ["/clientes", "Clientes e donos de obra"];
 
   return (
     <div className="space-y-4">
@@ -58,7 +61,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         )}
       </div>
 
-      {e.e_subempreiteiro && (
+      {comTrabalhadores && (
         <div className="cartao space-y-3">
           <h2 className="font-semibold">Trabalhadores</h2>
           {trabalhadores.length === 0 ? <p className="text-sm text-muted">Sem trabalhadores registados.</p> : (
@@ -76,7 +79,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
               </tbody>
             </table>
           )}
-          {editar && <FormTrabalhador empresaId={e.id} />}
+          {juntar && <FormTrabalhador empresaId={e.id} />}
         </div>
       )}
 

@@ -10,14 +10,14 @@ const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "h2p360_teste" });
+const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
 let falhas = 0;
 async function teste(nome, fn) {
   try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0]); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: "postgres://h2p360_app:teste_local@localhost:5433/h2p360_teste", APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 
@@ -97,7 +97,8 @@ await teste("Horas do trabalhador do subempreiteiro usam o valor/hora da empresa
   assert(r && r.h === 20 && r.c === 160, `custo ${r?.c} / ${r?.h}`);
 });
 
-const diaUtil = (n) => { const d = new Date(Date.now() - n * 86400000); while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
+// O n-ésimo dia útil antes de hoje (dias diferentes para n diferentes, seja qual for o dia da semana).
+const diaUtil = (n) => { const d = new Date(); while (n > 0) { d.setDate(d.getDate() - 1); if (![0, 6].includes(d.getDay())) n--; } return d.toISOString().slice(0, 10); };
 
 await teste("Folha diária da obra lança as horas da equipa de uma vez", async () => {
   const dia = diaUtil(3);

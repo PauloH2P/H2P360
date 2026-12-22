@@ -42,7 +42,7 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
       {gerir && (
         <div className="cartao space-y-1">
           <FormMudarEmpresa empresas={empresas} />
-          <p className="text-xs text-muted">Marque os trabalhadores nos cartões. A outra empresa tem de existir em Subempreiteiros.</p>
+          <p className="text-xs text-muted">Marque os trabalhadores nos cartões. A outra empresa tem de existir em QAS, Empresas.</p>
         </div>
       )}
 
