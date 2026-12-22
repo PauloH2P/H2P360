@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { exigir } from "@/lib/auth";
 import { pode } from "@/lib/permissoes";
 import { custosObraPorFornecedor, custosPorObra, listarDocs } from "@/lib/dados/docs";
+import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { eUuid } from "@/lib/dados/colaboradores";
 import { euro, margemObra, pct } from "@/lib/compras";
 import { ListaDocs } from "@/components/ListaDocs";
@@ -14,9 +15,10 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
   const [o] = await custosPorObra(id);
   if (!o) notFound();
   const m = margemObra(o);
-  const [porFornecedor, encomendas] = await Promise.all([custosObraPorFornecedor(id), listarDocs(s, { obraId: id, limite: 200 })]);
+  const [porFornecedor, encomendas, porObra] = await Promise.all([custosObraPorFornecedor(id), listarDocs(s, { obraId: id, limite: 200 }), faturadoPorObra()]);
+  const faturado = porObra.find((x) => x.id === id);
   const cartoes: [string, number | null, string?][] = [
-    ["Valor adjudicado", o.valor_adjudicado], ["Comprometido (encomendas fechadas)", o.comprometido], ["Materiais recebidos (guias)", o.recebido],
+    ["Valor adjudicado", o.valor_adjudicado], ["Comprometido (encomendas fechadas)", o.comprometido], ["Faturado pelos fornecedores", o.faturado_fornecedores],
     ["Mão de obra", o.mao_obra], ["Custo previsto", m.custo], ["Margem prevista", m.margem, m.margem_pct !== null ? pct(m.margem_pct) : undefined],
   ];
 
@@ -41,7 +43,7 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
           </div>
         ))}
       </div>
-      <p className="text-sm text-muted">Faturado pelos fornecedores: {euro(o.faturado_fornecedores)}. Faturado ao cliente: chega com os autos de medição.</p>
+      <p className="text-sm text-muted">Autos aprovados pelo cliente: {euro(faturado?.aprovado ?? 0)} (enviados {euro(faturado?.enviado ?? 0)}).</p>
 
       <section className="cartao space-y-2">
         <h2 className="font-semibold">Comprometido por fornecedor</h2>

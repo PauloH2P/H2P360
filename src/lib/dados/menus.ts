@@ -29,6 +29,13 @@ export async function guardarAreaBD(nova: boolean, a: DadosArea) {
   }
 }
 
+/** Quem vê: junta ou tira um perfil dos submenus visíveis que abrem uma página. */
+export async function guardarPaginasPerfilBD(perfil: string, ids: string[]) {
+  await sql`update menu_itens set atualizado_em = now(),
+                   perfis = case when id = any(${ids}::uuid[]) then array_append(array_remove(perfis, ${perfil}), ${perfil}) else array_remove(perfis, ${perfil}) end
+             where pagina is not null and visivel`;
+}
+
 export async function guardarItemBD(id: string | null, i: DadosItem) {
   if (id) {
     await sql`update menu_itens set area_codigo = ${i.area_codigo}, rotulo = ${i.rotulo}, pagina = ${i.pagina}, modulo = ${i.modulo}, perfis = ${i.perfis},

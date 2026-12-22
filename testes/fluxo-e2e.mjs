@@ -1,0 +1,257 @@
+#!/usr/bin/env node
+// Testes do fluxo orçamento → versões → adjudicação → obra → mapa comparativo → compras → encomenda, bobines, autos, análise, empresas, QR code e níveis (migração 0020).
+// Uso: testes/correr.sh fluxo
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import postgres from "postgres";
+
+const require = createRequire(import.meta.url);
+let pw;
+try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
+const BASE = process.env.BASE ?? "http://localhost:3000";
+const BD = process.env.BD ?? "h2p360_teste";
+const SHOTS = process.env.SHOTS;
+const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: BD });
+let falhas = 0;
+async function teste(nome, fn) {
+  try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0], (e.stack.match(/fluxo-e2e.mjs:\d+/g) || []).join(",")); }
+}
+const assert = (c, m) => { if (!c) throw new Error(m); };
+const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
+  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${BD}`, APP_URL: BASE },
+}).toString().trim();
+const PW = "cavalo bateria agrafo correto";
+const browser = await pw.chromium.launch();
+async function sessao(email) {
+  const p = await (await browser.newContext()).newPage();
+  p.setDefaultTimeout(10000);
+  await p.goto(link(email));
+  await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button");
+  await p.waitForURL(/aviso=password|\/login/);
+  if (/\/login/.test(p.url())) {
+    await p.fill("#email", email); await p.fill("#password", PW); await p.click("button");
+    await p.waitForURL((u) => !u.pathname.startsWith("/login"));
+  }
+  return p;
+}
+const ok = (p, t) => p.waitForSelector(`text=${t}`);
+const abrir = (p, t) => p.locator(`details:has(> summary:has-text("${t}"))`).first().evaluate((e) => { e.open = true; });
+const foto = async (p, n) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true }); };
+const ENC = "55555555-5555-5555-5555-555555555555", COL = "22222222-2222-2222-2222-222222222222";
+
+const [cli] = await db`insert into empresas (nome, nif, e_cliente) values ('Cliente Teste SA', '501442600', true) returning id`;
+const [f1] = await db`insert into fornecedores (nome, email) values ('Cabos Norte', 'a@a.pt') returning id`;
+const [f2] = await db`insert into fornecedores (nome, email) values ('Cabos Sul', 'b@b.pt') returning id`;
+const prod = await sessao("producao@teste.pt");
+const admin = await sessao("admin@teste.pt");
+const enc = await sessao("encarregado@teste.pt");
+const colab = await sessao("colab@teste.pt");
+
+await teste("Menu com os submenus pedidos, pela ordem", async () => {
+  const esperado = {
+    "/orcamentos": ["Orçamentos", "Propostas Fornecedores"],
+    "/clientes": ["Clientes", "Fornecedores", "Obras", "Mapa Comparativo", "Documentos", "Registo de Horas", "Controlo de Bobines", "Moradas de Descarga"],
+    "/empresas": ["Empresas", "Documentação e Registos", "Viaturas", "Ferramentas"],
+    "/compras": ["Compras", "Faturação", "Análise"],
+    "/artigos": ["Artigos", "Famílias", "Utilizadores", "Conf. Documentos", "Séries", "Tipos de Documentos", "Unidades de Medida", "Acréscimo das Horas", "Menus", "Níveis de Acesso", "Segurança", "Configurações"],
+  };
+  for (const [url, nomes] of Object.entries(esperado)) {
+    const r = await admin.goto(BASE + url); assert(r.status() === 200, `${url} ${r.status()}`);
+    const vistos = (await admin.locator("aside nav a, nav[aria-label*=ubmenu] a").allTextContents()).map((t) => t.trim());
+    const pos = nomes.map((n) => vistos.indexOf(n));
+    assert(pos.every((x, i) => x >= 0 && (i === 0 || x > pos[i - 1])), `${url}: ${vistos.join(" | ")}`);
+  }
+});
+
+await teste("Todas as páginas do ADMIN abrem", async () => {
+  await admin.goto(`${BASE}/niveis-acesso?perfil=ADMIN`);
+  const hrefs = ["orcamentos", "orcamentos/novo", "propostas", "clientes", "fornecedores", "obras", "mapas", "mapas/novo", "documentos-emitidos", "horas", "bobines", "bobines/nova", "moradas", "empresas", "colaboradores", "documentos",
+    "documentos?estado=em_falta", "viaturas", "ferramentas", "compras", "faturacao", "analise", "analise?vista=anual", "custos", "artigos", "familias", "utilizadores", "conf-documentos", "series", "tipos-documento", "unidades-medida",
+    "fatores-horas", "menus", "seguranca", "configuracoes", "ler-qr", "etiquetas/ferramentas", "etiquetas/viaturas"];
+  for (const h of hrefs) {
+    const r = await admin.goto(`${BASE}/${h}`);
+    assert(r.status() === 200 && new URL(admin.url()).pathname === `/${h.split("?")[0]}`, `${h}: ${r.status()} ${admin.url()}`);
+    assert(!(await admin.content()).includes("Application error"), h);
+  }
+  return `${hrefs.length} páginas`;
+});
+
+let orc, obra;
+await teste("Orçamento: criar, valores da R0, nova versão R1", async () => {
+  await prod.goto(`${BASE}/orcamentos/novo`);
+  assert(await prod.inputValue("#numero") === "H2P001", "número sugerido");
+  await prod.fill("#nome", "Escola Nova"); await prod.selectOption("#cliente_id", cli.id); await prod.fill("#pedido_por", "Eng. Silva");
+  await prod.click("button:has-text('Criar orçamento')"); await prod.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/);
+  orc = prod.url().split("/").pop();
+  await prod.fill("#data_envio", "2026-12-20"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Indique o valor antes");
+  await prod.fill("#valor", "10000"); await prod.fill("#seco", "8000"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Versão guardada.");
+  await prod.click("button:has-text('Criar versão R1')"); await prod.click("button:has-text('Sim, criar versão')"); await ok(prod, "Valores da versão R1");
+  await prod.fill("#valor", "9500,50"); await prod.fill("#data_envio", "2026-12-21"); await prod.click("button:has-text('Guardar versão')");
+  await prod.waitForSelector("td:has-text('9500,50'), td:has-text('9 500,50'), td:has-text('9 500,50')");
+  await prod.goto(`${BASE}/orcamentos`);
+  const t = (await prod.locator("tr:has-text('H2P001')").textContent()).replace(/\s/g, " ");
+  for (const x of ["Cliente Teste SA", "Eng. Silva", "Escola Nova", "R1", "500,50", "21/12/2026"]) assert(t.includes(x), `${x} em ${t}`);
+  await foto(prod, "orcamentos");
+});
+
+await teste("Proposta de fornecedor para o orçamento: pedir e receber", async () => {
+  await prod.goto(`${BASE}/propostas?orcamento=${orc}`);
+  await prod.selectOption("#fornecedor_id", f1.id); await prod.fill("#data_pedido", "2026-12-15");
+  await prod.click("button:has-text('Registar pedido')"); await ok(prod, "Pedido registado.");
+  await prod.click("summary:has-text('Registar receção')");
+  await prod.fill("input[name=valor]", "750"); await prod.locator("td button:has-text('Guardar')").click(); await prod.waitForSelector("td:has-text('750,00')");
+  const t = await prod.locator("tbody tr").first().textContent();
+  for (const x of ["Cabos Norte", "15/12/2026", "H2P001"]) assert(t.includes(x), t);
+  await foto(prod, "propostas");
+});
+
+await teste("Adjudicar uma versão abre a obra com cliente, valor e margem", async () => {
+  await prod.goto(`${BASE}/orcamentos/${orc}`);
+  await prod.fill("#codigo", "IE200"); await prod.fill("#localidade", "Porto"); await prod.selectOption("#diretor_obra_id", "66666666-6666-6666-6666-666666666666");
+  await foto(prod, "orcamento");
+  await prod.click("button:has-text('Adjudicar e abrir obra')"); await prod.click("button:has-text('Sim, adjudicar')");
+  await prod.waitForURL(/\/obras\/[0-9a-f-]{36}$/); obra = prod.url().split("/").pop();
+  const [o] = await db`select o.cliente_id, o.valor_adjudicado::float8 v, o.margem_prevista_pct::float8 m, r.estado, r.obra_id from obras o join orcamentos r on r.id = ${orc} where o.id = ${obra}`;
+  assert(o.cliente_id === cli.id && o.v === 9500.5 && Math.abs(o.m - 15.8) < 0.1 && o.estado === "adjudicado" && o.obra_id === obra, JSON.stringify(o));
+  await prod.goto(`${BASE}/orcamentos/${orc}`);
+  assert(!(await prod.locator("button:has-text('Guardar versão')").count()), "versão ainda editável");
+});
+
+let mapa;
+await teste("Importar o Excel cria um mapa por família e aparece em Compras", async () => {
+  await prod.goto(`${BASE}/mapas/novo?obra=${obra}`);
+  await prod.setInputFiles("#ficheiro", { name: "x.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from("nada") });
+  await prod.click("button:has-text('Criar mapas')"); await ok(prod, "não é um Excel válido");
+  await prod.setInputFiles("#ficheiro", "testes/orcamento.xlsx"); await prod.click("button:has-text('Criar mapas')");
+  await prod.waitForURL(/\/mapas\?obra=/);
+  assert(await prod.locator("tbody tr").count() === 2, "mapas != 2");
+  const [m] = await db`select m.id, t.venda::float8 v, t.seco::float8 s, t.objetivo::float8 o from mapas m join mapas_totais t on t.mapa_id = m.id where m.familia_codigo = 'CAB'`;
+  assert(m.v === 500 && m.s === 400 && m.o === 360, JSON.stringify(m)); mapa = m.id;
+  await prod.goto(`${BASE}/compras`); assert(await prod.locator("tbody tr:has-text('por adjudicar')").count() === 2, "não aparecem em Compras");
+});
+
+await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
+  await prod.goto(`${BASE}/mapas/${mapa}`);
+  await prod.selectOption("#fornecedores", [f1.id, f2.id]); await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
+  for (const [nome, precos] of [["Cabos Norte", ["1,40", "4,50"]], ["Cabos Sul", ["1,30", "4,80"]]]) {
+    await prod.locator(`th:has-text('${nome}') a`).click(); await ok(prod, `Proposta de ${nome}`);
+    for (const [i, v] of precos.entries()) await prod.locator("input[name^=p_]").nth(i).fill(v);
+    await prod.click("button:has-text('Guardar proposta')"); await ok(prod, "Proposta guardada.");
+  }
+  await prod.goto(`${BASE}/mapas/${mapa}`);
+  assert((await prod.locator("#proposta_id option:checked").textContent()).includes("Cabos Norte"), "não sugere a mais barata");
+  await foto(prod, "mapa");
+  await prod.click("button:text-is('Adjudicar')"); await prod.waitForSelector("text=Adjudicado a Cabos Norte");
+  await prod.goto(`${BASE}/compras`);
+  const t = (await prod.locator("tr:has-text('Cabos Norte')").textContent()).replace(/\s/g, " ");
+  assert(t.includes("365,00") && t.includes("35,00") && t.includes("-5,00"), t);
+  await foto(prod, "compras");
+});
+
+await teste("Criar a encomenda a partir do mapa; depois não se anula a adjudicação", async () => {
+  await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Criar encomenda')");
+  await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/); await ok(prod, "ENC 2026/0001");
+  assert(await prod.locator("td:has-text('Cabo XG 5G6')").count(), "sem linhas");
+  await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Anular adjudicação')"); await prod.click("button:has-text('Sim, anular')"); await ok(prod, "anule-a primeiro");
+});
+
+await teste("Documentos: só requisições, encomendas e faturas de compra", async () => {
+  await prod.goto(`${BASE}/documentos-emitidos/novo`);
+  const t = (await prod.locator("#tipo_documento_id option").allTextContents()).join("|");
+  assert(/REQ/.test(t) && /ENC/.test(t) && /FF · Fatura de compra/.test(t) && !/PC ·|GR ·/.test(t), t);
+});
+
+await teste("Bobines: registar, transferir, âmbito do encarregado e devolver", async () => {
+  const [o2] = await db`insert into obras (codigo, nome, estado, encarregado_id) values ('IE201', 'Obra do Encarregado', 'em_curso', ${ENC}) returning id`;
+  await prod.goto(`${BASE}/bobines/nova`);
+  await prod.selectOption("#obra_id", obra); await prod.fill("#matricula", "bob-01"); await prod.selectOption("#fornecedor_id", f1.id); await prod.fill("#data_entrada", "2026-12-01");
+  await prod.selectOption("#doc_tipo", "guia_remessa"); await prod.fill("#doc_numero", "GR 55"); await prod.click("button:has-text('Registar bobine')");
+  await prod.waitForURL(/\/bobines\/[0-9a-f-]{36}$/); const id = prod.url().split("/").pop();
+  assert((await enc.goto(`${BASE}/bobines/${id}`)).status() === 404, "encarregado vê bobine de outra obra");
+  await prod.selectOption("#para", o2.id); await prod.click("button:has-text('Transferir')"); await prod.waitForSelector("li:has-text('IE200 para IE201')");
+  await enc.goto(`${BASE}/bobines`); await enc.waitForSelector("a:has-text('BOB-01')");
+  assert((await enc.locator("h1").textContent()).includes("Bobines das minhas obras"), "título");
+  await enc.click("a:has-text('BOB-01')"); await enc.fill("#doc_saida", "GT 9"); await enc.click("button:has-text('Registar devolução')"); await enc.click("button:has-text('Sim, registar')");
+  await enc.waitForSelector("text=Devolvida");
+  await prod.goto(`${BASE}/bobines?estado=devolvidas`);
+  const t = await prod.locator("tr:has-text('BOB-01')").textContent();
+  for (const x of ["Cabos Norte", "IE201", "01/12/2026", "Guia de remessa GR 55", "GT 9"]) assert(t.includes(x), `${x}: ${t}`);
+  await foto(prod, "bobines");
+  await colab.goto(`${BASE}/bobines`); assert(!colab.url().endsWith("/bobines"), "colaborador entrou nas bobines");
+});
+
+await teste("Faturação: auto enviado e aprovado; Análise soma por mês e ano", async () => {
+  await prod.goto(`${BASE}/faturacao?ano=2026`); await abrir(prod, "Registar auto");
+  await prod.selectOption("#o-novo", obra); await prod.fill("#n-novo", "1"); await prod.fill("#m-novo", "2026-11"); await prod.fill("#e-novo", "3000"); await prod.fill("#de-novo", "2026-11-30");
+  await prod.fill("#a-novo", "2800"); await prod.click("button:has-text('Registar auto')"); await ok(prod, "em conjunto");
+  await prod.fill("#da-novo", "2026-12-05"); await prod.click("button:has-text('Registar auto')"); await ok(prod, "Auto guardado.");
+  await prod.waitForSelector("tr:has-text('novembro de 2026')"); await foto(prod, "faturacao");
+  await db`update documentos set estado = 'fechado' where obra_id = ${obra}`;
+  for (const [u, l] of [["analise?ano=2026", "novembro"], ["analise?vista=anual", "2026"]]) {
+    await prod.goto(`${BASE}/${u}`); const t = (await prod.locator(`tbody tr:has-text('${l}')`).textContent()).replace(/\s/g, " ");
+    assert(/3 ?000,00/.test(t) && /2 ?800,00/.test(t), t);
+  }
+  const t = (await prod.locator("tbody tr:has-text('2026')").textContent()).replace(/\s/g, " ");
+  assert(t.includes("365,00") && t.includes("400,00"), `encomenda e mapa: ${t}`);
+  await prod.goto(`${BASE}/analise?ano=2026`); await foto(prod, "analise");
+});
+
+await teste("Empresas: subempreiteiro com trabalhadores, viaturas e ferramentas dentro", async () => {
+  const [sub] = await db`insert into empresas (nome, nif, e_subempreiteiro) values ('Sub Fluxo Lda', '509442013', true) returning id`;
+  await db`update colaboradores set empresa_id = ${sub.id} where id = ${COL}`;
+  await prod.goto(`${BASE}/subempreiteiros`); assert(prod.url().endsWith("/empresas"), "link antigo");
+  await prod.click("summary:has-text('Sub Fluxo Lda')");
+  const t = await prod.locator("details:has-text('Sub Fluxo Lda') tr:has-text('Colab Teste')").textContent();
+  assert(t.includes("Sim · ") && t.includes("AA-00-BB") && t.includes("1"), t);
+  await foto(prod, "empresas");
+  await prod.goto(`${BASE}/empresas?q=colab teste`); assert(await prod.locator("details.cartao").count() === 1, "pesquisa por trabalhador");
+});
+
+await teste("Documentação: obrigatórios em falta de obra, subempreiteiro e trabalhador; registar resolve", async () => {
+  await db`insert into tipos_documento (codigo, nome, aplica_a, tem_validade, obrigatorio) values ('pss_t', 'PSS de teste', 'obra', false, true) on conflict (codigo) do nothing`;
+  await prod.goto(`${BASE}/documentos?estado=em_falta&de=obra`);
+  const linha = prod.locator("tr:has-text('IE200'):has-text('PSS de teste')"); assert(await linha.count() === 1, "obra em falta não aparece");
+  await foto(prod, "documentacao");
+  await prod.selectOption("#d-dono", `obra:${obra}`); await prod.selectOption("#d-tipo", "pss_t"); await prod.click("button:has-text('Registar documento')"); await ok(prod, "Documento registado.");
+  await prod.goto(`${BASE}/documentos?estado=em_falta`); assert(await linha.count() === 0, "continua em falta");
+  assert(await prod.locator("tr:has-text('Sub Fluxo Lda')").count() > 0, "subempreiteiro em falta não aparece");
+});
+
+await teste("QR code: abre a ficha pelo código e respeita o que a pessoa pode ver", async () => {
+  const procurar = async (p, c) => { await p.goto(`${BASE}/ler-qr`); await p.fill("input[name=codigo]", c); await p.click("button:has-text('Procurar')"); };
+  await procurar(prod, "f001"); await prod.waitForURL(/\/ferramentas\/aaaaaaaa.*a1$/);
+  await procurar(prod, "aa00bb"); await prod.waitForURL(/\/viaturas\/bbbbbbbb.*b1$/);
+  await procurar(prod, `${BASE}/viaturas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2`); await prod.waitForURL(/\/viaturas\/bbbbbbbb.*b2$/);
+  await procurar(colab, "F002"); await ok(colab, "Não encontrei nenhuma");
+  await procurar(colab, "F001"); await colab.waitForURL(/\/ferramentas\/aaaaaaaa.*a1$/);
+  await prod.goto(`${BASE}/etiquetas/ferramentas`); assert(await prod.locator("li svg").count() === 3, "etiquetas"); await foto(prod, "etiquetas");
+  assert((await colab.goto(`${BASE}/etiquetas/ferramentas?id=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2`)).status() === 404, "etiqueta de outro");
+});
+
+await teste("QR code: a câmara lê a etiqueta", async () => {
+  // Troca a câmara por um canvas com o QR da ferramenta F001.
+  const QR = (await import("qrcode")).default;
+  const url = await QR.toDataURL(`${BASE}/ferramentas/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1`, { width: 400, margin: 4 });
+  await prod.addInitScript((src) => {
+    const falsa = async () => {
+      const c = document.createElement("canvas"); c.width = c.height = 400; const x = c.getContext("2d"); const i = new Image(); i.src = src; await i.decode();
+      setInterval(() => x.drawImage(i, 0, 0), 50); return c.captureStream(20);
+    };
+    Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: falsa }, configurable: true });
+  }, url);
+  await prod.goto(`${BASE}/ler-qr`); await prod.click("button:has-text('Abrir câmara')"); await prod.waitForURL(/\/ferramentas\/aaaaaaaa.*a1$/);
+});
+
+await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
+  await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 29, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
+  await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
+  await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");
+  const [outros] = await db`select perfis from menu_itens where pagina = 'bobines'`; assert(outros.perfis.includes("PRODUCAO") && !outros.perfis.includes("ENCARREGADO"), JSON.stringify(outros));
+});
+
+await browser.close();
+await db.end();
+console.log(falhas ? `${falhas} falha(s)` : "Tudo OK");
+process.exit(falhas ? 1 : 0);

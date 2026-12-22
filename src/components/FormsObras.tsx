@@ -262,7 +262,14 @@ export function FormDocumento({ tipos, donos }: { tipos: TipoDoc[]; donos: Dono[
           <label className="rotulo" htmlFor="d-dono">De quem *</label>
           <select id="d-dono" value={dono} onChange={(e) => { setDono(e.target.value); setTipo(""); }} required className="campo">
             <option value="">Escolha…</option>
-            {donos.map((d) => <option key={`${d.entidade}:${d.id}`} value={`${d.entidade}:${d.id}`}>{d.nome}</option>)}
+            {(["obra", "subempreiteiro", "trabalhador"] as const).map((g) => {
+              const l = donos.filter((d) => d.entidade === g);
+              return l.length > 0 && (
+                <optgroup key={g} label={{ obra: "Obras", subempreiteiro: "Subempreiteiros", trabalhador: "Trabalhadores" }[g]}>
+                  {l.map((d) => <option key={d.id} value={`${g}:${d.id}`}>{d.nome}</option>)}
+                </optgroup>
+              );
+            })}
           </select>
         </div>
       )}

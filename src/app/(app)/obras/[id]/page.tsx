@@ -11,6 +11,8 @@ import { dataPt } from "@/lib/tipos";
 import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormDocumento, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
+import { faturadoPorObra } from "@/lib/dados/financeiro";
+import { orcamentoDaObra } from "@/lib/dados/comercial";
 
 function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; nota?: string; href?: string }) {
   const corpo = (
@@ -36,7 +38,8 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
     editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
     trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
   ]);
-  const [compras] = verCustos ? await custosPorObra(id) : [];
+  const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
+  const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
   const horas = mo.reduce((t, x) => t + x.horas, 0);
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
@@ -57,7 +60,12 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
             {o.pasta_sharepoint && <> · <a href={o.pasta_sharepoint} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
           </p>
         </div>
-        <Link href={`/horas?obra=${o.id}`} className="btn-sec">Horas da obra</Link>
+        <div className="flex flex-wrap gap-2">
+          {orcamento && podeTodos(s, "comercial", "ver") && <Link href={`/orcamentos/${orcamento.id}`} className="btn-sec">Orçamento {orcamento.numero}</Link>}
+          {podeTodos(s, "mapas", "ver") && <Link href={`/mapas?obra=${o.id}`} className="btn-sec">Mapas comparativos</Link>}
+          {podeTodos(s, "bobines", "ver") && <Link href={`/bobines?obra=${o.id}`} className="btn-sec">Bobines</Link>}
+          <Link href={`/horas?obra=${o.id}`} className="btn-sec">Horas da obra</Link>
+        </div>
       </div>
 
       {verCustos && (
@@ -66,8 +74,8 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <Kpi titulo="Margem prevista" valor={euro(margemPrevista)} nota={o.margem_prevista_pct != null ? `${o.margem_prevista_pct.toLocaleString("pt-PT")} %` : "por definir"} />
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
           <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
-            nota={compras ? `${compras.abertas} em aberto · recebido ${euro(compras.recebido)}` : undefined} />
-          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver documentos" href={`/documentos-emitidos?obra=${o.id}&estado=todos`} />
+            nota={compras ? `${compras.abertas} em aberto · faturado ${euro(compras.faturado_fornecedores)}` : undefined} />
+          <Kpi titulo="Faturado (autos aprovados)" valor={euro(faturado?.aprovado ?? 0)} nota={`enviados ${euro(faturado?.enviado ?? 0)}`} href={podeTodos(s, "autos", "ver") ? `/faturacao?obra=${o.id}` : undefined} />
         </div>
       )}
 

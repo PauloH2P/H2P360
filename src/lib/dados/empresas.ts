@@ -6,14 +6,14 @@ export type Tipo = "cliente" | "subempreiteiro";
 
 export type EmpresaLista = {
   id: string; nome: string; nif: string | null; localidade: string | null; email: string | null; telefone: string | null;
-  e_cliente: boolean; e_dono_obra: boolean; e_subempreiteiro: boolean; ativa: boolean;
+  e_cliente: boolean; e_dono_obra: boolean; e_subempreiteiro: boolean; e_propria: boolean; ativa: boolean;
   n_obras: number; n_trabalhadores: number; docs_expirados: number; docs_a_expirar: number;
 };
 
 export async function listarEmpresas(tipo: Tipo, f: { texto?: string; inativas?: boolean }) {
   const t = f.texto ? `%${f.texto.replace(/[%_\\]/g, "\\$&")}%` : null;
   return sql<EmpresaLista[]>`
-    select e.id, e.nome, e.nif, e.localidade, e.email, e.telefone, e.e_cliente, e.e_dono_obra, e.e_subempreiteiro, e.ativa,
+    select e.id, e.nome, e.nif, e.localidade, e.email, e.telefone, e.e_cliente, e.e_dono_obra, e.e_subempreiteiro, e.e_propria, e.ativa,
            (select count(*)::int from obras o where o.cliente_id = e.id or o.dono_obra_id = e.id)
              + (select count(*)::int from obra_empresas oe where oe.empresa_id = e.id) as n_obras,
            (select count(*)::int from colaboradores w where w.empresa_id = e.id and w.ativo) as n_trabalhadores,
@@ -24,10 +24,10 @@ export async function listarEmpresas(tipo: Tipo, f: { texto?: string; inativas?:
              where ((d.entidade = 'subempreiteiro' and d.entidade_id = e.id) or w.empresa_id = e.id)
                and d.data_validade between current_date and current_date + td.dias_aviso) as docs_a_expirar
       from empresas e
-     where ${tipo === "cliente" ? sql`(e.e_cliente or e.e_dono_obra)` : sql`e.e_subempreiteiro`}
+     where ${tipo === "cliente" ? sql`(e.e_cliente or e.e_dono_obra)` : sql`(e.e_subempreiteiro or e.e_propria)`}
        ${f.inativas ? sql`` : sql`and e.ativa`}
        ${t ? sql`and (e.nome ilike ${t} or e.nif ilike ${t} or e.localidade ilike ${t})` : sql``}
-     order by e.nome`;
+     order by ${tipo === "cliente" ? sql`` : sql`e.e_propria desc,`} e.nome`;
 }
 
 export type Empresa = {
@@ -89,3 +89,15 @@ export const trabalhadoresDaEmpresa = (empresaId: string) => sql<Trabalhador[]>`
   select c.id, c.empresa_id, c.nome, c.nif, c.categoria, c.custo_hora::float8 as custo_hora, c.ativo,
          exists (select 1 from contas ct where ct.colaborador_id = c.id) as tem_conta
     from colaboradores c where c.empresa_id = ${empresaId} order by c.ativo desc, c.nome`;
+
+/** Trabalhadores ativos de várias empresas, com o que cada um tem atribuído. */
+export type TrabalhadorResumo = {
+  id: string; empresa_id: string; nome: string; categoria: string | null; perfil: string; tem_conta: boolean;
+  viaturas: string[]; n_ferramentas: number; docs_expirados: number;
+};
+export const trabalhadoresDasEmpresas = (ids: string[]) => sql<TrabalhadorResumo[]>`
+  select c.id, c.empresa_id, c.nome, c.categoria, c.perfil_codigo as perfil, exists (select 1 from contas ct where ct.colaborador_id = c.id) as tem_conta,
+         array(select v.matricula from viaturas v where v.colaborador_id = c.id order by v.matricula) as viaturas,
+         (select count(*)::int from ferramentas f where f.colaborador_id = c.id) as n_ferramentas,
+         (select count(*)::int from documentos_todos d where d.entidade = 'trabalhador' and d.entidade_id = c.id and d.data_validade < current_date) as docs_expirados
+    from colaboradores c where c.ativo and c.empresa_id = any(${ids}) order by c.nome`;

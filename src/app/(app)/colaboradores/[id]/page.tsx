@@ -33,7 +33,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
     documentosDe("trabalhador", id), obrigatoriosEmFalta("trabalhador", id), docsQas ? tiposDocumento() : [],
     editar ? empresasDeTrabalhadores() : [],
   ]);
-  const voltar = verTodos ? ["/colaboradores", "Trabalhadores"] : [`/empresas/${c.empresa_id}`, c.empresa];
+  const voltar = podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
 
   return (
     <div className="space-y-4">

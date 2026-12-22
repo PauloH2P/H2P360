@@ -7,7 +7,7 @@ export const NATUREZAS = {
   cotacao: "Pedido de cotação",
   encomenda: "Encomenda",
   guia: "Guia de receção",
-  fatura: "Fatura de fornecedor",
+  fatura: "Fatura de compra",
   outro: "Outro",
 } as const;
 export type Natureza = keyof typeof NATUREZAS;

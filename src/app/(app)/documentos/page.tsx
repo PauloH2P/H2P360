@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
-import { NOMES_ENTIDADE, eEntidade, listarDocumentos, pessoasParaDocumentos, tiposDocumento } from "@/lib/dados/documentos";
+import { NOMES_ENTIDADE, documentosEmFalta, eEntidade, listarDocumentos, pessoasParaDocumentos, tiposDocumento } from "@/lib/dados/documentos";
+import { listaObras } from "@/lib/dados/compras";
+import { empresasParaEscolher } from "@/lib/dados/empresas";
 import { NOMES_ESTADO_DOC, estadoDocumento, type EstadoDoc } from "@/lib/obras";
 import { FormDocumento, type Dono } from "@/components/FormsObras";
 import { TabelaDocumentos } from "@/components/Documentos";
 
-const FILTROS: Record<string, string> = { atencao: "Expirados e a expirar", expirado: NOMES_ESTADO_DOC.expirado, a_expirar: NOMES_ESTADO_DOC.a_expirar, todos: "Todos" };
+const FICHA = { obra: "obras", subempreiteiro: "empresas", trabalhador: "colaboradores" } as const;
+const FILTROS: Record<string, string> = { atencao: "Expirados e a expirar", expirado: NOMES_ESTADO_DOC.expirado, a_expirar: NOMES_ESTADO_DOC.a_expirar, em_falta: "Em falta", todos: "Todos" };
 
 export default async function DocumentosPage({ searchParams }: PageProps<"/documentos">) {
   const s = await exigir("qas", "ver", "proprio");
@@ -14,10 +17,12 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
   const sp = await searchParams;
   const filtro = typeof sp.estado === "string" && sp.estado in FILTROS ? sp.estado : "atencao";
   const entidade = eEntidade(sp.de) ? sp.de : undefined;
-  const [docs, tipos, pessoas] = await Promise.all([
+  const juntarTodos = todos && podeTodos(s, "qas", "criar");
+  const [docs, tipos, pessoas, obras, subs, emFalta] = await Promise.all([
     listarDocumentos({ soColaborador: todos ? undefined : s.colaborador.id, entidade }),
     tiposDocumento(),
-    todos && podeTodos(s, "qas", "criar") ? pessoasParaDocumentos() : [],
+    juntarTodos ? pessoasParaDocumentos() : [], juntarTodos ? listaObras() : [], juntarTodos ? empresasParaEscolher("sub") : [],
+    todos ? documentosEmFalta(entidade) : [],
   ]);
   const comEstado = docs.map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
   const conta = (e: EstadoDoc) => comEstado.filter((d) => d.estado === e).length;
@@ -34,16 +39,25 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
   }
 
   const donos: Dono[] = todos
-    ? pessoas.map((p) => ({ entidade: "trabalhador" as const, id: p.id, nome: p.empresa ? `${p.nome} (${p.empresa})` : p.nome }))
+    ? [
+        ...obras.map((o) => ({ entidade: "obra" as const, id: o.id, nome: `${o.codigo} · ${o.nome}` })),
+        ...subs.map((e) => ({ entidade: "subempreiteiro" as const, id: e.id, nome: e.nome })),
+        ...pessoas.map((p) => ({ entidade: "trabalhador" as const, id: p.id, nome: p.empresa ? `${p.nome} (${p.empresa})` : p.nome })),
+      ]
     : [{ entidade: "trabalhador", id: s.colaborador.id, nome: s.colaborador.nome }];
   const podeJuntar = todos ? podeTodos(s, "qas", "criar") : pode(s, "qas", "criar", s.colaborador.id);
   const link = (e: string, de = entidade) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}`;
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{todos ? "Documentos e registos" : "Os meus documentos"}</h1>
+      <h1 className="text-2xl font-bold">{todos ? "Documentação e Registos" : "Os meus documentos"}</h1>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={`grid grid-cols-2 gap-3 ${todos ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+        {todos && (
+          <Link href={link("em_falta")} className="cartao block hover:bg-brand-tint/40">
+            <div className="text-xs text-muted">Obrigatórios em falta</div><div className="text-2xl font-bold text-negative tabular-nums">{emFalta.length}</div>
+          </Link>
+        )}
         <Link href={link("expirado")} className="cartao block hover:bg-brand-tint/40">
           <div className="text-xs text-muted">Expirados</div><div className="text-2xl font-bold text-negative tabular-nums">{conta("expirado")}</div>
         </Link>
@@ -56,7 +70,7 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {Object.entries(FILTROS).map(([k, r]) => (
+        {Object.entries(FILTROS).filter(([k]) => todos || k !== "em_falta").map(([k, r]) => (
           <Link key={k} href={link(k)} className={`rounded-full px-3 py-1 ${filtro === k ? "bg-brand text-ink font-semibold" : "bg-surface-200 border border-line-strong"}`}>{r}</Link>
         ))}
         {todos && (
@@ -87,14 +101,26 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
         </div>
       )}
 
-      <div className="cartao">
-        <TabelaDocumentos docs={mostrados} comDono={todos} apagar={podeJuntar} />
+      <div className="cartao overflow-x-auto">
+        {todos && filtro === "em_falta" ? (
+          <table className="tabela">
+            <thead><tr><th>De quem</th><th>Tipo</th><th>Documento em falta</th></tr></thead>
+            <tbody>
+              {emFalta.map((x) => (
+                <tr key={`${x.entidade_id}-${x.tipo}`}>
+                  <td><Link href={`/${FICHA[x.entidade]}/${x.entidade_id}`} className="text-brand-ink hover:underline">{x.entidade_nome}</Link>{x.empresa_nome && <div className="text-xs text-muted">{x.empresa_nome}</div>}</td>
+                  <td className="text-xs">{NOMES_ENTIDADE[x.entidade]}</td><td>{x.tipo}</td>
+                </tr>
+              ))}
+              {!emFalta.length && <tr><td colSpan={3} className="text-sm text-muted">Nenhum documento obrigatório em falta. Os obrigatórios definem-se em Tipos de Documentos.</td></tr>}
+            </tbody>
+          </table>
+        ) : <TabelaDocumentos docs={mostrados} comDono={todos} apagar={podeJuntar} />}
       </div>
 
       {podeJuntar && (
         <div className="cartao space-y-3">
-          <h2 className="font-semibold">Registar documento de um trabalhador</h2>
-          <p className="text-xs text-muted">Os documentos das obras e dos subempreiteiros registam-se na ficha da obra ou do subempreiteiro.</p>
+          <h2 className="font-semibold">Registar documento</h2>
           <FormDocumento tipos={tipos} donos={donos} />
         </div>
       )}

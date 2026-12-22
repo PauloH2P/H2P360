@@ -31,7 +31,10 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
   if (!todas) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold">As minhas ferramentas</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">As minhas ferramentas</h1>
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+        </div>
         <p className="text-sm text-muted">
           Tem {lista.length} {lista.length === 1 ? "ferramenta" : "ferramentas"} consigo.
           {podeMoverMinhas && " Para passar uma ferramenta a um colega ou devolvê-la ao armazém, escolha o destino e carregue em Transferir."}
@@ -60,7 +63,11 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Ferramentas</h1>
-        {podeTodos(s, "equipamentos", "criar") && <Link href="/ferramentas/nova" className="btn">+ Nova ferramenta</Link>}
+        <div className="flex flex-wrap gap-2">
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+          <Link href="/etiquetas/ferramentas" className="btn-sec">Etiquetas QR</Link>
+          {podeTodos(s, "equipamentos", "criar") && <Link href="/ferramentas/nova" className="btn">+ Nova ferramenta</Link>}
+        </div>
       </div>
 
       <form className="cartao grid gap-3 sm:grid-cols-4">

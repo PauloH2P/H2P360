@@ -17,7 +17,7 @@ create table auth.users (id uuid primary key default gen_random_uuid(), email te
   last_sign_in_at timestamptz, banned_until timestamptz);
 create function auth.uid() returns uuid language sql stable as $f$ select null::uuid $f$;
 SQL
-for f in 0001_base_ferramentas 0002_endurecer_funcoes 0003_frota 0004_autenticacao_propria 0005_migrar_contas_supabase 0006_fechar_api_supabase 0007_perfis_permissoes 0008_menus 0009_dashboard 0010_niveis_menus 0011_perfis_qas_comercial 0012_obras_empresas_horas_documentos 0013_compras 0014_pessoas_documentos 0015_ficha_trabalhador 0016_nif_cache 0017_tabelas_auxiliares 0018_documentos; do
+for f in 0001_base_ferramentas 0002_endurecer_funcoes 0003_frota 0004_autenticacao_propria 0005_migrar_contas_supabase 0006_fechar_api_supabase 0007_perfis_permissoes 0008_menus 0009_dashboard 0010_niveis_menus 0011_perfis_qas_comercial 0012_obras_empresas_horas_documentos 0013_compras 0014_pessoas_documentos 0015_ficha_trabalhador 0016_nif_cache 0017_tabelas_auxiliares 0018_documentos 0020_fluxo_comercial_producao; do
   psql -v ON_ERROR_STOP=1 -q -d "$BD" -f "$DIR/supabase/migrations/$f.sql"
 done
 psql -v ON_ERROR_STOP=1 -q -d "$BD" -c "alter role h2p360_app login password '$PW'"
