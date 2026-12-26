@@ -24,10 +24,10 @@ async function sessao(email) {
   const ctx = await browser.newContext();
   const p = await ctx.newPage();
   await p.goto(link(email));
-  await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button");
+  await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button:has-text('Guardar password')");
   await p.waitForURL(/aviso=password|\/login/);
   if (/\/login/.test(p.url())) {
-    await p.fill("#email", email); await p.fill("#password", PW); await p.click("button");
+    await p.fill("#email", email); await p.fill("#password", PW); await p.click("button:has-text('Entrar')");
     await p.waitForURL((u) => !u.pathname.startsWith("/login"));
   }
   return p;

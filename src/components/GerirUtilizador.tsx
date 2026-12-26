@@ -47,12 +47,14 @@ function Acao({ u, acao, children, rotulo, perigo }: {
   );
 }
 
-export function GerirUtilizador({ u, comEmail }: { u: Utilizador; comEmail: boolean }) {
+export function GerirUtilizador({ u, comEmail, podeLink }: { u: Utilizador; comEmail: boolean; podeLink: boolean }) {
   return (
     <details className="group">
       <summary className="cursor-pointer text-sm font-medium text-brand-ink hover:underline">Gerir</summary>
       <div className="mt-3 space-y-4 rounded-md bg-surface-100 p-3">
-        {u.email ? (
+        {!podeLink ? (
+          <p className="text-xs text-muted">Os links de password só podem ser gerados por um utilizador com perfil ADMIN.</p>
+        ) : u.email ? (
           <div className="space-y-2">
             <p className="text-xs text-muted">
               {u.temConta ? "Redefinir a password" : "Dar acesso"}: a pessoa recebe um link de uso único e escolhe ela própria a password.

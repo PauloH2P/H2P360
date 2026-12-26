@@ -18,7 +18,7 @@ const esquema = z.object({
 });
 
 const ERRO = "Email ou password errados.";
-const ERRO_LIMITE = "Demasiadas tentativas. Aguarde 15 minutos ou use “Esqueci-me da password”.";
+const ERRO_LIMITE = "Demasiadas tentativas. Aguarde 15 minutos ou fale com o administrador.";
 
 export async function entrar(_: EstadoLogin, formData: FormData): Promise<EstadoLogin> {
   const v = lerForm(esquema, formData);
