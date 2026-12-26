@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { CampoPassword } from "@/components/CampoPassword";
 import { definirPassword, type EstadoDefinir } from "./acoes";
 
 export function FormDefinir({ token, email, minimo }: { token: string; email: string | null; minimo: number }) {
@@ -9,15 +10,9 @@ export function FormDefinir({ token, email, minimo }: { token: string; email: st
     <form action={acao} className="space-y-4">
       <input type="hidden" name="t" value={token} />
       {email && <input type="email" name="username" value={email} autoComplete="username" readOnly hidden />}
-      <div>
-        <label className="rotulo" htmlFor="password">Nova password</label>
-        <input id="password" name="password" type="password" minLength={minimo} maxLength={128} required autoComplete="new-password" className="campo" />
-        <p className="mt-1 text-xs text-muted">Pelo menos {minimo} caracteres. Uma frase curta é fácil de lembrar e difícil de adivinhar.</p>
-      </div>
-      <div>
-        <label className="rotulo" htmlFor="confirmar">Confirmar password</label>
-        <input id="confirmar" name="confirmar" type="password" minLength={minimo} maxLength={128} required autoComplete="new-password" className="campo" />
-      </div>
+      <CampoPassword id="password" rotulo="Nova password" autoComplete="new-password" minLength={minimo}
+        ajuda={`Pelo menos ${minimo} caracteres. Uma frase curta é fácil de lembrar e difícil de adivinhar.`} />
+      <CampoPassword id="confirmar" rotulo="Confirmar password" autoComplete="new-password" minLength={minimo} />
       {estado.erro && <p className="text-sm text-negative" role="alert" data-erro>{estado.erro}</p>}
       <button className="btn w-full" disabled={pendente}>{pendente ? "A guardar…" : "Guardar password"}</button>
     </form>

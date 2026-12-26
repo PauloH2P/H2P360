@@ -26,7 +26,7 @@ async function sessao(email) {
   const p = await (await browser.newContext()).newPage();
   p.setDefaultTimeout(10000);
   await p.goto(link(email));
-  await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button");
+  await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button:has-text('Guardar password')");
   await p.waitForURL(/aviso=password|\/login/);
   if (/\/login/.test(p.url())) {
     await p.fill("#email", email); await p.fill("#password", PW); await p.click("button:has-text('Entrar')");

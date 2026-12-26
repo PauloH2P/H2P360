@@ -130,12 +130,17 @@ const ctxAdmin = await novoContexto("10.0.0.1");
 await teste("Link de definir password: password fraca e diferente recusadas", async () => {
   const p = await ctxAdmin.newPage();
   await p.goto(link("admin@teste.pt"));
-  await p.fill("#password", "1234567890"); await p.fill("#confirmar", "1234567890"); await p.click("button");
+  await p.fill("#password", "1234567890"); await p.fill("#confirmar", "1234567890"); await p.click("button:has-text('Guardar password')");
   await p.waitForSelector("[data-erro]");
   assert(/comum|fugas/.test(await p.textContent("[data-erro]")), "aceitou password comum");
-  await p.fill("#password", PW_ADMIN); await p.fill("#confirmar", PW_ADMIN + "x"); await p.click("button");
+  for (const id of ["password", "confirmar"]) {
+    const olho = p.locator(`button[aria-controls="${id}"]`);
+    await p.fill("#" + id, "abc 123"); await olho.click();
+    assert(await p.getAttribute("#" + id, "type") === "text" && await p.inputValue("#" + id) === "abc 123", `${id}: não mostra`);
+  }
+  await p.fill("#password", PW_ADMIN); await p.fill("#confirmar", PW_ADMIN + "x"); await p.click("button:has-text('Guardar password')");
   await p.waitForFunction(() => document.querySelector("[data-erro]")?.textContent?.includes("coincidem"));
-  await p.fill("#password", PW_ADMIN); await p.fill("#confirmar", PW_ADMIN); await p.click("button");
+  await p.fill("#password", PW_ADMIN); await p.fill("#confirmar", PW_ADMIN); await p.click("button:has-text('Guardar password')");
   await p.waitForURL(/aviso=password/);
   await p.close();
 });
@@ -150,7 +155,7 @@ await teste("Link de password é de uso único", async () => {
   const l = link("colab@teste.pt");
   const p = await ctxAdmin.newPage();
   await p.goto(l);
-  await p.fill("#password", PW_COLAB); await p.fill("#confirmar", PW_COLAB); await p.click("button");
+  await p.fill("#password", PW_COLAB); await p.fill("#confirmar", PW_COLAB); await p.click("button:has-text('Guardar password')");
   await p.waitForURL(/aviso=password/);
   await p.goto(l);
   assert((await p.textContent("main")).includes("já foi usado ou expirou"), "link reutilizável");
@@ -247,7 +252,7 @@ await teste("Colaborador não vê ferramentas/viaturas de outros (IDOR)", async 
 async function definirPassword(ctx, email, pw) {
   const p = await ctx.newPage();
   await p.goto(link(email));
-  await p.fill("#password", pw); await p.fill("#confirmar", pw); await p.click("button");
+  await p.fill("#password", pw); await p.fill("#confirmar", pw); await p.click("button:has-text('Guardar password')");
   await p.waitForURL(/aviso=password/);
   await p.close();
 }
@@ -408,11 +413,16 @@ await teste("Funcional: admin gera link de acesso em Utilizadores e muda a próp
   assert(/\/definir-password\?t=[A-Za-z0-9_-]{43}$/.test(await campo.inputValue()), "link inválido");
 
   await paginaAdmin.goto(`${BASE}/conta`);
+  for (const id of ["atual", "nova", "confirmar"]) {
+    await paginaAdmin.locator(`button[aria-controls="${id}"]`).click();
+    assert(await paginaAdmin.getAttribute("#" + id, "type") === "text", `${id}: não mostra`);
+  }
   await paginaAdmin.fill("#atual", "errada errada");
   await paginaAdmin.fill("#nova", "nova frase segura do chefe"); await paginaAdmin.fill("#confirmar", "nova frase segura do chefe");
   await paginaAdmin.click("button:has-text('Mudar password')");
   await paginaAdmin.waitForFunction(() => document.body.textContent.includes("password atual está errada"), null, { timeout: 8000 })
     .catch(async () => { throw new Error("conta: " + (await paginaAdmin.textContent("main")).slice(-300)); });
+  assert(await paginaAdmin.getAttribute("#nova", "type") === "password", "não voltou a ocultar depois de submeter");
   await paginaAdmin.fill("#atual", PW_ADMIN);
   await paginaAdmin.fill("#nova", "nova frase segura do chefe"); await paginaAdmin.fill("#confirmar", "nova frase segura do chefe");
   await paginaAdmin.click("button:has-text('Mudar password')");
@@ -430,7 +440,7 @@ await teste("Só o perfil ADMIN gera links, mesmo que outro perfil possa gerir u
   try {
     const p = await ctx.newPage();
     await p.goto(link(pr.email));
-    await p.fill("#password", "girafa violeta em cima do telhado"); await p.fill("#confirmar", "girafa violeta em cima do telhado"); await p.click("button");
+    await p.fill("#password", "girafa violeta em cima do telhado"); await p.fill("#confirmar", "girafa violeta em cima do telhado"); await p.click("button:has-text('Guardar password')");
     await p.waitForURL(/aviso=password/);
     await p.close();
     const q = await entrar(ctx, pr.email, "girafa violeta em cima do telhado");
