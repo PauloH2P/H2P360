@@ -48,7 +48,7 @@ async function entrar(ctx, email, pw) {
   await p.goto(`${BASE}/login`);
   await p.fill("#email", email);
   await p.fill("#password", pw);
-  await p.click("button");
+  await p.click("button:has-text('Entrar')");
   await Promise.race([p.waitForURL((u) => !/^\/(login|$)/.test(u.pathname), { timeout: 8000 }), p.waitForSelector("[data-erro]", { timeout: 8000 })]).catch(() => {});
   return p;
 }
@@ -108,6 +108,22 @@ await teste("Login sem recuperar password nem criar conta; páginas antigas fech
     const r = await fetch(BASE + c, { redirect: "manual" });
     assert(r.status === 307 && r.headers.get("location")?.includes("/login"), `${c} → ${r.status}`);
   }
+});
+
+await teste("Login: mostrar e ocultar a password", async () => {
+  const ctx = await novoContexto("10.0.0.89");
+  const p = await ctx.newPage();
+  await p.goto(`${BASE}/login`);
+  await p.fill("#password", "abc 123");
+  const tipo = () => p.getAttribute("#password", "type");
+  const olho = p.getByRole("button", { name: "Mostrar password" });
+  assert(await tipo() === "password", "não começa oculta");
+  await olho.click();
+  assert(await tipo() === "text" && await p.inputValue("#password") === "abc 123", "não mostra");
+  assert(p.url().endsWith("/login") && await p.locator("[data-erro]").count() === 0, "o botão submeteu o formulário");
+  await olho.click();
+  assert(await tipo() === "password" && await p.inputValue("#password") === "abc 123", "não volta a ocultar");
+  await ctx.close();
 });
 
 const ctxAdmin = await novoContexto("10.0.0.1");
