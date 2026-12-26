@@ -45,6 +45,13 @@ export async function gerirUtilizador(_: ResultadoUtilizador, formData: FormData
     switch (acao) {
       case "link":
       case "email": {
+        // Só o perfil ADMIN: a permissão "gerir utilizadores" pode ser dada a outros perfis em Níveis de acesso.
+        if (sessao.colaborador.perfil !== "ADMIN") {
+          await registarEvento("acesso_negado", "aviso", {
+            colaboradorId: sessao.colaborador.id, email: sessao.colaborador.email, detalhe: { acao: "link_password", alvo: c.id, perfil: sessao.colaborador.perfil },
+          });
+          return { erro: "Só um utilizador com perfil ADMIN pode gerar links de password." };
+        }
         if (!c.email) return { erro: "Adicione primeiro um email ao colaborador." };
         if (!c.ativo) return { erro: "Ative o colaborador antes de dar acesso." };
         const token = await criarTokenPassword(c.id, VALIDADE_LINK_ADMIN_H * 60, sessao.colaborador.id);

@@ -124,7 +124,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           <p className="text-sm text-positive">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
         ) : c.email ? (
           <p className="text-sm text-muted">
-            Ainda sem conta. O colaborador pode usar “Primeiro acesso” com {c.email}, ou gere um link em{" "}
+            Ainda sem conta. Um ADMIN gera o link de acesso para {c.email} em{" "}
             <Link href="/utilizadores" className="text-brand-ink underline">Utilizadores</Link>.
           </p>
         ) : (

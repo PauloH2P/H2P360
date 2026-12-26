@@ -83,8 +83,8 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
         <h2 className="mb-3 font-semibold">Novo trabalhador</h2>
         <FormColaborador empresas={empresas} c={filtro ? { empresa_id: filtro } : {}} />
         <p className="mt-3 text-xs text-muted">
-          Qualquer trabalhador, da H2P ou de um subempreiteiro, pode ter acesso à app: com email de login registado, dê acesso em Utilizadores
-          (link para definir a password) ou o trabalhador usa “Primeiro acesso” no ecrã de login.
+          Qualquer trabalhador, da H2P ou de um subempreiteiro, pode ter acesso à app: com email de login registado, um ADMIN gera em Utilizadores
+          o link para definir a password e envia-o à pessoa.
         </p>
       </div>}
     </div>

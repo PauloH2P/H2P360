@@ -29,7 +29,7 @@ export async function definirPassword(_: EstadoDefinir, formData: FormData): Pro
   const info = await lerTokenPassword(t);
   if (!info) {
     await registarEvento("link_invalido", "aviso");
-    return { erro: "Este link já foi usado ou expirou. Peça um novo." };
+    return { erro: "Este link já foi usado ou expirou. Peça um novo ao administrador." };
   }
   if (password !== confirmar) return { erro: "As passwords não coincidem." };
   const problema = problemaPassword(password, info.email);
@@ -39,7 +39,7 @@ export async function definirPassword(_: EstadoDefinir, formData: FormData): Pro
     return { erro: "Essa password aparece em fugas de dados conhecidas na internet. Escolha outra." };
   }
   const r = await usarTokenPassword(t, await hashPassword(password));
-  if (!r) return { erro: "Este link já foi usado ou expirou. Peça um novo." };
+  if (!r) return { erro: "Este link já foi usado ou expirou. Peça um novo ao administrador." };
   await registarEvento("redefinicao_usada", "aviso", { colaboradorId: r.colaborador_id, email: r.email });
   redirect("/login?aviso=password");
 }

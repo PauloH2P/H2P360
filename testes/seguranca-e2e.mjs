@@ -101,6 +101,15 @@ await teste("Cookie de sessão forjado é rejeitado no servidor", async () => {
   assert(r.status === 307 && r.headers.get("location")?.includes("/login"), `status ${r.status}`);
 });
 
+await teste("Login sem recuperar password nem criar conta; páginas antigas fechadas", async () => {
+  const html = await (await fetch(`${BASE}/login`)).text();
+  assert(!/recuperar|Esqueci-me|Primeira vez|Criar a minha password/.test(html), "o login ainda tem os links");
+  for (const c of ["/recuperar", "/recuperar?primeiro=1", "/primeiro-acesso"]) {
+    const r = await fetch(BASE + c, { redirect: "manual" });
+    assert(r.status === 307 && r.headers.get("location")?.includes("/login"), `${c} → ${r.status}`);
+  }
+});
+
 const ctxAdmin = await novoContexto("10.0.0.1");
 await teste("Link de definir password: password fraca e diferente recusadas", async () => {
   const p = await ctxAdmin.newPage();
@@ -394,6 +403,39 @@ await teste("Funcional: admin gera link de acesso em Utilizadores e muda a próp
   await paginaAdmin.waitForFunction(() => document.body.textContent.includes("Password alterada"));
 });
 
+
+await teste("Só o perfil ADMIN gera links, mesmo que outro perfil possa gerir utilizadores", async () => {
+  const [pr] = await db`select id, email, perfil_codigo as perfil from colaboradores where nome = 'Producao Teste'`;
+  assert(pr && pr.perfil !== "ADMIN", "falta o colaborador Producao Teste");
+  const novas = await db`insert into permissoes (perfil_codigo, modulo, acao, ambito)
+    values (${pr.perfil}, 'utilizadores', 'ver', 'todos'), (${pr.perfil}, 'utilizadores', 'gerir', 'todos')
+    on conflict do nothing returning acao`;
+  const ctx = await novoContexto("10.0.0.88");
+  try {
+    const p = await ctx.newPage();
+    await p.goto(link(pr.email));
+    await p.fill("#password", "girafa violeta em cima do telhado"); await p.fill("#confirmar", "girafa violeta em cima do telhado"); await p.click("button");
+    await p.waitForURL(/aviso=password/);
+    await p.close();
+    const q = await entrar(ctx, pr.email, "girafa violeta em cima do telhado");
+    await q.waitForURL((u) => u.pathname !== "/login", { timeout: 8000 });
+    await q.goto(`${BASE}/utilizadores`);
+    const linha = q.locator("tr", { hasText: "Outro Colab" });
+    await linha.locator("summary").click();
+    assert(await linha.locator("button:has-text('Gerar link')").count() === 0, "vê o botão Gerar link");
+    // Forçar o pedido a partir de outro formulário da mesma linha
+    const antes = (await db`select count(*)::int n from tokens_password`)[0].n;
+    const f = linha.locator('form:has(select[name="perfil"])');
+    await f.locator('input[name="acao"]').evaluate((e) => { e.value = "link"; });
+    await f.locator("button").click();
+    await linha.getByText("Só um utilizador com perfil ADMIN").waitFor({ timeout: 8000 });
+    assert((await db`select count(*)::int n from tokens_password`)[0].n === antes, "criou um link");
+  } finally {
+    for (const n of novas) await db`delete from permissoes where perfil_codigo = ${pr.perfil} and modulo = 'utilizadores' and acao = ${n.acao}`;
+    await db`delete from sessoes where colaborador_id = ${pr.id}`;
+    await ctx.close();
+  }
+});
 
 await teste("Admin muda o perfil de um colaborador e fica registado", async () => {
   await paginaAdmin.goto(`${BASE}/utilizadores`);
