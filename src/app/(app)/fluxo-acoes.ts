@@ -19,6 +19,7 @@ import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCo
 import { lerComprasHistorico } from "@/lib/compras-historico";
 import { importarHistoricoBD } from "@/lib/dados/compras-historico";
 import { MAX_BYTES_XLS } from "@/lib/documentos";
+import { pastaOpc } from "@/lib/sharepoint";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
@@ -56,7 +57,7 @@ const camposOrcamento = {
   numero: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z0-9][A-Z0-9._/-]{1,29}$/, "Número do orçamento inválido (ex.: H2P1241).")),
   nome: textoObrig(200, "Indique o nome da empreitada."),
   cliente_id: z.preprocess(vazio, z.guid("Escolha quem pediu o orçamento.")),
-  pedido_por: textoOpc(100), data_pedido: data, data_limite: dataOpc, responsavel_id: uuidOpc, pasta_sharepoint: link, notas: textoOpc(4000),
+  pedido_por: textoOpc(100), data_pedido: data, data_limite: dataOpc, responsavel_id: uuidOpc, pasta_sharepoint: pastaOpc, notas: textoOpc(4000),
 };
 
 export async function criarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {

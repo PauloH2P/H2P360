@@ -81,8 +81,13 @@ await teste("Orçamento: criar, valores da R0, nova versão R1", async () => {
   await prod.goto(`${BASE}/orcamentos/novo`);
   assert(await prod.inputValue("#numero") === "H2P001", "número sugerido");
   await prod.fill("#nome", "Escola Nova"); await prod.selectOption("#cliente_id", cli.id); await prod.fill("#pedido_por", "Eng. Silva");
+  // Um link do OneDrive pessoal é recusado; o caminho sincronizado passa a link do site.
+  await prod.fill("#pasta_sharepoint", "https://h2plusenergy-my.sharepoint.com/personal/x/Documents/1_COMERCIAL");
+  await prod.click("button:has-text('Criar orçamento')"); await ok(prod, "OneDrive pessoal");
+  await prod.fill("#pasta_sharepoint", "C:\\Users\\X\\H2Plus Energy Lda\\GESTAO - Documentos\\1_COMERCIAL\\H2P001");
   await prod.click("button:has-text('Criar orçamento')"); await prod.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/);
   orc = prod.url().split("/").pop();
+  assert(await prod.getAttribute("a:text-is('pasta')", "href") === "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados/1_COMERCIAL/H2P001", "link da pasta");
   await prod.fill("#data_envio", "2026-12-20"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Indique o valor antes");
   await prod.fill("#valor", "10000"); await prod.fill("#seco", "8000"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Versão guardada.");
   await prod.click("button:has-text('Criar versão R1')"); await prod.click("button:has-text('Sim, criar versão')"); await ok(prod, "Valores da versão R1");

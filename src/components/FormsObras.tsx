@@ -79,7 +79,7 @@ export function FormObra({ o = {}, clientes, donos, colaboradores }: {
       <Campo nome="localidade" rotulo="Localidade *" valor={o.localidade} required />
       <Escolha nome="diretor_obra_id" rotulo="Diretor de obra *" valor={o.diretor_obra_id} opcoes={colaboradores} vazio="Escolha…" required />
       <Escolha nome="encarregado_id" rotulo="Encarregado" valor={o.encarregado_id} opcoes={colaboradores} />
-      <Campo nome="pasta_sharepoint" rotulo="Pasta da obra (SharePoint)" valor={o.pasta_sharepoint} type="url" placeholder="https://…" />
+      <Campo nome="pasta_sharepoint" rotulo="Pasta da obra (SharePoint)" valor={o.pasta_sharepoint} placeholder="Link do site GESTAO ou caminho C:\…" maxLength={2000} />
       <Campo nome="data_adjudicacao" rotulo="Adjudicação" valor={o.data_adjudicacao} type="date" {...lim} />
       <Campo nome="data_inicio" rotulo="Início" valor={o.data_inicio} type="date" {...lim} />
       <Campo nome="data_fim_prevista" rotulo="Fim previsto" valor={o.data_fim_prevista} type="date" {...lim} />
