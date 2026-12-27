@@ -14,6 +14,7 @@ import {
 import { lerTiposFornecedor } from "@/lib/compras";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
 import { caminhoNaBiblioteca } from "@/lib/sharepoint";
+import { existePasta, ligacaoConfigurada } from "@/lib/dados/sharepoint";
 import { guardarEmailPadraoBD } from "@/lib/dados/emails";
 import { eCodigoEmail } from "@/lib/emails";
 import type { Resultado } from "./acoes";
@@ -260,8 +261,12 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
   if (bruto.length > 500) return { erro: "Valor demasiado longo." };
   // Apanha o engano de colar o nome do campo ou uma frase em vez da chave.
   if (CONFIGURACOES[chave].segredo && /\s/.test(bruto)) return { erro: "Isto não parece uma chave: tem espaços. Copie só a chave e cole outra vez." };
-  if ((chave === "pasta_obras" || chave === "pasta_modelo_obra") && bruto && !caminhoNaBiblioteca(bruto)) {
-    return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+  if (chave.startsWith("pasta_") && bruto) {
+    const caminho = caminhoNaBiblioteca(bruto);
+    if (!caminho) return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+    // Se o SharePoint não responder, guarda-se na mesma.
+    const existe = await ligacaoConfigurada().then((l) => (l ? existePasta(caminho) : true)).catch(() => true);
+    if (!existe) return { erro: `A pasta «${caminho}» não existe no site GESTAO.` };
   }
   try {
     await guardarConfiguracaoBD(chave, limpar ? null : bruto || null, s.colaborador.id);

@@ -62,17 +62,28 @@ export async function guardarMoradaBD(id: string | null, d: DadosMorada): Promis
 
 // ---------- Configurações ----------
 
-/** Chaves conhecidas. Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
+const PASTAS = "Pastas no SharePoint, por menu";
+const LIGACAO = "Ligação ao SharePoint · Microsoft 365";
+
+/** Chaves conhecidas. As pastas são caminhos do site GESTAO; vazio usa o proposto (padrao). Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
 export const CONFIGURACOES = {
-  pasta_obras: { seccao: "Pastas das obras · SharePoint", rotulo: "Local proposto para as pastas das obras", segredo: false,
-    ajuda: "Pasta do site GESTAO proposta ao adjudicar; quem adjudica pode escolher outra. Vazio: 2_PRODUCAO/2.1_IE." },
-  pasta_modelo_obra: { seccao: "Pastas das obras · SharePoint", rotulo: "Pasta-modelo", segredo: false,
-    ajuda: "Pasta do site GESTAO copiada para cada obra nova, com subpastas e ficheiros. Vazio: 2_PRODUCAO/2.1_IE/IE000 - NOME OBRA." },
-  m365_tenant_id: { seccao: "Pastas das obras · SharePoint", rotulo: "ID do inquilino (tenant)", segredo: false,
+  pasta_orcamentos: { seccao: PASTAS, rotulo: "COMERCIAL › Orçamentos", segredo: false, padrao: "1_COMERCIAL/1.1 - ORÇAMENTOS",
+    ajuda: "Uma pasta por orçamento, com o número no início do nome. Também procura dentro de H2P_1-250, H2P_251-500, etc." },
+  pasta_obras: { seccao: PASTAS, rotulo: "PRODUÇÃO › Obras", segredo: false, padrao: "2_PRODUCAO/2.1_IE",
+    ajuda: "Uma pasta por obra, com o código no início do nome. É também o local proposto para a pasta de uma obra nova." },
+  pasta_modelo_obra: { seccao: PASTAS, rotulo: "PRODUÇÃO › Obras: pasta-modelo", segredo: false, padrao: "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA",
+    ajuda: "Copiada para cada obra nova, com subpastas e ficheiros." },
+  pasta_qas: { seccao: PASTAS, rotulo: "QAS › Documentação das obras", segredo: false, padrao: "3_QAS/3.5_OBRAS",
+    ajuda: "Uma pasta por obra, com o código no início do nome. Também procura dentro de 1_Fechadas." },
+  pasta_viaturas: { seccao: PASTAS, rotulo: "QAS › Viaturas", segredo: false, padrao: "3_QAS/3.7_VIATURAS",
+    ajuda: "Uma pasta por viatura, com a matrícula no nome." },
+  pasta_ferramentas: { seccao: PASTAS, rotulo: "QAS › Ferramentas", segredo: false, padrao: "3_QAS/3.8_EQUIPAMENTOS",
+    ajuda: "As pastas são por modelo e não por ferramenta: a app abre a pasta geral, a partir da lista." },
+  m365_tenant_id: { seccao: LIGACAO, rotulo: "ID do inquilino (tenant)", segredo: false,
     ajuda: "«Directory (tenant) ID» da aplicação registada no Microsoft Entra." },
-  m365_client_id: { seccao: "Pastas das obras · SharePoint", rotulo: "ID da aplicação (client)", segredo: false,
+  m365_client_id: { seccao: LIGACAO, rotulo: "ID da aplicação (client)", segredo: false,
     ajuda: "«Application (client) ID» da mesma aplicação." },
-  m365_client_secret: { seccao: "Pastas das obras · SharePoint", rotulo: "Segredo da aplicação", segredo: true,
+  m365_client_secret: { seccao: LIGACAO, rotulo: "Segredo da aplicação", segredo: true,
     ajuda: "O valor (Value) do segredo, não o ID. Fica guardado e não volta a ser mostrado." },
   nifpt_api_key: { seccao: "Consulta de empresas · NIF.PT", rotulo: "Chave de acesso NIF.PT", segredo: true,
     ajuda: "Usada para preencher os dados de uma empresa a partir do NIF. Fica guardada e não volta a ser mostrada." },
@@ -89,8 +100,9 @@ export async function lerConfiguracoesEcra() {
       from configuracoes c left join colaboradores a on a.id = c.atualizado_por`;
   return (Object.keys(CONFIGURACOES) as ChaveConfig[]).map((chave) => {
     const l = r.find((x) => x.chave === chave);
-    const segredo = CONFIGURACOES[chave].segredo;
-    return { chave, ...CONFIGURACOES[chave], valor: segredo ? null : l?.valor ?? null, definido: !!l?.valor,
+    const c = CONFIGURACOES[chave];
+    const segredo = c.segredo;
+    return { chave, ...c, valor: segredo ? null : l?.valor ?? ("padrao" in c ? c.padrao : null), definido: !!l?.valor,
       atualizado_em: l?.valor ? l.atualizado_em : null, autor: l?.valor ? l.autor : null };
   });
 }

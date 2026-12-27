@@ -3,7 +3,11 @@
 // GET /estado mostra as pastas e as cópias; POST /modo {"modo":"falha"|"lento"|""} muda o resultado da próxima cópia.
 import http from "node:http";
 const SITE = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados";
-const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO"]);
+const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO",
+  "1_COMERCIAL/1.1 - ORÇAMENTOS", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P950 - M - ORÇ - Hotel", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P951 - D - ORÇ - A", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P951- R - ORÇ - B",
+  "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250/H2P120 - H - ORÇ - Antigo",
+  "3_QAS/3.5_OBRAS", "3_QAS/3.5_OBRAS/1_Fechadas", "3_QAS/3.5_OBRAS/1_Fechadas/IE40_Loja", "3_QAS/3.7_VIATURAS", "3_QAS/3.7_VIATURAS/01 - KANGOO_AA-00-BB", "3_QAS/3.8_EQUIPAMENTOS",
+  "2_PRODUCAO/2.1_IE/IE040 - LOJA"]);
 const copias = [];
 let modo = "";
 const id = (c) => Buffer.from(c).toString("base64url");

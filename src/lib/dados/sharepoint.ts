@@ -2,13 +2,11 @@ import "server-only";
 import { env } from "@/lib/env";
 import { HOST, caminhoNaBiblioteca, caminhoValido, ePastaDaObra, nomePastaObra } from "@/lib/sharepoint";
 import { ErroApp } from "./erros";
-import { lerConfiguracao } from "./tabelas";
+import { CONFIGURACOES, lerConfiguracao } from "./tabelas";
 
 // Pastas das obras no site GESTAO, pela Microsoft Graph, com uma aplicação própria do Microsoft Entra (docs/SHAREPOINT.md).
 // O segredo e os tokens nunca saem do servidor.
 
-const LOCAL = "2_PRODUCAO/2.1_IE";
-const MODELO = "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA";
 const ESPERA_COPIA_MS = 40_000;
 
 type Credenciais = { tenant: string; client: string; segredo: string };
@@ -21,11 +19,15 @@ async function credenciais(): Promise<Credenciais | null> {
   return tenant && client && segredo ? { tenant, client, segredo } : null;
 }
 
-const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra", padrao: string) =>
-  caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
+const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra") => {
+  const { padrao } = CONFIGURACOES[chave];
+  return caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
+};
+
+export const ligacaoConfigurada = async () => !!(await credenciais());
 
 /** Local proposto para a pasta de uma obra nova; null se a ligação ao SharePoint não estiver configurada. */
-export const localProposto = async () => ((await credenciais()) ? pastaConfigurada("pasta_obras", LOCAL) : null);
+export const localProposto = async () => ((await credenciais()) ? pastaConfigurada("pasta_obras") : null);
 
 // ---------- Microsoft Graph ----------
 
@@ -106,9 +108,15 @@ async function subpastas(drive: string, caminho: string): Promise<string[]> {
   return nomes.sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
 }
 
+/** Só leitura, para encontrar a pasta de um registo. Quem chama confirma antes que a pessoa pode ver o registo. */
+export const nomesSubpastas = async (caminho: string) => subpastas(await biblioteca(), caminho);
+export async function existePasta(caminho: string): Promise<boolean> {
+  return !!(await json<Item>(await graph(`${enderecoDe(await biblioteca(), caminho)}?$select=id,name,webUrl,folder`)))?.folder;
+}
+
 /** Só se mexe dentro da pasta de topo das obras (ex.: 2_PRODUCAO): a aplicação vê o site todo, quem a usa pode não ver. */
 async function localPermitido(texto: string | null): Promise<string> {
-  const proposto = await pastaConfigurada("pasta_obras", LOCAL);
+  const proposto = await pastaConfigurada("pasta_obras");
   const c = texto ? caminhoValido(texto) : null;
   if (!c) throw new ErroApp("Escolha o local da pasta da obra.");
   if (c.split("/")[0] !== proposto.split("/")[0]) throw new ErroApp(`A pasta da obra tem de ficar dentro de ${proposto.split("/")[0]}.`);
@@ -125,7 +133,7 @@ export type PastaPreparada = { drive: string; modeloId: string; destinoId: strin
 /** Confirma o local, a pasta-modelo e que a obra ainda não tem pasta nesse local. Não cria nada. */
 export async function prepararPastaObra(local: string | null, codigo: string, nomeObra: string): Promise<PastaPreparada> {
   const destino = await localPermitido(local);
-  const modelo = await pastaConfigurada("pasta_modelo_obra", MODELO);
+  const modelo = await pastaConfigurada("pasta_modelo_obra");
   if (`${destino}/`.startsWith(`${modelo}/`)) throw new ErroApp("Escolha um local fora da pasta-modelo.");
   const drive = await biblioteca();
   const [d, m, existentes] = await Promise.all([pasta(drive, destino), pasta(drive, modelo), subpastas(drive, destino)]);

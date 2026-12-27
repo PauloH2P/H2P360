@@ -13,7 +13,7 @@ import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
 import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { orcamentoDaObra } from "@/lib/dados/comercial";
-import { localProposto } from "@/lib/dados/sharepoint";
+import { ligacaoConfigurada, localProposto } from "@/lib/dados/sharepoint";
 import { EscolherPasta } from "@/components/EscolherPasta";
 import { FormAcao } from "@/components/FormAcao";
 import { criarPastaObra } from "../../fluxo-acoes";
@@ -46,6 +46,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
   // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
   const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
+  const ligada = await ligacaoConfigurada();
+  const pasta = ligada ? `/pasta/obras/${id}` : o.pasta_sharepoint;
   const localPasta = editar && semPasta ? await localProposto() : null;
   const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
@@ -65,7 +67,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           </p>
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}
-            {o.pasta_sharepoint && <> · <a href={o.pasta_sharepoint} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {pasta && <> · <a href={pasta} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {ligada && <> · <a href={`/pasta/qas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta QAS</a></>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
