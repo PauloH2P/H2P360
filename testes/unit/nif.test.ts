@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { converterRespostaNifPt, erroNifPt } from "@/lib/nif";
+import { avisoErroNifPt, converterRespostaNifPt, erroNifPt } from "@/lib/nif";
 
 const exemplo = {
   result: "success",
@@ -31,5 +31,11 @@ describe("NIF.PT", () => {
   it("lê a mensagem de erro", () => {
     expect(erroNifPt({ result: "error", message: "No credits" })).toBe("No credits");
     expect(erroNifPt(exemplo)).toBeNull();
+  });
+  it("distingue chave inválida e limite atingido de um NIF sem dados", () => {
+    expect(avisoErroNifPt({ result: "error", message: "Key not valid" })).toMatch(/chave do NIF\.PT não é válida/);
+    expect(avisoErroNifPt({ result: "error", message: "Limit per minute reached" })).toMatch(/limite de pesquisas/);
+    expect(avisoErroNifPt({ result: "error", message: "No records found" })).toBeNull();
+    expect(avisoErroNifPt(exemplo)).toBeNull();
   });
 });

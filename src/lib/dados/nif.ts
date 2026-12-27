@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import { env } from "@/lib/env";
-import { converterRespostaNifPt, erroNifPt, type DadosNif } from "@/lib/nif";
+import { avisoErroNifPt, converterRespostaNifPt, type DadosNif } from "@/lib/nif";
 import { ErroApp } from "@/lib/dados/erros";
 import { lerConfiguracao } from "@/lib/dados/tabelas";
 
@@ -44,8 +44,8 @@ export async function procurarNifBD(nif: string): Promise<DadosNif | null> {
 
   const dados = converterRespostaNifPt(nif, resposta);
   if (!dados) {
-    const erro = erroNifPt(resposta);
-    if (erro && /cr[eé]dit|limit/i.test(erro)) throw new ErroApp("Os créditos do NIF.PT acabaram. Preencha à mão por agora.");
+    const aviso = avisoErroNifPt(resposta);
+    if (aviso) throw new ErroApp(aviso);
     return null;
   }
   await sql`

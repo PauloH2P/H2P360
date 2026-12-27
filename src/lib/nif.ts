@@ -58,3 +58,12 @@ export function erroNifPt(resposta: unknown): string | null {
   const r = resposta as { result?: unknown; message?: unknown };
   return r?.result === "error" ? (texto(r.message) ?? "erro") : null;
 }
+
+/** Mensagem para o utilizador quando o NIF.PT responde com erro; null = simplesmente não tem dados para o NIF. */
+export function avisoErroNifPt(resposta: unknown): string | null {
+  const erro = erroNifPt(resposta);
+  if (!erro) return null;
+  if (/\bkey\b/i.test(erro)) return "A chave do NIF.PT não é válida ou ainda não foi ativada. Confirme-a em BACKOFFICE → Configurações.";
+  if (/cr[eé]dit|limit/i.test(erro)) return "O limite de pesquisas do NIF.PT foi atingido (grátis: 1 por minuto, 10 por hora, 100 por dia). Tente mais tarde ou preencha à mão.";
+  return null;
+}

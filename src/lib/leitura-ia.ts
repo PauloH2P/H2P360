@@ -115,6 +115,9 @@ async function pedir<S extends z.ZodType>(f: Ficheiro, esquema: S, sistema: stri
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new ErroApp("A chave da API do Claude não é válida. Confirme-a em BACKOFFICE → Configurações.");
     if (e instanceof Anthropic.RateLimitError) throw new ErroApp("A leitura automática está ocupada. Tente daqui a um minuto.");
+    if (e instanceof Anthropic.APIError && (e.status === 402 || e.type === "billing_error" || /credit balance/i.test(e.message))) {
+      throw new ErroApp("A conta da API do Claude está sem saldo. Carregue-a em platform.claude.com → Billing.");
+    }
     if (e instanceof Anthropic.BadRequestError) throw new ErroApp("O Claude não conseguiu abrir este ficheiro. Confirme que não está protegido por password.");
     if (e instanceof Anthropic.APIError) throw new ErroApp("A leitura automática falhou. Tente outra vez.");
     throw new ErroApp("Não foi possível contactar o serviço de leitura. Tente outra vez.");
