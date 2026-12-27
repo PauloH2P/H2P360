@@ -66,6 +66,31 @@ await teste("Produção cria família, fornecedor e artigo", async () => {
   assert(f.n === 1, "família do fornecedor não gravada");
 });
 
+await teste("Tipos de fornecedor: vários na ficha, filtro e alteração de vários na lista", async () => {
+  const [f] = await db`select id from fornecedores where nif = '501442600'`;
+  const tipos = async (id) => (await db`select tipos from fornecedores where id = ${id}`)[0].tipos.join();
+  await prod.goto(`${BASE}/fornecedores/${f.id}`);
+  await prod.check("input[name=tipos][value=mao_obra]"); await prod.check("input[name=tipos][value=fse]");
+  await prod.click("button:has-text('Guardar')"); await ok(prod, "Fornecedor atualizado.");
+  assert(await tipos(f.id) === "fse,mao_obra", `ficha gravou ${await tipos(f.id)}`);
+  await prod.reload(); assert(await prod.isChecked("input[name=tipos][value=fse]") && !(await prod.isChecked("input[name=tipos][value=material]")), "ficha não mostra os tipos");
+  // Sem email: não se consegue guardar a ficha, mas dá para classificar na lista
+  const [g] = await db`insert into fornecedores (nome) values ('Sem Email Lda') returning id`;
+  await prod.goto(`${BASE}/fornecedores?tipo=sem`); await ok(prod, "Sem Email Lda");
+  assert(!(await prod.locator("tbody >> text=Fornecedor Teste Lda").count()), "filtro Sem tipo mostra quem tem tipo");
+  await prod.click("button:has-text('Acrescentar')"); await ok(prod, "Marque pelo menos um fornecedor");
+  await prod.goto(`${BASE}/fornecedores`); await prod.check("input[aria-label='Marcar todos']");
+  await prod.check("#marcar-tipos input[value=material]"); await prod.click("button:has-text('Acrescentar')"); await ok(prod, "fornecedores atualizados.");
+  assert(await tipos(f.id) === "fse,material,mao_obra" && await tipos(g.id) === "material", "acrescentar em lote falhou");
+  await prod.goto(`${BASE}/fornecedores?tipo=fse`); await ok(prod, "FSE, Material, Mão de Obra");
+  assert(!(await prod.locator("text=Sem Email Lda").count()), "filtro FSE errado");
+  if (SHOTS) { await prod.goto(`${BASE}/fornecedores`); await prod.screenshot({ path: `${SHOTS}/lista.png` }); await prod.goto(`${BASE}/fornecedores/${f.id}`); await prod.screenshot({ path: `${SHOTS}/ficha.png`, fullPage: true }); }
+  await prod.goto(`${BASE}/fornecedores`); await prod.check("input[aria-label='Marcar Sem Email Lda']");
+  await prod.check("#marcar-tipos input[value=material]"); await prod.click("button:has-text('Retirar')"); await ok(prod, "1 fornecedor atualizado.");
+  assert(await tipos(g.id) === "" && await tipos(f.id) === "fse,material,mao_obra", "retirar em lote falhou");
+  await db`delete from fornecedores where id = ${g.id}`;
+});
+
 // O novo documento grava-se com pelo menos uma linha: cria com uma linha provisória e tira-a logo, para os testes seguintes partirem de um documento vazio.
 const novoDoc = async (p, tipo, obraId, fornecedor) => {
   await p.goto(`${BASE}/documentos-emitidos/novo?obra=${obraId}`);
