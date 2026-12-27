@@ -12,7 +12,7 @@ import { Cabecalho, Campo, Escolha, Pilula, hojePt, opcoesNome } from "@/compone
 import { FormAcao } from "@/components/FormAcao";
 import { CORES_ORCAMENTO, CamposOrcamento } from "@/components/Orcamento";
 import { EscolherPasta } from "@/components/EscolherPasta";
-import { localProposto } from "@/lib/dados/sharepoint";
+import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { adjudicarOrcamento, guardarOrcamento, guardarVersao, novaVersao } from "../../fluxo-acoes";
 
 export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[id]">) {
@@ -27,6 +27,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
     versoesDe(id), listarPropostas({ orcamentoId: id }), editar ? empresasParaEscolher("cliente") : [],
     editar || adjudicar ? listaColaboradores() : [], adjudicar ? proximoCodigoObra() : "", adjudicar ? localProposto() : null,
   ]);
+  const pasta = (await sharepointConfigurado()) ? `/pasta/orcamentos/${id}` : o.pasta_sharepoint;
   const ultima = versoes[0];
   const comValor = versoes.filter((v) => v.valor !== null);
   return (
@@ -37,7 +38,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
       <p className="text-sm text-muted">
         Pedido por {o.cliente}{o.pedido_por && ` (${o.pedido_por})`} em {dataPt(o.data_pedido)}
         {o.data_limite && <> · entregar até {dataPt(o.data_limite)}</>}
-        {o.pasta_sharepoint && <> · <a href={o.pasta_sharepoint} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta</a></>}
+        {pasta && <> · <a href={pasta} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta</a></>}
         {o.obra_id && <> · <Link href={`/obras/${o.obra_id}`} className="text-brand-ink hover:underline">obra {o.obra_codigo}</Link></>}
       </p>
 

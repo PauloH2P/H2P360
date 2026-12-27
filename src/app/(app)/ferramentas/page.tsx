@@ -3,6 +3,7 @@ import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { listarCategorias, listarFerramentas } from "@/lib/dados/ferramentas";
+import { linkDoMenu } from "@/lib/dados/pastas";
 import { ESTADOS, dataPt } from "@/lib/tipos";
 import { FormMovimento } from "@/components/FormMovimento";
 
@@ -58,6 +59,7 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
     );
   }
 
+  const pasta = await linkDoMenu("pasta_ferramentas");
   const emArmazem = lista.filter((f) => !f.colaborador).length;
   return (
     <div className="space-y-4">
@@ -65,6 +67,7 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
         <h1 className="text-2xl font-bold">Ferramentas</h1>
         <div className="flex flex-wrap gap-2">
           <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+          {pasta && <a href={pasta} target="_blank" rel="noopener noreferrer" className="btn-sec">Pasta no SharePoint</a>}
           <Link href="/etiquetas/ferramentas" className="btn-sec">Etiquetas QR</Link>
           {podeTodos(s, "equipamentos", "criar") && <Link href="/ferramentas/nova" className="btn">+ Nova ferramenta</Link>}
         </div>

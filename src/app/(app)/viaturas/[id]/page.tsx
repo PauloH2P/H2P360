@@ -4,6 +4,7 @@ import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { eventosViatura, movimentosViatura, obterViatura, podeVerViatura, ultimoKm } from "@/lib/dados/viaturas";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { ESTADOS_VIATURA, Km, MESES, TIPOS_EVENTO, alertasViatura } from "@/lib/frota";
 import { dataPt } from "@/lib/tipos";
 import { Alertas } from "@/components/Alertas";
@@ -17,8 +18,8 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
   const v = await obterViatura(id);
   // Com âmbito "próprio" só se vê a viatura atribuída a si.
   if (!v || !podeVerViatura(s, v)) notFound();
-  const [eventos, movs, colaboradores, ultimo] = await Promise.all([
-    eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id),
+  const [eventos, movs, colaboradores, ultimo, ligada] = await Promise.all([
+    eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id), sharepointConfigurado(),
   ]);
   const alertas = alertasViatura(v);
   const podeGerir = pode(s, "frota", "editar", v.colaborador?.id ?? null);
@@ -47,6 +48,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
           {v.atribuida_em && <> desde {dataPt(v.atribuida_em)}</>}
         </p>
         <Link href={`/etiquetas/viaturas?id=${v.id}`} className="text-sm text-brand-ink hover:underline">Etiqueta QR code</Link>
+        {ligada && <> · <a href={`/pasta/viaturas/${v.id}`} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         <div className="mt-2"><Alertas alertas={alertas} /></div>
       </div>
 

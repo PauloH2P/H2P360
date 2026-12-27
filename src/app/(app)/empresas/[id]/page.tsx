@@ -42,6 +42,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         <p className="text-muted">
           {[e.e_cliente && "Cliente", e.e_dono_obra && "Dono de obra", e.e_subempreiteiro && "Subempreiteiro"].filter(Boolean).join(" · ")}
           {" · NIF "}{e.nif ?? "—"}{!e.ativa && " · inativa"}
+          {guardaFicheiros && e.e_subempreiteiro && <> · <a href={`/pasta/empresas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         </p>
         <p className="text-sm text-muted">
           {[e.morada, e.codigo_postal, e.localidade].filter(Boolean).join(", ") || "sem morada"} · {e.email ?? "sem email"} · {e.telefone ?? "sem telefone"}

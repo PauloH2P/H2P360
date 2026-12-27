@@ -3,13 +3,11 @@ import { env } from "@/lib/env";
 import { HOST, caminhoNaBiblioteca, caminhoValido, ePastaDaObra, nomePastaObra } from "@/lib/sharepoint";
 import { acharPasta, nomeSeguro } from "@/lib/qas";
 import { ErroApp } from "./erros";
-import { lerConfiguracao } from "./tabelas";
+import { CONFIGURACOES, lerConfiguracao } from "./tabelas";
 
 // Pastas das obras no site GESTAO, pela Microsoft Graph, com uma aplicação própria do Microsoft Entra (docs/SHAREPOINT.md).
 // O segredo e os tokens nunca saem do servidor.
 
-const LOCAL = "2_PRODUCAO/2.1_IE";
-const MODELO = "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA";
 const ESPERA_COPIA_MS = 40_000;
 
 type Credenciais = { tenant: string; client: string; segredo: string };
@@ -22,13 +20,15 @@ async function credenciais(): Promise<Credenciais | null> {
   return tenant && client && segredo ? { tenant, client, segredo } : null;
 }
 
-const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra" | "pasta_empresas" | "pasta_trabalhadores", padrao: string) =>
-  caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
+const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra" | "pasta_empresas" | "pasta_trabalhadores") => {
+  const { padrao } = CONFIGURACOES[chave];
+  return caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
+};
 
 export const sharepointConfigurado = async () => !!(await credenciais());
 
 /** Local proposto para a pasta de uma obra nova; null se a ligação ao SharePoint não estiver configurada. */
-export const localProposto = async () => ((await credenciais()) ? pastaConfigurada("pasta_obras", LOCAL) : null);
+export const localProposto = async () => ((await credenciais()) ? pastaConfigurada("pasta_obras") : null);
 
 // ---------- Microsoft Graph ----------
 
@@ -110,9 +110,15 @@ async function subpastas(drive: string, caminho: string, seFaltar?: string[]): P
   return nomes.sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
 }
 
+/** Só leitura, para encontrar a pasta de um registo. Quem chama confirma antes que a pessoa pode ver o registo. */
+export const nomesSubpastas = async (caminho: string) => subpastas(await biblioteca(), caminho);
+export async function existePasta(caminho: string): Promise<boolean> {
+  return !!(await json<Item>(await graph(`${enderecoDe(await biblioteca(), caminho)}?$select=id,name,webUrl,folder`)))?.folder;
+}
+
 /** Só se mexe dentro da pasta de topo das obras (ex.: 2_PRODUCAO): a aplicação vê o site todo, quem a usa pode não ver. */
 async function localPermitido(texto: string | null): Promise<string> {
-  const proposto = await pastaConfigurada("pasta_obras", LOCAL);
+  const proposto = await pastaConfigurada("pasta_obras");
   const c = texto ? caminhoValido(texto) : null;
   if (!c) throw new ErroApp("Escolha o local da pasta da obra.");
   if (c.split("/")[0] !== proposto.split("/")[0]) throw new ErroApp(`A pasta da obra tem de ficar dentro de ${proposto.split("/")[0]}.`);
@@ -129,7 +135,7 @@ export type PastaPreparada = { drive: string; modeloId: string; destinoId: strin
 /** Confirma o local, a pasta-modelo e que a obra ainda não tem pasta nesse local. Não cria nada. */
 export async function prepararPastaObra(local: string | null, codigo: string, nomeObra: string): Promise<PastaPreparada> {
   const destino = await localPermitido(local);
-  const modelo = await pastaConfigurada("pasta_modelo_obra", MODELO);
+  const modelo = await pastaConfigurada("pasta_modelo_obra");
   if (`${destino}/`.startsWith(`${modelo}/`)) throw new ErroApp("Escolha um local fora da pasta-modelo.");
   const drive = await biblioteca();
   const [d, m, existentes] = await Promise.all([pasta(drive, destino), pasta(drive, modelo), subpastas(drive, destino)]);
@@ -166,10 +172,34 @@ export type DestinoDocumento =
   | { entidade: "subempreiteiro"; empresa: string }
   | { entidade: "trabalhador"; nome: string; numero: string | null; empresa: string; propria: boolean };
 
+/** Os trabalhadores da H2P estão um nível abaixo, dentro da pasta de cada grupo (H2P, ENIGMA). */
+async function pastasDoTrabalhadorH2P(drive: string, nome: string) {
+  const base = await pastaConfigurada("pasta_trabalhadores");
+  const grupos = await subpastas(drive, base);
+  const achadas = (await Promise.all(grupos.map(async (g) => {
+    const p = acharPasta(await subpastas(drive, `${base}/${g}`), nome);
+    return p && `${base}/${g}/${p}`;
+  }))).filter((x) => x !== null);
+  return { base, grupos, achadas };
+}
+
+/** Pastas que já existem para uma empresa ou trabalhador. Só leitura; quem chama confirma antes que a pessoa pode ver a ficha. */
+export async function pastasExistentes(d: Exclude<DestinoDocumento, { entidade: "obra" }>): Promise<string[]> {
+  const drive = await biblioteca();
+  if (d.entidade === "trabalhador" && d.propria) return (await pastasDoTrabalhadorH2P(drive, d.nome)).achadas;
+  const base = await pastaConfigurada("pasta_empresas");
+  const empresa = acharPasta(await subpastas(drive, base), d.empresa);
+  if (!empresa) return [];
+  if (d.entidade === "subempreiteiro") return [`${base}/${empresa}`];
+  const local = `${base}/${empresa}/Trabalhadores`;
+  const p = acharPasta(await subpastas(drive, local, []), d.nome);
+  return p ? [`${local}/${p}`] : [];
+}
+
 /** Pasta onde fica um documento. Usa as pastas que já existem; a que faltar é criada pelo SharePoint ao enviar o ficheiro. */
 async function pastaDoDocumento(drive: string, d: DestinoDocumento): Promise<string> {
   if (d.entidade === "obra") {
-    const local = await pastaConfigurada("pasta_obras", LOCAL);
+    const local = await pastaConfigurada("pasta_obras");
     // O link da obra pode ainda ser o da pasta comercial do orçamento: só serve se estiver na pasta de topo das obras.
     let obra = d.pasta && caminhoNaBiblioteca(d.pasta);
     if (!obra || obra.split("/")[0] !== local.split("/")[0]) {
@@ -183,16 +213,11 @@ async function pastaDoDocumento(drive: string, d: DestinoDocumento): Promise<str
     return `${obra}/${qas}/${docs ?? "71_DOCUMENTAÇÃO"}`;
   }
   if (d.entidade === "trabalhador" && d.propria) {
-    const base = await pastaConfigurada("pasta_trabalhadores", "3_QAS/3.2_RH/322_TRABALHADORES");
-    const grupos = await subpastas(drive, base);
-    const achadas = (await Promise.all(grupos.map(async (g) => {
-      const p = acharPasta(await subpastas(drive, `${base}/${g}`), d.nome);
-      return p && `${base}/${g}/${p}`;
-    }))).filter((x) => x !== null);
+    const { base, grupos, achadas } = await pastasDoTrabalhadorH2P(drive, d.nome);
     if (achadas.length > 1) throw new ErroApp(`Há mais do que uma pasta para ${d.nome}: ${achadas.map((a) => a.slice(base.length + 1)).join(" e ")}.`);
     return achadas[0] ?? `${base}/${grupos.find((g) => /^h2p$/i.test(g)) ?? "H2P"}/${nomeSeguro(d.numero ? `${d.numero}_${d.nome}` : d.nome)}`;
   }
-  const base = await pastaConfigurada("pasta_empresas", "3_QAS/3.4_SUBEMPREITEIROS");
+  const base = await pastaConfigurada("pasta_empresas");
   const empresa = `${base}/${acharPasta(await subpastas(drive, base), d.empresa) ?? nomeSeguro(d.empresa)}`;
   if (d.entidade === "subempreiteiro") return `${empresa}/Empresa`;
   return `${empresa}/Trabalhadores/${acharPasta(await subpastas(drive, `${empresa}/Trabalhadores`, []), d.nome) ?? nomeSeguro(d.nome)}`;
