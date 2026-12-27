@@ -272,6 +272,7 @@ export function FormImportarXls({ documentoId }: { documentoId: string }) {
         <input id="x-iva" name="iva_pct" inputMode="decimal" required defaultValue="23" className="campo" />
       </div>
       <button className="btn-sec" disabled={pendente}>{pendente ? "A importar…" : "Importar linhas XLS"}</button>
+      <a href="/documentos-emitidos/modelo" download className="btn-sec">Descarregar modelo Excel</a>
       <p className="w-full text-xs text-muted">Colunas reconhecidas: Referência, Designação, Quantidade, Unidade, Preço unitário, Desconto %. Até 5 MB e 500 linhas.</p>
       <div className="w-full"><Msg e={estado} /></div>
     </form>

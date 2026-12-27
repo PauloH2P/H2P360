@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMAILS_PADRAO, montarPedido } from "@/lib/emails";
+import { lerLinhasXls } from "@/lib/documentos";
+import { modeloDocumento, modeloMapa } from "@/lib/modelos-excel";
 import { casarPrecos } from "@/lib/propostas";
 
 const linhas = [
@@ -47,5 +49,29 @@ describe("preços da proposta em Excel", () => {
     const r = casarPrecos(linhas, [lida({ designacao: "Interruptor", preco_unitario: 0 }), lida({ designacao: "Tomada schuko", quantidade: 2, preco_unitario: 5 })]);
     expect(r.precos).toEqual({ b: 5 });
     expect(r.avisos).toHaveLength(1);
+  });
+});
+
+describe("modelo Excel da proposta", () => {
+  it("ida e volta: o modelo do mapa preenchido casa todas as linhas, com artigos repetidos e descrições longas", async () => {
+    const mapa = [
+      ...linhas,
+      { id: "d", artigo: "1.4", descricao: "Quadro, - (a) ".repeat(60).trim(), unidade: "un", quantidade: 1 },
+      { id: "e", artigo: "1.4", descricao: "=Tubo\nVD 20", unidade: "m", quantidade: 30 },
+    ];
+    const { readSheet } = await import("read-excel-file/node");
+    const folha = (await readSheet(await modeloMapa(mapa))) as unknown[][];
+    expect(casarPrecos(mapa, lerLinhasXls(folha).linhas).precos).toEqual({}); // por preencher: nada a zero
+    const cab = folha[0].indexOf("Preço unit.");
+    folha.slice(1).forEach((l, i) => { l[cab] = i + 1; });
+    const r = casarPrecos(mapa, lerLinhasXls(folha).linhas);
+    expect(r).toEqual({ precos: { a: 1, b: 2, c: 3, d: 4, e: 5 }, avisos: [], extras: [] });
+  });
+  it("modelo de Documentos: a app reconhece todas as colunas e, vazio, não tem linhas", async () => {
+    const { readSheet } = await import("read-excel-file/node");
+    const folha = (await readSheet(await modeloDocumento())) as unknown[][];
+    expect(lerLinhasXls(folha)).toEqual({ linhas: [], erros: [] });
+    expect(lerLinhasXls([folha[0], ["R1", "Cabo", 2, "m", 1.5, 10]]).linhas).toEqual([
+      { referencia: "R1", designacao: "Cabo", quantidade: 2, unidade: "m", preco_unitario: 1.5, desconto_pct: 10 }]);
   });
 });

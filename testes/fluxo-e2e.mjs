@@ -172,6 +172,14 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   await prod.setInputFiles("[aria-label='Proposta a ler']", { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from(`Artigo;Descrição;Qt;Preço unit.\n${ls.map((l, i) => `${l.artigo};${l.descricao};${l.q};${["1,40", "4,50"][i]}`).join("\n")}\n`) });
   await ok(prod, "Escolha acima o fornecedor"); await prod.selectOption("#proposta-fornecedor", { label: "Cabos Norte" });
   assert(await prod.locator("input[name^=p_]").nth(1).inputValue() === "4,5", "Excel não preencheu");
+  // Modelo do mapa: descarrega-se, preenche-se o preço e volta a entrar
+  assert(await prod.locator("a:has-text('Descarregar modelo Excel')").getAttribute("href") === `/mapas/${mapa}/modelo`, "sem botão do modelo");
+  const mod = await prod.request.get(`${BASE}/mapas/${mapa}/modelo`);
+  assert(mod.status() === 200 && (await mod.body()).subarray(0, 2).toString() === "PK" && /Proposta_IE200_CAB\.xlsx/.test(mod.headers()["content-disposition"]), "modelo do mapa");
+  assert((await (await colab.request.get(`${BASE}/mapas/${mapa}/modelo`)).body()).subarray(0, 2).toString() !== "PK", "colaborador sem permissão tirou o modelo");
+  await prod.goto(`${BASE}/documentos-emitidos/novo`);
+  const md = await prod.request.get(BASE + await prod.locator("a:has-text('Descarregar modelo Excel')").getAttribute("href"));
+  assert((await md.body()).subarray(0, 2).toString() === "PK", "modelo de Documentos");
   // PDF: o fornecedor é reconhecido e nada é gravado sem Guardar
   await prod.goto(`${BASE}/mapas/${mapa}`);
   await prod.setInputFiles("[aria-label='Proposta a ler']", { name: "p.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 teste") });

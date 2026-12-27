@@ -2,6 +2,8 @@ import type { LinhaXls } from "@/lib/documentos";
 
 type LinhaCasar = { id: string; artigo: string | null; descricao: string; quantidade: number };
 const chave = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** O leitor de Excel corta a designação aos 500 caracteres: corta-se igual dos dois lados. */
+const descricao = (t: string) => chave(t.trim().slice(0, 500));
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 /**
@@ -22,7 +24,7 @@ export function casarPrecos(mapa: readonly LinhaCasar[], lidas: readonly LinhaXl
   };
   const ref = (t: string | null) => (t ?? "").trim().toLowerCase();
   for (const l of lidas) {
-    const iguais = [...livres].filter((m) => chave(m.descricao).slice(0, 400) === chave(l.designacao).slice(0, 400));
+    const iguais = [...livres].filter((m) => descricao(m.descricao) === descricao(l.designacao));
     const m = iguais.find((x) => ref(x.artigo) && ref(x.artigo) === ref(l.referencia)) ?? iguais[0];
     if (m) casar(m, l);
   }

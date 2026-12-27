@@ -81,7 +81,10 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
         >
           <p className="text-sm font-semibold">{lendo ? "A ler a proposta…" : "Largue aqui a proposta do fornecedor"}</p>
           <p className="text-xs text-muted">{leituraAtiva ? "PDF, fotografia ou Excel. Preenche os preços para rever; nada é gravado sem Guardar." : "Excel com Artigo ou Descrição, Quantidade e Preço. Para PDF e fotografias falta a chave da API do Claude em BACKOFFICE → Configurações."}</p>
-          <button type="button" className="btn-sec mt-2" disabled={lendo} onClick={() => entrada.current?.click()}>{lendo ? "A ler…" : "Escolher ficheiro"}</button>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <button type="button" className="btn-sec" disabled={lendo} onClick={() => entrada.current?.click()}>{lendo ? "A ler…" : "Escolher ficheiro"}</button>
+            <a href={`/mapas/${mapaId}/modelo`} download className="btn-sec">Descarregar modelo Excel</a>
+          </div>
           <input ref={entrada} type="file" className="hidden" accept={EXTENSOES_LEITURA} aria-label="Proposta a ler" onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ""; if (x) ler(x); }} />
         </div>
       </div>
