@@ -19,7 +19,7 @@ export default async function MapasPage({ searchParams }: PageProps<"/mapas">) {
     <div className="space-y-4">
       <Cabecalho titulo="Mapa Comparativo">{podeTodos(s, "mapas", "criar") && <Link href={`/mapas/novo${obra ? `?obra=${obra}` : ""}`} className="btn">+ Importar orçamento</Link>}</Cabecalho>
       <FiltroMapas base="/mapas" obras={obras} obra={obra} estado={estado} q={q} />
-      <TabelaMapas mapas={mapas} />
+      <TabelaMapas mapas={mapas} eliminar={podeTodos(s, "mapas", "anular")} />
     </div>
   );
 }

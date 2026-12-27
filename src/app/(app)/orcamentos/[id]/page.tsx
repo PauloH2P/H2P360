@@ -67,7 +67,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
               <input type="hidden" name="id" value={id} /><input type="hidden" name="versao_id" value={ultima.id} />
               <Campo nome="valor" rotulo="Valor (€)" valor={ultima.valor} inputMode="decimal" />
               <Campo nome="seco" rotulo="Seco (€)" valor={ultima.seco} inputMode="decimal" />
-              <Campo nome="data_envio" rotulo="Data de envio" type="date" valor={ultima.data_envio} />
+              <Campo nome="data_envio" rotulo="Data de envio" type="date" valor={ultima.data_envio ?? hojePt()} />
               <Campo nome="notas" id="notas_versao" rotulo="Notas" valor={ultima.notas} maxLength={2000} />
             </FormAcao>
             <FormAcao acao={novaVersao} botao={`Criar versão ${nomeVersao(ultima.versao + 1)}`} sec confirmar={`A versão ${nomeVersao(ultima.versao)} deixa de se poder alterar.`}>

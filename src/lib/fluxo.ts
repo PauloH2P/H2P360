@@ -47,9 +47,11 @@ export function numeroCelula(v: unknown): number | null {
 
 /**
  * Lê uma folha com as colunas do MC_: ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA (P. UN.) e SECO (P. UN.).
+ * Aceita também o "Mapa Comparativo" dos orçamentos: "Preço ao Cliente" e "Preço seco", com MATERIAL e MÃO-DE-OBRA na linha de baixo.
+ * Aí o preço ao cliente inclui tudo e fica no mapa de material (como no COMPRAS); o de mão de obra só leva o seco.
  * Os capítulos (linhas sem quantidade) ficam de fora. Devolve null se a folha não tiver estes cabeçalhos.
  */
-export function lerLinhasMapa(folha: readonly (readonly unknown[])[]): { linhas: LinhaMapaXls[]; erros: string[] } | null {
+export function lerLinhasMapa(folha: readonly (readonly unknown[])[], tipo: TipoMapa = "material"): { linhas: LinhaMapaXls[]; erros: string[] } | null {
   for (let r = 0; r < Math.min(folha.length, 25); r++) {
     const cab = folha[r].map(sem);
     const col = (f: (t: string) => boolean) => cab.findIndex(f);
@@ -60,6 +62,12 @@ export function lerLinhasMapa(folha: readonly (readonly unknown[])[]): { linhas:
       venda: col((t) => t.startsWith("venda")), seco: col((t) => t.startsWith("seco") && !/^secoobje/.test(t)),
     };
     if (i.descricao < 0 || i.quantidade < 0 || i.familia < 0) continue;
+    if (i.seco < 0) {
+      const sub = (folha[r + 1] ?? []).map(sem);
+      i.seco = sub.indexOf(tipo === "mao_obra" ? "maodeobra" : "material");
+      if (tipo === "material" && i.venda < 0) i.venda = col((t) => t === "precoaocliente");
+    }
+    if (i.seco < 0) return { linhas: [], erros: ["Não encontrei a coluna do preço seco (SECO, ou MATERIAL / MÃO-DE-OBRA por baixo de Preço seco)."] };
     const linhas: LinhaMapaXls[] = [];
     const erros: string[] = [];
     for (let k = r + 1; k < folha.length; k++) {
@@ -71,7 +79,7 @@ export function lerLinhasMapa(folha: readonly (readonly unknown[])[]): { linhas:
       const familia = txt(i.familia).toUpperCase();
       if (!/^[A-Z0-9][A-Z0-9_.-]{0,19}$/.test(familia) || familia === "0") { erros.push(`Linha ${k + 1}: falta a família (FAM.).`); continue; }
       const venda = i.venda < 0 ? 0 : numeroCelula(row[i.venda]) ?? 0;
-      const seco = i.seco < 0 ? 0 : numeroCelula(row[i.seco]) ?? 0;
+      const seco = numeroCelula(row[i.seco]) ?? 0;
       if (venda < 0 || seco < 0) { erros.push(`Linha ${k + 1}: preço negativo.`); continue; }
       const artigo = txt(i.artigo);
       linhas.push({

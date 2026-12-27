@@ -88,9 +88,12 @@ await teste("Orçamento: criar, valores da R0, nova versão R1", async () => {
   await prod.click("button:has-text('Criar orçamento')"); await prod.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/);
   orc = prod.url().split("/").pop();
   assert(await prod.getAttribute("a:text-is('pasta')", "href") === "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados/1_COMERCIAL/H2P001", "link da pasta");
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+  assert(await prod.inputValue("#data_envio") === hoje, "data de envio da R0 pré-preenchida com hoje");
   await prod.fill("#data_envio", "2026-12-20"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Indique o valor antes");
   await prod.fill("#valor", "10000"); await prod.fill("#seco", "8000"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Versão guardada.");
   await prod.click("button:has-text('Criar versão R1')"); await prod.click("button:has-text('Sim, criar versão')"); await ok(prod, "Valores da versão R1");
+  assert(await prod.inputValue("#data_envio") === hoje, "data de envio da R1 pré-preenchida com hoje");
   await prod.fill("#valor", "9500,50"); await prod.fill("#data_envio", "2026-12-21"); await prod.click("button:has-text('Guardar versão')");
   await prod.waitForSelector("td:has-text('9500,50'), td:has-text('9 500,50'), td:has-text('9 500,50')");
   await prod.goto(`${BASE}/orcamentos`);
@@ -135,6 +138,19 @@ await teste("Importar o Excel cria um mapa por família e aparece em Compras", a
   await prod.goto(`${BASE}/compras`); assert(await prod.locator("tbody tr:has-text('por adjudicar')").count() === 2, "não aparecem em Compras");
 });
 
+await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro", async () => {
+  const [x] = await db`insert into mapas (obra_id, familia_codigo, tipo) values (${obra}, 'CAB', 'mao_obra') returning id`;
+  await prod.goto(`${BASE}/mapas?obra=${obra}&q=cab`);
+  const linha = prod.locator("tbody tr:has-text('Mão de obra')");
+  await linha.locator("button:text-is('Eliminar')").click();
+  assert((await db`select 1 from mapas where id = ${x.id}`).length === 1, "apagou sem confirmar");
+  await linha.locator("button:has-text('Sim, eliminar')").click(); await linha.waitFor({ state: "detached" });
+  assert(!(await db`select 1 from mapas where id = ${x.id}`).length, "não apagou");
+  assert(new URL(prod.url()).searchParams.get("q") === "cab", "perdeu o filtro");
+  await foto(prod, "mapas-lista");
+  await prod.goto(`${BASE}/compras`); assert(!(await prod.locator("button:text-is('Eliminar')").count()), "eliminar em Compras");
+});
+
 await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
   await prod.goto(`${BASE}/mapas/${mapa}`);
   await prod.selectOption("#fornecedores", [f1.id, f2.id]); await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
@@ -147,6 +163,8 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   assert((await prod.locator("#proposta_id option:checked").textContent()).includes("Cabos Norte"), "não sugere a mais barata");
   await foto(prod, "mapa");
   await prod.click("button:text-is('Adjudicar')"); await prod.waitForSelector("text=Adjudicado a Cabos Norte");
+  await prod.goto(`${BASE}/mapas?obra=${obra}`);
+  assert(!(await prod.locator("tr:has-text('Cabos Norte') button:text-is('Eliminar')").count()), "deixa eliminar um mapa adjudicado");
   await prod.goto(`${BASE}/compras`);
   const t = (await prod.locator("tr:has-text('Cabos Norte')").textContent()).replace(/\s/g, " ");
   assert(t.includes("365,00") && t.includes("35,00") && t.includes("-5,00"), t);

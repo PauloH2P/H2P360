@@ -3,7 +3,9 @@ import type { Mapa } from "@/lib/dados/mapas";
 import { TIPOS_MAPA, diferenca } from "@/lib/fluxo";
 import { euro } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
+import { eliminarMapaLista } from "@/app/(app)/fluxo-acoes";
 import { Pilula } from "./Campos";
+import { FormAcao } from "./FormAcao";
 
 const Dif = ({ v }: { v: number | null }) => v === null ? <>—</> : <span className={v < 0 ? "text-negative" : "text-positive"}>{euro(v)}</span>;
 /** Linhas do antigo ficheiro COMPRAS: não têm mapa para abrir. */
@@ -11,8 +13,8 @@ const historico = (m: Mapa & { anulado?: boolean }) => m.anulado !== undefined;
 const nomeFamilia = (m: Mapa) => (m.familia_nome === m.familia ? m.familia : `${m.familia} · ${m.familia_nome}`);
 const somar = (l: Mapa[], f: (m: Mapa) => number) => l.reduce((t, m) => t + f(m), 0);
 
-/** Uma linha por mapa. `compras`: colunas do ficheiro COMPRAS (compra, fornecedor, data e diferenças). */
-export function TabelaMapas({ mapas, compras }: { mapas: (Mapa & { anulado?: boolean })[]; compras?: boolean }) {
+/** Uma linha por mapa. `compras`: colunas do ficheiro COMPRAS (compra, fornecedor, data e diferenças). `eliminar`: botão nos mapas sem propostas recebidas. */
+export function TabelaMapas({ mapas, compras, eliminar }: { mapas: (Mapa & { anulado?: boolean })[]; compras?: boolean; eliminar?: boolean }) {
   const validos = mapas.filter((m) => !m.anulado);
   const adj = validos.filter((m) => m.compra !== null);
   return (
@@ -21,7 +23,7 @@ export function TabelaMapas({ mapas, compras }: { mapas: (Mapa & { anulado?: boo
         <thead>
           <tr>
             <th>Obra</th><th>Especialidade</th><th className="text-right">Venda</th><th className="text-right">Seco</th><th className="text-right">Objetivo</th>
-            {compras ? <><th className="text-right">Compra</th><th>Data</th><th>Fornecedor</th><th className="text-right">Dif. seco</th><th className="text-right">Dif. objetivo</th></> : <><th>Propostas</th><th>Estado</th></>}
+            {compras ? <><th className="text-right">Compra</th><th>Data</th><th>Fornecedor</th><th className="text-right">Dif. seco</th><th className="text-right">Dif. objetivo</th></> : <><th>Propostas</th><th>Estado</th>{eliminar && <th><span className="sr-only">Eliminar</span></th>}</>}
           </tr>
         </thead>
         <tbody>
@@ -40,11 +42,18 @@ export function TabelaMapas({ mapas, compras }: { mapas: (Mapa & { anulado?: boo
                 <>
                   <td className="text-xs">{m.n_recebidas} de {m.n_propostas}</td>
                   <td>{m.proposta_id ? <Pilula cor="ok">{m.fornecedor}</Pilula> : <Pilula cor={m.n_recebidas ? "aviso" : "neutro"}>{m.n_recebidas ? "Por adjudicar" : m.n_propostas ? "À espera de propostas" : "Por consultar"}</Pilula>}</td>
+                  {eliminar && (
+                    <td>
+                      {!m.proposta_id && !m.n_recebidas && (
+                        <FormAcao acao={eliminarMapaLista} botao="Eliminar" sec className="" confirmar="Apaga o mapa e as suas linhas."><input type="hidden" name="id" value={m.id} /></FormAcao>
+                      )}
+                    </td>
+                  )}
                 </>
               )}
             </tr>
           ))}
-          {!mapas.length && <tr><td colSpan={compras ? 10 : 7} className="text-sm text-muted">Nenhum mapa comparativo encontrado.</td></tr>}
+          {!mapas.length && <tr><td colSpan={compras ? 10 : eliminar ? 8 : 7} className="text-sm text-muted">Nenhum mapa comparativo encontrado.</td></tr>}
         </tbody>
         {mapas.length > 0 && (
           <tfoot>
@@ -56,7 +65,7 @@ export function TabelaMapas({ mapas, compras }: { mapas: (Mapa & { anulado?: boo
                   <td className="text-right tabular-nums">{euro(somar(adj, (m) => m.compra!))}</td><td colSpan={2} className="text-xs font-normal">{adj.length} adjudicados</td>
                   <td className="text-right tabular-nums"><Dif v={somar(adj, (m) => diferenca(m.seco, m.compra)!)} /></td><td className="text-right tabular-nums"><Dif v={somar(adj, (m) => diferenca(m.objetivo, m.compra)!)} /></td>
                 </>
-              ) : <td colSpan={2} />}
+              ) : <td colSpan={eliminar ? 3 : 2} />}
             </tr>
           </tfoot>
         )}
