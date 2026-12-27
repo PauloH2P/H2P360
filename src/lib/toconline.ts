@@ -25,3 +25,10 @@ export function lerSeries(corpo: unknown): SerieTOConline[] | null {
     return [{ tipo: a.document_type, nome: String(a.prefix ?? "") }];
   });
 }
+
+/** Código, ou motivo da recusa, no endereço para onde o TOConline reencaminha. O motivo vai para os registos: só letras e _. */
+export function lerAutorizacao(location: string | null, base: string): { codigo: string | null; erro: string | null } {
+  let p: URLSearchParams;
+  try { p = new URL(location ?? "", base).searchParams; } catch { return { codigo: null, erro: null }; }
+  return { codigo: p.get("code") || null, erro: p.get("error")?.replace(/[^a-z_]/gi, "").slice(0, 40) || null };
+}

@@ -138,7 +138,7 @@ await teste("TOConline: credenciais guardadas, segredo fora do browser e teste d
   await guardar("client_secret", "segredo-toc");
   await testar("Séries de guias de transporte (GT): OBRAS26.");
   if (process.env.SHOTS) await admin.locator("section:has(#c-toconline_client_id)").screenshot({ path: `${process.env.SHOTS}/toconline.png` });
-  await guardar("client_id", "outro"); await testar("não aceitou o client_id");
+  await guardar("client_id", "outro"); await testar("não autorizou a ligação");
   await admin.reload();
   assert(!(await admin.content()).includes("segredo-toc"), "o segredo aparece no browser");
 });
