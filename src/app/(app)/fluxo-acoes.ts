@@ -4,16 +4,18 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigir, getSessao } from "@/lib/auth";
-import { pode } from "@/lib/permissoes";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
-import { mensagemErro } from "@/lib/dados/erros";
-import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, guardarVersaoBD, novaVersaoBD, receberPropostaBD } from "@/lib/dados/comercial";
+import { ErroApp, mensagemErro } from "@/lib/dados/erros";
+import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, guardarVersaoBD, novaVersaoBD, obterOrcamento, receberPropostaBD } from "@/lib/dados/comercial";
 import {
   adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, pedirPropostasBD, retirarPropostaBD,
 } from "@/lib/dados/mapas";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
 import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
+import { guardarPastaObraBD, obterObra, podeNaObra } from "@/lib/dados/obras";
+import { copiarPastaModelo, listarPastas, prepararPastaObra, type PastaPreparada } from "@/lib/dados/sharepoint";
 import { identificarBD } from "@/lib/dados/qr";
 import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCodigoQr, lerLinhasMapa } from "@/lib/fluxo";
 import { lerComprasHistorico } from "@/lib/compras-historico";
@@ -85,16 +87,64 @@ export async function guardarVersao(_: Resultado, fd: FormData): Promise<Resulta
     async ({ id, versao_id, ...d }) => { await guardarVersaoBD(id, versao_id, d); return "Versão guardada."; }, "/orcamentos");
 }
 
+type AvisoPasta = "pendente" | "erro" | null;
+
+/** Copia a pasta-modelo e guarda o link na obra. A obra já existe: uma falha aqui é um aviso, não um erro. */
+async function copiarParaObra(obraId: string, pasta: PastaPreparada): Promise<AvisoPasta> {
+  try {
+    const pronta = await copiarPastaModelo(pasta);
+    await guardarPastaObraBD(obraId, pasta.link);
+    return pronta ? null : "pendente";
+  } catch (e) {
+    console.error("[sharepoint] pasta da obra não criada:", e instanceof Error ? e.message : "erro");
+    return "erro";
+  }
+}
+
+/** Subpastas de um local, para escolher onde fica a pasta da obra. */
+export async function listarPastasObra(caminho: string): Promise<{ pastas?: string[]; erro?: string }> {
+  const s = await getSessao();
+  if (!pode(s, "obras", "criar") && !pode(s, "obras", "editar")) return { erro: "Sem permissão." };
+  if (!(await dentroDoLimite(`pastas:${s.colaborador.id}`, 60, 60))) return { erro: "Demasiados pedidos seguidos. Aguarde um minuto." };
+  try {
+    return { pastas: await listarPastas(caminho) };
+  } catch (e) {
+    return { erro: mensagemErro(e, "Não foi possível ler as pastas do SharePoint.") };
+  }
+}
+
+/** Cria a pasta de uma obra já aberta (se falhou na adjudicação ou a obra não veio de um orçamento). */
+export async function criarPastaObra(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
+  return correr(s.colaborador.id, z.object({ id: uuid, local_pasta: textoOpc(400) }), fd, async (d) => {
+    const o = await obterObra(d.id);
+    if (!o || !podeNaObra(s, o, "editar")) throw new ErroApp("Obra não encontrada.");
+    const pasta = await prepararPastaObra(d.local_pasta, o.codigo, o.nome);
+    const aviso = await copiarParaObra(o.id, pasta);
+    if (aviso === "erro") throw new ErroApp("O SharePoint não conseguiu criar a pasta. Tente novamente.");
+    return aviso ? "O SharePoint ainda está a copiar a pasta; fica pronta daqui a pouco." : "Pasta criada.";
+  }, "/obras");
+}
+
 export async function adjudicarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("comercial", "aprovar");
   let obra = "";
+  let aviso: AvisoPasta = null;
   const r = await correr(s.colaborador.id, z.object({
     id: uuid, versao_id: z.preprocess(vazio, z.guid("Escolha a versão adjudicada.")), data,
     codigo: z.preprocess((v) => (typeof v === "string" ? v.trim().toUpperCase() : v), z.string().regex(/^[A-Z]{2}[0-9]{3,5}(\.[0-9]{1,2})?$/, "Código da obra inválido (ex.: IE117).")),
     localidade: textoObrig(100, "Indique a localidade da obra."), diretor_obra_id: z.preprocess(vazio, z.guid("Escolha o diretor de obra.")),
-  }), fd, async ({ id, ...d }) => { obra = await adjudicarBD(s, id, d); return "Obra aberta."; }, "/orcamentos", "/obras");
+    criar_pasta: z.preprocess((v) => v === "sim", z.boolean()), local_pasta: textoOpc(400),
+  }), fd, async ({ id, criar_pasta, local_pasta, ...d }) => {
+    // O que pode falhar na pasta (local, nome repetido, acessos) vê-se antes de abrir a obra.
+    const o = criar_pasta && podeTodos(s, "obras", "criar") ? await obterOrcamento(id) : null;
+    const pasta = o ? await prepararPastaObra(local_pasta, d.codigo, o.nome) : null;
+    obra = await adjudicarBD(s, id, d);
+    if (pasta) aviso = await copiarParaObra(obra, pasta);
+    return "Obra aberta.";
+  }, "/orcamentos", "/obras");
   if (r.erro) return { erro: r.erro.replace("registo com esse valor", "obra com esse código") };
-  redirect(`/obras/${obra}`);
+  redirect(`/obras/${obra}${aviso ? `?pasta=${aviso}` : ""}`);
 }
 
 // ---------- Propostas de fornecedores ----------

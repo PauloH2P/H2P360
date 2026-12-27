@@ -13,6 +13,10 @@ import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
 import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { orcamentoDaObra } from "@/lib/dados/comercial";
+import { localProposto } from "@/lib/dados/sharepoint";
+import { EscolherPasta } from "@/components/EscolherPasta";
+import { FormAcao } from "@/components/FormAcao";
+import { criarPastaObra } from "../../fluxo-acoes";
 
 function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; nota?: string; href?: string }) {
   const corpo = (
@@ -25,8 +29,9 @@ function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; not
   return href ? <Link href={href} className="cartao block hover:bg-brand-tint/40">{corpo}</Link> : <div className="cartao">{corpo}</div>;
 }
 
-export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
+export default async function ObraPage({ params, searchParams }: PageProps<"/obras/[id]">) {
   const { id } = await params;
+  const { pasta: avisoPasta } = await searchParams;
   const s = await exigir("obras", "ver", "proprio");
   const o = await obterObra(id);
   if (!o || !podeNaObra(s, o, "ver")) notFound();
@@ -39,6 +44,9 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
     trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
   ]);
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
+  // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
+  const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
+  const localPasta = editar && semPasta ? await localProposto() : null;
   const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
   const horas = mo.reduce((t, x) => t + x.horas, 0);
@@ -67,6 +75,20 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
           <Link href={`/horas?obra=${o.id}`} className="btn-sec">Horas da obra</Link>
         </div>
       </div>
+
+      {avisoPasta === "erro" && semPasta && <p role="alert" className="cartao text-sm text-negative">A obra foi aberta, mas o SharePoint não conseguiu criar a pasta. Crie-a aqui em baixo.</p>}
+      {avisoPasta === "pendente" && <p role="status" className="cartao text-sm text-warning">O SharePoint ainda está a copiar a pasta da obra; fica pronta daqui a pouco.</p>}
+      {localPasta && (
+        <details className="cartao" open={avisoPasta === "erro"}>
+          <summary className="cursor-pointer font-semibold">Criar a pasta da obra no SharePoint</summary>
+          <div className="mt-3">
+            <FormAcao acao={criarPastaObra} botao="Criar pasta">
+              <input type="hidden" name="id" value={o.id} />
+              <EscolherPasta inicial={localPasta} />
+            </FormAcao>
+          </div>
+        </details>
+      )}
 
       {verCustos && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">

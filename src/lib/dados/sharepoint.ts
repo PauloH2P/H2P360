@@ -1,0 +1,156 @@
+import "server-only";
+import { env } from "@/lib/env";
+import { HOST, caminhoNaBiblioteca, caminhoValido, ePastaDaObra, nomePastaObra } from "@/lib/sharepoint";
+import { ErroApp } from "./erros";
+import { lerConfiguracao } from "./tabelas";
+
+// Pastas das obras no site GESTAO, pela Microsoft Graph, com uma aplicação própria do Microsoft Entra (docs/SHAREPOINT.md).
+// O segredo e os tokens nunca saem do servidor.
+
+const LOCAL = "2_PRODUCAO/2.1_IE";
+const MODELO = "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA";
+const ESPERA_COPIA_MS = 40_000;
+
+type Credenciais = { tenant: string; client: string; segredo: string };
+
+/** As de BACKOFFICE > Configurações; o que lá faltar vem das variáveis de ambiente. */
+async function credenciais(): Promise<Credenciais | null> {
+  const [t, c, s] = await Promise.all((["m365_tenant_id", "m365_client_id", "m365_client_secret"] as const).map((k) => lerConfiguracao(k).catch(() => null)));
+  const e = env();
+  const tenant = t || e.M365_TENANT_ID, client = c || e.M365_CLIENT_ID, segredo = s || e.M365_CLIENT_SECRET;
+  return tenant && client && segredo ? { tenant, client, segredo } : null;
+}
+
+const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra", padrao: string) =>
+  caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
+
+/** Local proposto para a pasta de uma obra nova; null se a ligação ao SharePoint não estiver configurada. */
+export const localProposto = async () => ((await credenciais()) ? pastaConfigurada("pasta_obras", LOCAL) : null);
+
+// ---------- Microsoft Graph ----------
+
+let token: { chave: string; valor: string; expira: number } | null = null;
+
+async function obterToken(): Promise<string> {
+  const c = await credenciais();
+  if (!c) throw new ErroApp("A ligação ao SharePoint ainda não está configurada (BACKOFFICE > Configurações).");
+  const chave = `${c.tenant}|${c.client}|${c.segredo}`;
+  if (token?.chave === chave && token.expira > Date.now() + 60_000) return token.valor;
+  const base = env().M365_URL_TESTE ?? "https://login.microsoftonline.com";
+  const r = await pedir(`${base}/${encodeURIComponent(c.tenant)}/oauth2/v2.0/token`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: c.client, client_secret: c.segredo, grant_type: "client_credentials", scope: "https://graph.microsoft.com/.default" }),
+  });
+  const d = await r.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string };
+  if (!r.ok || !d.access_token) {
+    console.error("[sharepoint] token recusado:", r.status, d.error);
+    throw new ErroApp("A Microsoft recusou as credenciais do SharePoint. Confirme-as em BACKOFFICE > Configurações (o segredo pode ter expirado).");
+  }
+  token = { chave, valor: d.access_token, expira: Date.now() + (d.expires_in ?? 3600) * 1000 };
+  return token.valor;
+}
+
+async function pedir(url: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(15_000), cache: "no-store", redirect: "manual" });
+  } catch (e) {
+    console.error("[sharepoint] sem resposta:", e instanceof Error ? e.name : "erro");
+    throw new ErroApp("O SharePoint não respondeu. Tente daqui a pouco.");
+  }
+}
+
+/** Pedido à Graph. Um 404 devolve null; os outros erros passam a mensagem para o utilizador. */
+async function graph(caminho: string, corpo?: unknown): Promise<Response | null> {
+  const url = caminho.startsWith("https://") || caminho.startsWith("http://") ? caminho : `${env().M365_URL_TESTE ?? "https://graph.microsoft.com"}/v1.0${caminho}`;
+  const r = await pedir(url, {
+    method: corpo ? "POST" : "GET",
+    headers: { authorization: `Bearer ${await obterToken()}`, ...(corpo ? { "content-type": "application/json" } : {}) },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+  });
+  if (r.ok) return r;
+  if (r.status === 404) return null;
+  console.error("[sharepoint] Graph:", r.status, ((await r.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code);
+  if (r.status === 401 || r.status === 403) throw new ErroApp("A app não tem autorização para escrever no site GESTAO.");
+  if (r.status === 429 || r.status === 503) throw new ErroApp("O SharePoint está ocupado. Tente daqui a um minuto.");
+  throw new ErroApp("O SharePoint recusou o pedido.");
+}
+
+type Item = { id: string; name: string; webUrl: string; folder?: object };
+const json = async <T>(r: Response | null) => (r ? (await r.json()) as T : null);
+
+let idBiblioteca: string | null = null;
+async function biblioteca(): Promise<string> {
+  if (idBiblioteca) return idBiblioteca;
+  const d = await json<{ id: string }>(await graph(`/sites/${HOST}:/sites/GESTAO:/drive?$select=id`));
+  if (!d) throw new ErroApp("O site GESTAO não foi encontrado no SharePoint.");
+  return (idBiblioteca = d.id);
+}
+
+const enderecoDe = (drive: string, caminho: string) => `/drives/${drive}/root:/${caminho.split("/").map(encodeURIComponent).join("/")}`;
+
+async function pasta(drive: string, caminho: string): Promise<Item> {
+  const i = await json<Item>(await graph(`${enderecoDe(drive, caminho)}?$select=id,name,webUrl,folder`));
+  if (!i?.folder) throw new ErroApp(`A pasta «${caminho}» não existe no site GESTAO.`);
+  return i;
+}
+
+async function subpastas(drive: string, caminho: string): Promise<string[]> {
+  const nomes: string[] = [];
+  let url: string | undefined = `${enderecoDe(drive, caminho)}:/children?$select=name,folder&$top=500`;
+  while (url) {
+    const p: { value: Item[]; "@odata.nextLink"?: string } | null = await json(await graph(url));
+    if (!p) throw new ErroApp(`A pasta «${caminho}» não existe no site GESTAO.`);
+    nomes.push(...p.value.filter((i) => i.folder).map((i) => i.name));
+    url = p["@odata.nextLink"];
+  }
+  return nomes.sort((a, b) => a.localeCompare(b, "pt", { numeric: true }));
+}
+
+/** Só se mexe dentro da pasta de topo das obras (ex.: 2_PRODUCAO): a aplicação vê o site todo, quem a usa pode não ver. */
+async function localPermitido(texto: string | null): Promise<string> {
+  const proposto = await pastaConfigurada("pasta_obras", LOCAL);
+  const c = texto ? caminhoValido(texto) : null;
+  if (!c) throw new ErroApp("Escolha o local da pasta da obra.");
+  if (c.split("/")[0] !== proposto.split("/")[0]) throw new ErroApp(`A pasta da obra tem de ficar dentro de ${proposto.split("/")[0]}.`);
+  return c;
+}
+
+export const listarPastas = async (caminho: string) => {
+  const c = await localPermitido(caminho);
+  return subpastas(await biblioteca(), c);
+};
+
+export type PastaPreparada = { drive: string; modeloId: string; destinoId: string; nome: string; link: string };
+
+/** Confirma o local, a pasta-modelo e que a obra ainda não tem pasta nesse local. Não cria nada. */
+export async function prepararPastaObra(local: string | null, codigo: string, nomeObra: string): Promise<PastaPreparada> {
+  const destino = await localPermitido(local);
+  const modelo = await pastaConfigurada("pasta_modelo_obra", MODELO);
+  if (`${destino}/`.startsWith(`${modelo}/`)) throw new ErroApp("Escolha um local fora da pasta-modelo.");
+  const drive = await biblioteca();
+  const [d, m, existentes] = await Promise.all([pasta(drive, destino), pasta(drive, modelo), subpastas(drive, destino)]);
+  const repetida = existentes.find((n) => ePastaDaObra(n, codigo));
+  if (repetida) throw new ErroApp(`Já existe a pasta «${repetida}» nesse local.`);
+  const nome = nomePastaObra(codigo, nomeObra);
+  return { drive, modeloId: m.id, destinoId: d.id, nome, link: `${d.webUrl}/${encodeURIComponent(nome)}` };
+}
+
+/** Copia a pasta-modelo, com subpastas e ficheiros. True se terminou; false se o SharePoint ainda está a copiar. */
+export async function copiarPastaModelo(p: PastaPreparada): Promise<boolean> {
+  const r = await graph(`/drives/${p.drive}/items/${p.modeloId}/copy`, { name: p.nome, parentReference: { driveId: p.drive, id: p.destinoId } });
+  if (!r) throw new ErroApp("A pasta-modelo deixou de existir.");
+  const estado = r.headers.get("location");
+  if (!estado) return false;
+  const fim = Date.now() + ESPERA_COPIA_MS;
+  while (Date.now() < fim) {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    // O endereço de acompanhamento é temporário e não leva o token. Uma falha a consultá-lo não quer dizer que a cópia falhou.
+    const e = await pedir(estado).catch(() => null);
+    if (!e) continue;
+    if (e.status >= 300 && e.status < 400) return true;
+    const s = (await e.json().catch(() => ({}))) as { status?: string; error?: { code?: string } };
+    if (s.status === "completed") return true;
+    if (s.status === "failed" || s.error) throw new ErroApp(`O SharePoint não copiou a pasta (${s.error?.code ?? "erro"}).`);
+  }
+  return false;
+}

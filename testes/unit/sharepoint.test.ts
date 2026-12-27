@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizarPasta, pastaOpc } from "@/lib/sharepoint";
+import { caminhoNaBiblioteca, ePastaDaObra, nomePastaObra, normalizarPasta, pastaOpc } from "@/lib/sharepoint";
 
 const PASTA = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados/1_COMERCIAL/1.1%20-%20OR%C3%87AMENTOS/H2P1459%20-%20M";
 const resto = "1_COMERCIAL\\1.1 - ORÇAMENTOS\\H2P1459 - M";
@@ -38,5 +38,30 @@ describe("pasta no SharePoint", () => {
     expect(pastaOpc.parse("  ")).toBeNull();
     expect(pastaOpc.parse(undefined)).toBeNull();
     expect(pastaOpc.safeParse("pasta").success).toBe(false);
+  });
+});
+
+describe("pasta da obra", () => {
+  it.each([
+    ["2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE"],
+    ["/2_PRODUCAO/2.1_IE/", "2_PRODUCAO/2.1_IE"],
+    ["https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados/2_PRODUCAO/2.1_IE/", "2_PRODUCAO/2.1_IE"],
+    ["C:\\Users\\X\\H2Plus Energy Lda\\GESTAO - Documentos\\2_PRODUCAO", "2_PRODUCAO"],
+    ["https://h2p.sharepoint.com/sites/Obras", null],
+    ["https://h2plusenergy.sharepoint.com/:f:/s/GESTAO/Eabc", null],
+    ["2_PRODUCAO/../3", null],
+    ["\\\\servidor\\Obras", null],
+  ])("local configurado %s", (t, c) => expect(caminhoNaBiblioteca(t)).toBe(c));
+
+  it("nome sem caracteres que o SharePoint recusa", () => {
+    expect(nomePastaObra("IE118", 'Escola: "Nova" / Fase 2 *?. ')).toBe("IE118 - Escola- Nova - Fase 2");
+    expect(nomePastaObra("IE118", "x".repeat(200)).length).toBe(108);
+  });
+
+  it("reconhece a pasta que já é da obra", () => {
+    expect(ePastaDaObra("IE103  - LEIRIA", "IE103")).toBe(true);
+    expect(ePastaDaObra("ie103", "IE103")).toBe(true);
+    expect(ePastaDaObra("IE103.2 - X", "IE103")).toBe(false);
+    expect(ePastaDaObra("IE1030 - X", "IE103")).toBe(false);
   });
 });

@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Simula o login da Microsoft e a parte da Graph usada para criar pastas (porta 4011). Uso: M365_URL_TESTE=http://localhost:4011
+// GET /estado mostra as pastas e as cópias; POST /modo {"modo":"falha"|"lento"|""} muda o resultado da próxima cópia.
+import http from "node:http";
+const SITE = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados";
+const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO"]);
+const copias = [];
+let modo = "";
+const id = (c) => Buffer.from(c).toString("base64url");
+const item = (c) => ({ id: id(c), name: c.split("/").pop(), folder: {}, webUrl: `${SITE}/${c.split("/").map(encodeURIComponent).join("/")}` });
+http.createServer((req, res) => {
+  let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+    const u = new URL(req.url, "http://localhost:4011"), p = decodeURIComponent(u.pathname);
+    const r = (s, d, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(d)); };
+    if (p === "/estado") return r(200, { pastas: [...pastas], copias });
+    if (p === "/modo") { modo = JSON.parse(b).modo; return r(200, {}); }
+    if (p.endsWith("/oauth2/v2.0/token")) {
+      const f = new URLSearchParams(b);
+      return f.get("client_secret") === "segredo-teste" && f.get("grant_type") === "client_credentials" ? r(200, { access_token: "tok", expires_in: 3600 }) : r(401, { error: "invalid_client" });
+    }
+    const m = p.match(/^\/monitor\/(\d+)$/);
+    if (m) {
+      const c = copias[m[1]];
+      if (req.headers.authorization) return r(400, { error: { code: "tokenEnviado" } });
+      if (c.modo === "falha") return r(200, { status: "failed", error: { code: "generalException" } });
+      if (++c.consultas < 2) return r(202, { status: "inProgress", percentageComplete: 30 });
+      pastas.add(c.caminho); return r(202, { status: "completed", percentageComplete: 100, resourceId: id(c.caminho) });
+    }
+    if (req.headers.authorization !== "Bearer tok") return r(401, { error: { code: "InvalidAuthenticationToken" } });
+    if (p === "/v1.0/sites/h2plusenergy.sharepoint.com:/sites/GESTAO:/drive") return r(200, { id: "drv" });
+    const f = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+?)(:\/children)?$/);
+    if (f) {
+      if (!pastas.has(f[1])) return r(404, { error: { code: "itemNotFound" } });
+      if (!f[2]) return r(200, item(f[1]));
+      const filhos = [...pastas].filter((x) => x.startsWith(`${f[1]}/`) && !x.slice(f[1].length + 1).includes("/")).map(item);
+      // Duas páginas, para testar a continuação.
+      if (!u.searchParams.has("pag") && filhos.length > 1) return r(200, { value: [...filhos.slice(0, 1), { name: "mapa.xlsx", file: {} }], "@odata.nextLink": `http://localhost:4011${u.pathname}?pag=2` });
+      return r(200, { value: filhos.length > 1 ? filhos.slice(1) : filhos });
+    }
+    const c = p.match(/^\/v1\.0\/drives\/drv\/items\/([^/]+)\/copy$/);
+    if (c && req.method === "POST") {
+      const d = JSON.parse(b);
+      copias.push({ de: Buffer.from(c[1], "base64url").toString(), caminho: `${Buffer.from(d.parentReference.id, "base64url")}/${d.name}`, consultas: 0, modo });
+      modo = "";
+      return r(202, {}, { location: `http://localhost:4011/monitor/${copias.length - 1}` });
+    }
+    r(400, { error: { code: "naoSimulado", p } });
+  });
+}).listen(4011, () => console.log("mock 4011"));

@@ -3,7 +3,7 @@ import { z } from "zod";
 // Links de pastas guardados na app: têm de abrir a qualquer colega, não só a quem os colou.
 // Sem acesso à BD: serve ações e testes.
 
-const HOST = "h2plusenergy.sharepoint.com";
+export const HOST = "h2plusenergy.sharepoint.com";
 /** Bibliotecas sincronizadas no computador: nome do site no OneDrive → endereço da biblioteca. */
 const BIBLIOTECAS = [{ site: "GESTAO", caminho: "/sites/GESTAO/Documentos Partilhados" }];
 
@@ -26,6 +26,35 @@ function caminhoSincronizado(caminho: string): string | null {
   }
   return null;
 }
+
+/**
+ * Pasta indicada por link ou caminho → caminho dentro da biblioteca do GESTAO (ex.: 2_PRODUCAO/2.1_IE).
+ * Null se for de outro sítio ou um link de partilha, que não diz o caminho.
+ */
+export function caminhoNaBiblioteca(texto: string): string | null {
+  const t = texto.trim();
+  if (!/^("|[a-z]:|https?:)/i.test(t)) return caminhoValido(t.replace(/^\/+|\/+$/g, ""));
+  const r = normalizarPasta(t);
+  if ("erro" in r) return null;
+  const u = new URL(r.link);
+  let caminho: string;
+  try { caminho = decodeURIComponent(u.pathname); } catch { return null; }
+  const raiz = `${BIBLIOTECAS[0].caminho}/`;
+  if (u.hostname.toLowerCase() !== HOST || !caminho.toLowerCase().startsWith(raiz.toLowerCase())) return null;
+  return caminhoValido(caminho.slice(raiz.length).replace(/\/+$/, ""));
+}
+
+/** Caminho com pastas separadas por "/", sem partes vazias nem ".."; null se não servir. */
+export const caminhoValido = (c: string): string | null =>
+  c.length <= 400 && c.split("/").every((p) => p.trim() && p !== "." && p !== ".." && !/["*:<>?\\|\u0000-\u001f]/.test(p)) ? c : null;
+
+/** Nome da pasta de uma obra ("IE118 - Escola Nova"), sem os caracteres que o SharePoint não aceita. */
+export const nomePastaObra = (codigo: string, nome: string) =>
+  `${codigo} - ${nome.replace(/[/\\|:]/g, "-").replace(/["*<>?\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, 100)}`.replace(/[. ]+$/, "");
+
+/** A pasta já é desta obra? "IE108 - X" é da IE108; "IE108.2 - X" e "IE1080 - X" não. */
+export const ePastaDaObra = (pasta: string, codigo: string) =>
+  pasta.toUpperCase().startsWith(codigo.toUpperCase()) && !/^[.]?[0-9]/.test(pasta.slice(codigo.length));
 
 /** Texto colado no campo da pasta → link que abre a todos, ou a razão para o recusar. */
 export function normalizarPasta(texto: string): { link: string } | { erro: string } {

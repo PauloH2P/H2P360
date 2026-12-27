@@ -107,13 +107,13 @@ await teste("Configurações: pasta visível, chave NIF.PT nunca volta ao browse
   await prod.goto(`${BASE}/configuracoes`);
   assert(!prod.url().endsWith("/configuracoes") || (await prod.content()).includes("Sem acesso"), "produção abriu configurações");
   await admin.goto(`${BASE}/configuracoes`);
-  await admin.fill("#c-pasta_obras", "https://h2p.sharepoint.com/sites/Obras");
+  await admin.fill("#c-pasta_obras", "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados/2_PRODUCAO/2.1_IE");
   await admin.locator("form:has(#c-pasta_obras) button").first().click(); await ok(admin, "Guardada.");
   await admin.fill("#c-nifpt_api_key", "segredo-12345");
   await admin.locator("form:has(#c-nifpt_api_key) button").first().click(); await ok(admin, "Guardada.");
   await admin.reload();
   const html = await admin.content();
-  assert(html.includes("sharepoint.com/sites/Obras"), "pasta não aparece");
+  assert(html.includes("2_PRODUCAO/2.1_IE"), "pasta não aparece");
   assert(!html.includes("segredo-12345"), "a chave aparece no browser");
   assert(html.includes("definida"), "não diz que está definida");
   const [c] = await db`select valor from configuracoes where chave = 'nifpt_api_key'`;

@@ -12,6 +12,7 @@ import {
   CONFIGURACOES, apagarUnidadeBD, eChaveConfig, guardarConfiguracaoBD, guardarMoradaBD, guardarUnidadeBD,
 } from "@/lib/dados/tabelas";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
+import { caminhoNaBiblioteca } from "@/lib/sharepoint";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -215,6 +216,9 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
   // Num segredo, campo vazio = manter o atual (o valor nunca é mostrado).
   if (CONFIGURACOES[chave].segredo && !bruto && !limpar) return { erro: "Escreva a nova chave, ou use Remover." };
   if (bruto.length > 500) return { erro: "Valor demasiado longo." };
+  if ((chave === "pasta_obras" || chave === "pasta_modelo_obra") && bruto && !caminhoNaBiblioteca(bruto)) {
+    return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+  }
   try {
     await guardarConfiguracaoBD(chave, limpar ? null : bruto || null, s.colaborador.id);
   } catch (e) {

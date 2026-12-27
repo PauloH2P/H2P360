@@ -64,8 +64,16 @@ export async function guardarMoradaBD(id: string | null, d: DadosMorada): Promis
 
 /** Chaves conhecidas. Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
 export const CONFIGURACOES = {
-  pasta_obras: { seccao: "Ficheiros de obras", rotulo: "Pasta de ficheiros de obras", segredo: false,
-    ajuda: "Caminho base das pastas de obra (ex.: o link da biblioteca do SharePoint ou \\\\servidor\\Obras)." },
+  pasta_obras: { seccao: "Pastas das obras · SharePoint", rotulo: "Local proposto para as pastas das obras", segredo: false,
+    ajuda: "Pasta do site GESTAO proposta ao adjudicar; quem adjudica pode escolher outra. Vazio: 2_PRODUCAO/2.1_IE." },
+  pasta_modelo_obra: { seccao: "Pastas das obras · SharePoint", rotulo: "Pasta-modelo", segredo: false,
+    ajuda: "Pasta do site GESTAO copiada para cada obra nova, com subpastas e ficheiros. Vazio: 2_PRODUCAO/2.1_IE/IE000 - NOME OBRA." },
+  m365_tenant_id: { seccao: "Pastas das obras · SharePoint", rotulo: "ID do inquilino (tenant)", segredo: false,
+    ajuda: "«Directory (tenant) ID» da aplicação registada no Microsoft Entra." },
+  m365_client_id: { seccao: "Pastas das obras · SharePoint", rotulo: "ID da aplicação (client)", segredo: false,
+    ajuda: "«Application (client) ID» da mesma aplicação." },
+  m365_client_secret: { seccao: "Pastas das obras · SharePoint", rotulo: "Segredo da aplicação", segredo: true,
+    ajuda: "O valor (Value) do segredo, não o ID. Fica guardado e não volta a ser mostrado." },
   nifpt_api_key: { seccao: "Consulta de empresas · NIF.PT", rotulo: "Chave de acesso NIF.PT", segredo: true,
     ajuda: "Usada para preencher os dados de uma empresa a partir do NIF. Fica guardada e não volta a ser mostrada." },
   anthropic_api_key: { seccao: "Leitura automática de documentos · Claude", rotulo: "Chave da API do Claude", segredo: true,

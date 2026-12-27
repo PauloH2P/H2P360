@@ -4,7 +4,7 @@
 # Uso: testes/correr.sh [suite...]   ex.: testes/correr.sh fluxo compras+novo-documento
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(seguranca compras+novo-documento fluxo pessoas tabelas nif)
+SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(seguranca compras+novo-documento fluxo pessoas tabelas nif sharepoint)
 export LOGS=${LOGS:-/tmp/h2p360-testes} PGPORT=${PGPORT:-5433}
 mkdir -p "$LOGS"
 testes/preparar.sh >"$LOGS/preparar.log" 2>&1 || { cat "$LOGS/preparar.log"; exit 1; }
@@ -13,12 +13,14 @@ for s in "${SUITES[@]}"; do
   psql -q -d postgres -c "drop database if exists $(nome_bd "$s")" -c "create database $(nome_bd "$s") template h2p360_teste" 2>/dev/null || exit 1
 done
 node testes/mock-claude.mjs >/dev/null 2>&1 & mock=$!
-trap 'kill $mock 2>/dev/null' EXIT
+node testes/mock-graph.mjs >/dev/null 2>&1 & graph=$!
+trap 'kill $mock $graph 2>/dev/null' EXIT
 
 uma() {
   local s=$1 p=$2 bd=$3 r=0 n
   export DATABASE_URL="postgres://h2p360_app:teste_local@localhost:$PGPORT/$bd" APP_URL="http://localhost:$p" PORT=$p
   [[ $s == *novo-documento* ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
+  [[ $s == sharepoint ]] && export M365_URL_TESTE=http://localhost:4011 M365_TENANT_ID=inquilino M365_CLIENT_ID=app M365_CLIENT_SECRET=segredo-teste
   [[ $s == nif ]] && export NIFPT_API_KEY=chave-de-teste
   node node_modules/next/dist/bin/next start >"$LOGS/$s.next.log" 2>&1 & n=$!
   for _ in $(seq 60); do curl -so /dev/null "http://localhost:$p/login" && break; sleep 0.5; done
@@ -31,7 +33,7 @@ uma() {
 porta=3100; falhou=0; pids=()
 for s in "${SUITES[@]}"; do
   porta=$((porta + 1))
-  while [ "$(jobs -rp | grep -vc "^$mock$")" -ge 4 ]; do sleep 0.5; done
+  while [ "$(jobs -rp | grep -vcE "^($mock|$graph)$")" -ge 4 ]; do sleep 0.5; done
   uma "$s" "$porta" "$(nome_bd "$s")" & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || falhou=1; done

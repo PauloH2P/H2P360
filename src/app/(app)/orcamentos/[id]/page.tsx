@@ -11,6 +11,8 @@ import { dataPt } from "@/lib/tipos";
 import { Cabecalho, Campo, Escolha, Pilula, hojePt, opcoesNome } from "@/components/Campos";
 import { FormAcao } from "@/components/FormAcao";
 import { CORES_ORCAMENTO, CamposOrcamento } from "@/components/Orcamento";
+import { EscolherPasta } from "@/components/EscolherPasta";
+import { localProposto } from "@/lib/dados/sharepoint";
 import { adjudicarOrcamento, guardarOrcamento, guardarVersao, novaVersao } from "../../fluxo-acoes";
 
 export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[id]">) {
@@ -21,9 +23,9 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
   const editar = podeTodos(s, "comercial", "editar");
   const aberto = o.estado !== "adjudicado" && o.estado !== "perdido";
   const adjudicar = aberto && podeTodos(s, "comercial", "aprovar") && podeTodos(s, "obras", "criar");
-  const [versoes, propostas, clientes, pessoas, codigo] = await Promise.all([
+  const [versoes, propostas, clientes, pessoas, codigo, localPasta] = await Promise.all([
     versoesDe(id), listarPropostas({ orcamentoId: id }), editar ? empresasParaEscolher("cliente") : [],
-    editar || adjudicar ? listaColaboradores() : [], adjudicar ? proximoCodigoObra() : "",
+    editar || adjudicar ? listaColaboradores() : [], adjudicar ? proximoCodigoObra() : "", adjudicar ? localProposto() : null,
   ]);
   const ultima = versoes[0];
   const comValor = versoes.filter((v) => v.valor !== null);
@@ -88,6 +90,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
                 <Campo nome="codigo" rotulo="Código da obra *" valor={codigo} required maxLength={7} />
                 <Campo nome="localidade" rotulo="Localidade *" required maxLength={100} />
                 <Escolha nome="diretor_obra_id" rotulo="Diretor de obra *" vazio="Escolher…" opcoes={opcoesNome(pessoas)} required />
+                {localPasta && <EscolherPasta inicial={localPasta} opcional />}
               </FormAcao>
             </>
           )}
