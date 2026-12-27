@@ -70,7 +70,7 @@ export function PedirPropostas({ mapaId, fornecedores, hoje, aberto }: { mapaId:
         <div>
           <label className="rotulo" htmlFor="data_pedido">Data do pedido *</label>
           <input id="data_pedido" name="data_pedido" type="date" defaultValue={hoje} required className="campo" />
-          <p className="mt-2 text-xs text-muted">É criado um rascunho de email por fornecedor, com a lista de artigos, para abrir e enviar no Outlook. O texto muda-se em BACKOFFICE → Emails Padrão.</p>
+          <p className="mt-2 text-xs text-muted">É criado um rascunho de email por fornecedor, com a lista de artigos e o modelo Excel em anexo, para abrir e enviar no Outlook. O texto muda-se em BACKOFFICE → Emails Padrão.</p>
         </div>
         <div className="col-span-full flex flex-wrap items-center gap-3">
           <button className="btn" disabled={pendente || !escolhidos.length}>{pendente ? "A registar…" : "Registar pedidos e criar emails"}</button>

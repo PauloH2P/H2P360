@@ -26,6 +26,8 @@ export const modeloMapa = (linhas: readonly LinhaPedido[]) => excel("Proposta", 
   "Deixe o preço vazio nos artigos que não cota.",
 ]);
 
+export const nomeModeloMapa = (m: { obra: string; familia: string }) => `Proposta_${m.obra}_${m.familia}`;
+
 /** Modelo das linhas de um documento (encomenda, requisição, fatura): só os títulos. */
 export const modeloDocumento = () => excel("Linhas", [
   { titulo: "Referência", largura: 18 }, { titulo: "Designação", largura: 60 }, { titulo: "Quantidade", largura: 12 }, { titulo: "Unidade", largura: 10 },

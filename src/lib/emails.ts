@@ -3,13 +3,15 @@
 export const EMAILS_PADRAO = {
   pedido_cotacao: {
     nome: "Pedido de cotação a fornecedor",
-    ajuda: "Usado em Mapa Comparativo, ao registar pedidos. A lista de artigos entra no sítio de {itens}, sem os preços do orçamento.",
+    ajuda: "Usado em Mapa Comparativo, ao registar pedidos. A lista de artigos entra no sítio de {itens}, sem os preços do orçamento. O modelo Excel com os artigos vai em anexo.",
     assunto: "{obra} - Pedido de cotação - {familia}",
     corpo: `Caro(a)(s)
 
 Solicitamos a vossa melhor cotação para o material abaixo, destinado à obra {obra}.
 
 {itens}
+
+Se for mais prático, podem preencher os preços no Excel em anexo e devolvê-lo.
 
 Agradecemos que indiquem na proposta:
 - preço unitário líquido por artigo, sem IVA;

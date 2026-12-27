@@ -161,6 +161,9 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   assert(eml.length === 2, `${eml.length} rascunhos`);
   const e1 = eml.map((x) => x[1]).find((x) => /^To: a@a.pt/m.test(x));
   assert(e1 && /^X-Unsent: 1/m.test(e1) && /text\/html/.test(e1), "rascunho sem destinatário ou sem X-Unsent");
+  assert(/filename="?Proposta_IE200_CAB\.xlsx/.test(e1), "rascunho sem o modelo Excel em anexo");
+  const b64 = e1.split(/filename="?Proposta_IE200_CAB\.xlsx"?/).pop().split(/\r?\n\r?\n/)[1].split(/\r?\n--/)[0];
+  assert(Buffer.from(b64, "base64").subarray(0, 2).toString() === "PK", "anexo não é um Excel");
   await (await admin.goto(`${BASE}/emails-padrao`)); await admin.fill("[name=assunto]", "Consulta {familia} {obra}"); await admin.click("button:has-text('Guardar email')"); await ok(admin, "Email guardado.");
   const [pn] = await db`select id from propostas_fornecedor where mapa_id = ${mapa} and fornecedor_id = ${f1.id}`;
   const r = await prod.request.get(`${BASE}/mapas/${mapa}/pedido/${pn.id}`);
