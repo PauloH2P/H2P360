@@ -258,6 +258,8 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
   // Num segredo, campo vazio = manter o atual (o valor nunca é mostrado).
   if (CONFIGURACOES[chave].segredo && !bruto && !limpar) return { erro: "Escreva a nova chave, ou use Remover." };
   if (bruto.length > 500) return { erro: "Valor demasiado longo." };
+  // Apanha o engano de colar o nome do campo ou uma frase em vez da chave.
+  if (CONFIGURACOES[chave].segredo && /\s/.test(bruto)) return { erro: "Isto não parece uma chave: tem espaços. Copie só a chave e cole outra vez." };
   if ((chave === "pasta_obras" || chave === "pasta_modelo_obra") && bruto && !caminhoNaBiblioteca(bruto)) {
     return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
   }
