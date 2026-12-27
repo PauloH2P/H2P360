@@ -2,6 +2,14 @@
 
 export const UNIDADES = ["un", "m", "m2", "m3", "ml", "kg", "t", "l", "cx", "rolo", "cj", "vg", "h", "dia"] as const;
 
+/** Tipos de fornecedor (fornecedores.tipos): cada um pode ter vários. */
+export const TIPOS_FORNECEDOR = { fse: "FSE", material: "Material", mao_obra: "Mão de Obra" } as const;
+export type TipoFornecedor = keyof typeof TIPOS_FORNECEDOR;
+export const eTipoFornecedor = (v: unknown): v is TipoFornecedor => typeof v === "string" && Object.hasOwn(TIPOS_FORNECEDOR, v);
+/** Só os tipos válidos, sem repetidos e sempre pela mesma ordem. */
+export const lerTiposFornecedor = (v: unknown[]) => (Object.keys(TIPOS_FORNECEDOR) as TipoFornecedor[]).filter((t) => v.includes(t));
+export const nomesTiposFornecedor = (v: TipoFornecedor[]) => lerTiposFornecedor(v).map((t) => TIPOS_FORNECEDOR[t]).join(", ");
+
 /** Formato único pt-PT: 1 599,56 € */
 export function euro(v: number | string | null | undefined, casas = 2) {
   if (v === null || v === undefined || v === "") return "—";

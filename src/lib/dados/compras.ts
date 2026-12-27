@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import type { TipoFornecedor } from "@/lib/compras";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
 
@@ -23,13 +24,13 @@ export async function guardarFamiliaBD(d: { codigo: string; nome: string; ativa:
 
 export type FornecedorLista = {
   id: string; codigo_erp: string | null; nome: string; nif: string | null; email: string | null; telemovel: string | null;
-  localidade: string | null; ativo: boolean; familias: string[]; n_encomendas: number;
+  localidade: string | null; ativo: boolean; tipos: TipoFornecedor[]; familias: string[]; n_encomendas: number;
 };
 
-export async function listarFornecedores(f: { q?: string; familia?: string; semEmail?: boolean; inativos?: boolean }) {
+export async function listarFornecedores(f: { q?: string; familia?: string; tipo?: TipoFornecedor | "sem"; semEmail?: boolean; inativos?: boolean }) {
   const q = f.q ? `%${f.q.replace(/[%_\\]/g, "\\$&")}%` : null;
   return sql<FornecedorLista[]>`
-    select p.id, p.codigo_erp, p.nome, p.nif, p.email, p.telemovel, p.localidade, p.ativo,
+    select p.id, p.codigo_erp, p.nome, p.nif, p.email, p.telemovel, p.localidade, p.ativo, p.tipos,
            coalesce((select array_agg(ff.familia_codigo order by ff.familia_codigo) from fornecedor_familias ff where ff.fornecedor_id = p.id), '{}') as familias,
            (select count(*)::int from documentos d where d.fornecedor_id = p.id) as n_encomendas
       from fornecedores p
@@ -37,6 +38,7 @@ export async function listarFornecedores(f: { q?: string; familia?: string; semE
        ${f.inativos ? sql`` : sql`and p.ativo`}
        ${q ? sql`and (p.nome ilike ${q} or p.nif ilike ${q} or p.codigo_erp ilike ${q} or p.email ilike ${q})` : sql``}
        ${f.familia ? sql`and exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = p.id and ff.familia_codigo = ${f.familia})` : sql``}
+       ${f.tipo === "sem" ? sql`and p.tipos = '{}'` : f.tipo ? sql`and ${f.tipo} = any(p.tipos)` : sql``}
        ${f.semEmail ? sql`and p.email is null` : sql``}
      order by lower(p.nome) limit 1000`;
 }
@@ -76,6 +78,17 @@ export async function guardarFornecedorBD(id: string | null, d: DadosFornecedor)
     }
     return fid!;
   });
+}
+
+/** Acrescenta ou retira tipos a vários fornecedores de uma vez, sem mexer nos outros tipos que já têm. */
+export async function marcarTiposFornecedoresBD(ids: string[], tipos: TipoFornecedor[], retirar: boolean) {
+  const r = await sql`
+    update fornecedores p set tipos = array(
+             select t.tipo from unnest(array['fse', 'material', 'mao_obra']) with ordinality t(tipo, n)
+              where ${retirar ? sql`t.tipo = any(p.tipos) and t.tipo <> all(${tipos}::text[])` : sql`t.tipo = any(p.tipos) or t.tipo = any(${tipos}::text[])`}
+              order by t.n)
+     where p.id = any(${ids}::uuid[])`;
+  return r.count;
 }
 
 // ---------- Artigos ----------
