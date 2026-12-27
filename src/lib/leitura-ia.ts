@@ -118,6 +118,12 @@ async function pedir<S extends z.ZodType>(f: Ficheiro, esquema: S, sistema: stri
     if (e instanceof Anthropic.APIError && (e.status === 402 || e.type === "billing_error" || /credit balance/i.test(e.message))) {
       throw new ErroApp("A conta da API do Claude está sem saldo. Carregue-a em platform.claude.com → Billing.");
     }
+    // Chave criada com âmbito "Organization": a API recusa (400) sem indicar um workspace.
+    if (e instanceof Anthropic.BadRequestError && /not scoped to a workspace/i.test(e.message)) {
+      throw new ErroApp("A chave da API do Claude não está ligada a um workspace. Crie outra em platform.claude.com, escolhendo um workspace em Scope, e guarde-a em BACKOFFICE → Configurações.");
+    }
+    // O motivo real fica no registo do servidor (a mensagem da API não traz a chave nem o documento).
+    if (e instanceof Anthropic.APIError) console.error("[leitura-ia] a API recusou o pedido:", e.status, e.type, e.message.replaceAll(apiKey, "***").slice(0, 500));
     if (e instanceof Anthropic.BadRequestError) throw new ErroApp("O Claude não conseguiu abrir este ficheiro. Confirme que não está protegido por password.");
     if (e instanceof Anthropic.APIError) throw new ErroApp("A leitura automática falhou. Tente outra vez.");
     throw new ErroApp("Não foi possível contactar o serviço de leitura. Tente outra vez.");
