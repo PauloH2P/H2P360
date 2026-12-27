@@ -59,6 +59,10 @@ export async function obterObra(id: string): Promise<Obra | null> {
   return o ?? null;
 }
 
+export async function guardarPastaObraBD(id: string, link: string) {
+  await sql`update obras set pasta_sharepoint = ${link} where id = ${id}`;
+}
+
 /** Com âmbito "próprio": a obra é sua se for o diretor de obra ou o encarregado. */
 export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao) =>
   pode(q, "obras", acao, o.diretor_obra_id) || pode(q, "obras", acao, o.encarregado_id);

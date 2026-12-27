@@ -13,6 +13,7 @@ import { atualizarEmpresa, criarEmpresa } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { apagarRegisto, criarRegisto, criarRegistosObra, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
+import { pastaOpc } from "@/lib/sharepoint";
 import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
@@ -55,7 +56,7 @@ const esquemaObra = z.object({
   data_adjudicacao: dataOpc, data_inicio: dataOpc, data_fim_prevista: dataOpc, data_fecho: dataOpc,
   valor_adjudicado: valorOpc,
   margem_prevista_pct: z.preprocess(numero, z.number({ error: "Margem inválida." }).min(-100).max(100, "Margem entre -100 e 100 %.").nullable()),
-  pasta_sharepoint: linkOpc,
+  pasta_sharepoint: pastaOpc,
   notas: textoOpc(4000),
 }).refine((o) => o.estado !== "fechada" || o.data_fecho, { message: "Para fechar a obra indique a data de fecho." })
   .refine((o) => !o.data_inicio || !o.data_fim_prevista || o.data_fim_prevista >= o.data_inicio, { message: "O fim previsto é anterior ao início." });

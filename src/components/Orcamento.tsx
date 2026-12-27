@@ -16,7 +16,7 @@ export function CamposOrcamento({ o, numero, hoje, eu, clientes, pessoas }: {
       <Escolha nome="responsavel_id" rotulo="Responsável na H2P" valor={o ? o.responsavel_id : eu} vazio="—" opcoes={opcoesNome(pessoas)} />
       <Campo nome="data_pedido" rotulo="Data do pedido *" type="date" valor={o?.data_pedido ?? hoje} required />
       <Campo nome="data_limite" rotulo="Data limite de entrega" type="date" valor={o?.data_limite} />
-      <Campo nome="pasta_sharepoint" rotulo="Pasta no SharePoint (link)" type="url" valor={o?.pasta_sharepoint} />
+      <Campo nome="pasta_sharepoint" rotulo="Pasta no SharePoint" placeholder="Link do site GESTAO ou caminho C:\…" maxLength={2000} valor={o?.pasta_sharepoint} />
       <div className="col-span-full">
         <label className="rotulo" htmlFor="notas">Notas</label>
         <textarea id="notas" name="notas" defaultValue={o?.notas ?? ""} rows={2} maxLength={4000} className="campo" />

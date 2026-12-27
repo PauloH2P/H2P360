@@ -29,6 +29,7 @@ npm run dev
 | `ALERTA_EMAIL` | Opcional. Recebe alertas críticos (conta bloqueada, CSRF) |
 | `CORS_ORIGENS` | Opcional. Outras origens autorizadas em `/api` |
 | `NIFPT_API_KEY` | Opcional. Chave da API do [NIF.PT](https://www.nif.pt/api/) para preencher clientes e fornecedores a partir do NIF (só no servidor) |
+| `M365_TENANT_ID`, `M365_CLIENT_ID`, `M365_CLIENT_SECRET` | Opcional. Aplicação que cria as pastas das obras no SharePoint; ver [docs/SHAREPOINT.md](docs/SHAREPOINT.md) |
 
 ## Base de dados
 

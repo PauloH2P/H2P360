@@ -35,7 +35,7 @@ export const obterOrcamento = async (id: string) => (eUuid(id) ? (await listarOr
 
 /** O orçamento que deu origem à obra, se houver. */
 export const orcamentoDaObra = async (obraId: string) =>
-  (await sql<{ id: string; numero: string }[]>`select id, numero from orcamentos where obra_id = ${obraId} limit 1`)[0] ?? null;
+  (await sql<{ id: string; numero: string; pasta_sharepoint: string | null }[]>`select id, numero, pasta_sharepoint from orcamentos where obra_id = ${obraId} limit 1`)[0] ?? null;
 
 export type Versao = { id: string; versao: number; valor: number | null; seco: number | null; data_envio: string | null; adjudicada: boolean; notas: string | null; autor: string | null };
 export const versoesDe = (orcamentoId: string) => sql<Versao[]>`
