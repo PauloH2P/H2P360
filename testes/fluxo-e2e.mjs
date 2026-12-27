@@ -83,9 +83,12 @@ await teste("Orçamento: criar, valores da R0, nova versão R1", async () => {
   await prod.fill("#nome", "Escola Nova"); await prod.selectOption("#cliente_id", cli.id); await prod.fill("#pedido_por", "Eng. Silva");
   await prod.click("button:has-text('Criar orçamento')"); await prod.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/);
   orc = prod.url().split("/").pop();
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+  assert(await prod.inputValue("#data_envio") === hoje, "data de envio da R0 pré-preenchida com hoje");
   await prod.fill("#data_envio", "2026-12-20"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Indique o valor antes");
   await prod.fill("#valor", "10000"); await prod.fill("#seco", "8000"); await prod.click("button:has-text('Guardar versão')"); await ok(prod, "Versão guardada.");
   await prod.click("button:has-text('Criar versão R1')"); await prod.click("button:has-text('Sim, criar versão')"); await ok(prod, "Valores da versão R1");
+  assert(await prod.inputValue("#data_envio") === hoje, "data de envio da R1 pré-preenchida com hoje");
   await prod.fill("#valor", "9500,50"); await prod.fill("#data_envio", "2026-12-21"); await prod.click("button:has-text('Guardar versão')");
   await prod.waitForSelector("td:has-text('9500,50'), td:has-text('9 500,50'), td:has-text('9 500,50')");
   await prod.goto(`${BASE}/orcamentos`);
