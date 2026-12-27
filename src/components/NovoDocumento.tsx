@@ -40,7 +40,7 @@ function Campo({ id, rotulo, children, largo }: { id: string; rotulo: string; ch
 }
 
 /** Campo de pesquisa: escreve-se parte do nome e escolhe-se da lista; o id vai num campo escondido. */
-function Pesquisa({ id, name, opcoes, valor, onChange, required, placeholder }: {
+export function Pesquisa({ id, name, opcoes, valor, onChange, required, placeholder }: {
   id: string; name: string; opcoes: { id: string; rotulo: string }[]; valor: string; onChange: (id: string) => void; required?: boolean; placeholder?: string;
 }) {
   const atual = opcoes.find((o) => o.id === valor)?.rotulo ?? "";

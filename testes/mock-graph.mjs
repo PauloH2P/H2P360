@@ -3,7 +3,11 @@
 // GET /estado mostra as pastas e as cópias; POST /modo {"modo":"falha"|"lento"|""} muda o resultado da próxima cópia.
 import http from "node:http";
 const SITE = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados";
-const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO"]);
+const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO",
+  "2_PRODUCAO/2.1_IE/IE117 - SPARK/07.QAS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/07.QAS/71_DOCUMENTAÇÃO",
+  "3_QAS", "3_QAS/3.4_SUBEMPREITEIROS", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores/Lucas_Metzner",
+  "3_QAS/3.2_RH", "3_QAS/3.2_RH/322_TRABALHADORES", "3_QAS/3.2_RH/322_TRABALHADORES/H2P", "3_QAS/3.2_RH/322_TRABALHADORES/H2P/026_Colab_Teste"]);
+const ficheiros = [];
 const copias = [];
 let modo = "";
 const id = (c) => Buffer.from(c).toString("base64url");
@@ -12,7 +16,7 @@ http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
     const u = new URL(req.url, "http://localhost:4011"), p = decodeURIComponent(u.pathname);
     const r = (s, d, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(d)); };
-    if (p === "/estado") return r(200, { pastas: [...pastas], copias });
+    if (p === "/estado") return r(200, { pastas: [...pastas], copias, ficheiros });
     if (p === "/modo") { modo = JSON.parse(b).modo; return r(200, {}); }
     if (p.endsWith("/oauth2/v2.0/token")) {
       const f = new URLSearchParams(b);
@@ -28,6 +32,15 @@ http.createServer((req, res) => {
     }
     if (req.headers.authorization !== "Bearer tok") return r(401, { error: { code: "InvalidAuthenticationToken" } });
     if (p === "/v1.0/sites/h2plusenergy.sharepoint.com:/sites/GESTAO:/drive") return r(200, { id: "drv" });
+    const env = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+):\/content$/);
+    if (env && req.method === "PUT") {
+      if (modo === "recusa") { modo = ""; return r(403, { error: { code: "accessDenied" } }); }
+      let c = env[1];
+      if (ficheiros.some((x) => x.caminho === c)) { if (u.searchParams.get("@microsoft.graph.conflictBehavior") !== "rename") return r(409, {}); c = c.replace(/(\.\w+)$/, " 1$1"); }
+      const partes = c.split("/"); for (let i = 1; i < partes.length; i++) pastas.add(partes.slice(0, i).join("/"));
+      ficheiros.push({ caminho: c, tipo: req.headers["content-type"], bytes: b.length });
+      return r(201, { id: id(c), name: partes.at(-1), file: {}, webUrl: `${SITE}/${c.split("/").map(encodeURIComponent).join("/")}` });
+    }
     const f = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+?)(:\/children)?$/);
     if (f) {
       if (!pastas.has(f[1])) return r(404, { error: { code: "itemNotFound" } });

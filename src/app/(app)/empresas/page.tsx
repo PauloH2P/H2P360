@@ -13,6 +13,7 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
   const verH2P = podeTodos(s, "utilizadores", "ver");
   const verFrota = podeTodos(s, "frota", "ver");
   const verFerramentas = podeTodos(s, "equipamentos", "ver");
+  const juntarDocs = podeTodos(s, "qas", "criar");
   // A pesquisa procura empresas e trabalhadores, por isso filtra-se depois de juntar os dois.
   const todas = await listarEmpresas("subempreiteiro", { inativas });
   const trabs = await trabalhadoresDasEmpresas(todas.filter((e) => !e.e_propria || verH2P).map((e) => e.id));
@@ -48,10 +49,11 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
           </summary>
           <div className="mt-3 space-y-3">
             <Link href={`/empresas/${e.id}`} className="text-sm text-brand-ink hover:underline">Abrir ficha da empresa, documentos e novo trabalhador</Link>
+            {juntarDocs && !e.e_propria && <Link href={`/documentos?para=subempreiteiro:${e.id}`} className="ml-4 text-sm text-brand-ink hover:underline">Juntar documentos da empresa</Link>}
             {seus.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="tabela">
-                  <thead><tr><th>Trabalhador</th><th>Categoria</th><th>Utilizador da plataforma</th>{verFrota && <th>Viatura</th>}{verFerramentas && <th>Ferramentas</th>}<th>Documentos</th></tr></thead>
+                  <thead><tr><th>Trabalhador</th><th>Categoria</th><th>Utilizador da plataforma</th>{verFrota && <th>Viatura</th>}{verFerramentas && <th>Ferramentas</th>}<th>Documentos</th>{juntarDocs && <th />}</tr></thead>
                   <tbody>
                     {seus.map((t) => (
                       <tr key={t.id}>
@@ -61,6 +63,7 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
                         {verFrota && <td className="font-mono text-xs">{t.viaturas.join(", ") || "—"}</td>}
                         {verFerramentas && <td className="text-xs">{t.n_ferramentas ? <Link href={`/ferramentas?com=${t.id}`} className="text-brand-ink hover:underline">{t.n_ferramentas}</Link> : "—"}</td>}
                         <td>{t.docs_expirados ? <Pilula cor="mau">{t.docs_expirados} expirados</Pilula> : <span className="text-xs text-muted">Sem expirados</span>}</td>
+                        {juntarDocs && <td><Link href={`/documentos?para=trabalhador:${t.id}`} className="whitespace-nowrap text-xs text-brand-ink hover:underline">Juntar documentos</Link></td>}
                       </tr>
                     ))}
                   </tbody>

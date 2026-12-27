@@ -8,7 +8,15 @@ http.createServer((req, res) => {
     if (req.url === "/ultimo") { res.end(JSON.stringify(ultimo)); return; }
     ultimo = { url: req.url, headers: req.headers, body: JSON.parse(b || "{}") };
     const mapa = b.includes("Linhas do mapa (n | artigo");
-    const leitura = mapa ? {
+    // Documentos QAS: o "PDF" de teste traz a leitura em JSON depois do cabeçalho; sem JSON, simula conta sem saldo.
+    const qas = b.includes("Tipos de documento (código");
+    const doQas = qas && Buffer.from(ultimo.body.messages[0].content[0].source.data, "base64").toString().split("\n")[1];
+    if (qas && !doQas?.startsWith("{")) {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }));
+    }
+    const leitura = qas ? { de_quem: null, tipo_codigo: null, trabalhador_nome: null, trabalhador_nif: null, empresa_nome: null, empresa_nif: null, obra: null,
+      descricao: null, data_emissao: null, data_validade: null, avisos: [], ...JSON.parse(doQas) } : mapa ? {
       fornecedor_nome: "CABOS SUL", fornecedor_nif: null, numero_documento: "S-12", total_sem_iva: 370, observacoes: "Entrega 5 dias",
       linhas: [{ n: 1, preco_unitario: 1.3 }, { n: 2, preco_unitario: 4.8 }, { n: 99, preco_unitario: 1 }], sem_correspondencia: ["Portes"], avisos: ["Confirmar marca."],
     } : {

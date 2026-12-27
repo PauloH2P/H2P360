@@ -6,7 +6,9 @@ import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { obrasDoTrabalhador } from "@/lib/dados/obras";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA } from "@/lib/obras";
-import { FormDocumento } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
 import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
@@ -34,6 +36,8 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
     editar ? empresasDeTrabalhadores() : [],
   ]);
   const voltar = podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
+
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -109,7 +113,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           </p>
         )}
         <TabelaDocumentos docs={docs} apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && <div className="cartao">
