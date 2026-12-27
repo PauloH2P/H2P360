@@ -31,6 +31,8 @@ const esquema = z.object({
   M365_CLIENT_SECRET: z.string().max(500).optional(),
   /** Só para testes: endereço que substitui os da Microsoft. */
   M365_URL_TESTE: z.url().optional(),
+  /** Só para testes: endereço aceite além dos do TOConline. */
+  TOCONLINE_URL_TESTE: z.url().optional(),
 });
 
 export type Env = z.infer<typeof esquema>;

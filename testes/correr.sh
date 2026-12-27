@@ -14,13 +14,15 @@ for s in "${SUITES[@]}"; do
 done
 node testes/mock-claude.mjs >/dev/null 2>&1 & mock=$!
 node testes/mock-graph.mjs >/dev/null 2>&1 & graph=$!
-trap 'kill $mock $graph 2>/dev/null' EXIT
+node testes/mock-toconline.mjs >/dev/null 2>&1 & toc=$!
+trap 'kill $mock $graph $toc 2>/dev/null' EXIT
 
 uma() {
   local s=$1 p=$2 bd=$3 r=0 n
   export DATABASE_URL="postgres://h2p360_app:teste_local@localhost:$PGPORT/$bd" APP_URL="http://localhost:$p" PORT=$p
   [[ $s == *novo-documento* || $s == *fluxo* ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
   [[ $s == sharepoint ]] && export M365_URL_TESTE=http://localhost:4011 M365_TENANT_ID=inquilino M365_CLIENT_ID=app M365_CLIENT_SECRET=segredo-teste
+  [[ $s == *tabelas* ]] && export TOCONLINE_URL_TESTE=http://localhost:4012
   [[ $s == nif ]] && export NIFPT_API_KEY=chave-de-teste
   node node_modules/next/dist/bin/next start >"$LOGS/$s.next.log" 2>&1 & n=$!
   for _ in $(seq 60); do curl -so /dev/null "http://localhost:$p/login" && break; sleep 0.5; done
@@ -33,7 +35,7 @@ uma() {
 porta=3100; falhou=0; pids=()
 for s in "${SUITES[@]}"; do
   porta=$((porta + 1))
-  while [ "$(jobs -rp | grep -vcE "^($mock|$graph)$")" -ge 4 ]; do sleep 0.5; done
+  while [ "$(jobs -rp | grep -vcE "^($mock|$graph|$toc)$")" -ge 4 ]; do sleep 0.5; done
   uma "$s" "$porta" "$(nome_bd "$s")" & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || falhou=1; done

@@ -14,6 +14,8 @@ import {
 import { lerTiposFornecedor } from "@/lib/compras";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
 import { caminhoNaBiblioteca } from "@/lib/sharepoint";
+import { enderecoTOConline } from "@/lib/toconline";
+import { env } from "@/lib/env";
 import { guardarEmailPadraoBD } from "@/lib/dados/emails";
 import { eCodigoEmail } from "@/lib/emails";
 import type { Resultado } from "./acoes";
@@ -262,6 +264,9 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
   if (CONFIGURACOES[chave].segredo && /\s/.test(bruto)) return { erro: "Isto não parece uma chave: tem espaços. Copie só a chave e cole outra vez." };
   if ((chave === "pasta_obras" || chave === "pasta_modelo_obra") && bruto && !caminhoNaBiblioteca(bruto)) {
     return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+  }
+  if ((chave === "toconline_oauth_url" || chave === "toconline_api_url") && bruto && !enderecoTOConline(bruto, env().TOCONLINE_URL_TESTE)) {
+    return { erro: "O endereço tem de começar por https:// e ser de toconline.pt." };
   }
   try {
     await guardarConfiguracaoBD(chave, limpar ? null : bruto || null, s.colaborador.id);

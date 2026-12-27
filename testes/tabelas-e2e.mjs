@@ -123,6 +123,26 @@ await teste("Configurações: pasta visível, chave NIF.PT nunca volta ao browse
   assert(c2.valor === null, "não removeu");
 });
 
+await teste("TOConline: credenciais guardadas, segredo fora do browser e teste de ligação que só lê", async () => {
+  await admin.goto(`${BASE}/configuracoes`);
+  const guardar = async (k, v, msg = "Guardada.") => {
+    const f = admin.locator(`form:has(#c-toconline_${k})`);
+    await admin.fill(`#c-toconline_${k}`, v); await f.locator("button").first().click(); await f.locator(`text=${msg}`).waitFor({ timeout: 8000 });
+  };
+  const testar = async (msg) => { await admin.click("button:has-text('Testar ligação ao TOConline')"); await ok(admin, msg); };
+  await testar("Faltam dados do TOConline");
+  await guardar("oauth_url", "https://toconline.pt.exemplo.com/oauth", "ser de toconline.pt");
+  await guardar("client_id", "cliente-teste"); await guardar("client_secret", "errado");
+  await guardar("oauth_url", "http://localhost:4012/oauth"); await guardar("api_url", "http://localhost:4012");
+  await testar("O TOConline recusou o segredo");
+  await guardar("client_secret", "segredo-toc");
+  await testar("Séries de guias de transporte (GT): OBRAS26.");
+  if (process.env.SHOTS) await admin.locator("section:has(#c-toconline_client_id)").screenshot({ path: `${process.env.SHOTS}/toconline.png` });
+  await guardar("client_id", "outro"); await testar("não aceitou o client_id");
+  await admin.reload();
+  assert(!(await admin.content()).includes("segredo-toc"), "o segredo aparece no browser");
+});
+
 await teste("Obra guarda o código postal", async () => {
   await db`insert into empresas (nome, nif, e_cliente) values ('Cliente Tabelas SA', '503504564', true) on conflict do nothing`;
   await db`insert into obras (codigo, nome, estado, localidade, cliente_id, diretor_obra_id)
