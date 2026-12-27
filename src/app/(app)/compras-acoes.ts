@@ -270,6 +270,7 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
     const existe = await sharepointConfigurado().then((l) => (l ? existePasta(caminho) : true)).catch(() => true);
     if (!existe) return { erro: `A pasta «${caminho}» não existe no site GESTAO.` };
   }
+  if (chave.startsWith("impressao_email") && bruto && !z.email().safeParse(bruto).success) return { erro: "Email inválido." };
   if ((chave === "toconline_oauth_url" || chave === "toconline_api_url") && bruto && !enderecoTOConline(bruto, env().TOCONLINE_URL_TESTE)) {
     return { erro: "O endereço tem de começar por https:// e ser de toconline.pt." };
   }
