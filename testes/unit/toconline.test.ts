@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enderecoTOConline, lerSeries, urlRecurso } from "@/lib/toconline";
+import { enderecoTOConline, lerAutorizacao, lerSeries, urlRecurso } from "@/lib/toconline";
 
 describe("TOConline", () => {
   it("só aceita endereços https de toconline.pt", () => {
@@ -18,5 +18,11 @@ describe("TOConline", () => {
     expect(lerSeries({ data: [{ id: "1", attributes: { document_type: "GT", prefix: "2026", active: true } }, { attributes: { document_type: "FT", prefix: "V", active: false } }] })).toEqual([{ tipo: "GT", nome: "2026" }]);
     expect(lerSeries([{ document_type: "FT", prefix: "2026" }])).toEqual([{ tipo: "FT", nome: "2026" }]);
     expect(lerSeries({ errors: [] })).toBeNull();
+  });
+  it("tira o código ou o motivo da recusa do reencaminhamento", () => {
+    const b = "https://app14.toconline.pt/oauth";
+    expect(lerAutorizacao("http://127.0.0.1:4080/oauth/callback?code=abc", b)).toEqual({ codigo: "abc", erro: null });
+    expect(lerAutorizacao("/erro?error=redirect_uri_mismatch%0A1", b)).toEqual({ codigo: null, erro: "redirect_uri_mismatch" });
+    expect(lerAutorizacao(null, b)).toEqual({ codigo: null, erro: null });
   });
 });

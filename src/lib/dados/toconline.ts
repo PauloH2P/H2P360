@@ -1,13 +1,16 @@
 import "server-only";
 import { env } from "@/lib/env";
-import { enderecoTOConline, lerSeries, urlRecurso, type SerieTOConline } from "@/lib/toconline";
+import { enderecoTOConline, lerAutorizacao, lerSeries, urlRecurso, type SerieTOConline } from "@/lib/toconline";
 import { ErroApp } from "./erros";
 import { lerConfiguracao } from "./tabelas";
 
 // Ligação à API do TOConline (OAuth 2, âmbito commercial). O segredo e os tokens nunca saem do servidor nem vão para os registos.
 
-/** Endereço de retorno que o TOConline regista por omissão. Só se lê o código da resposta; nunca se segue o endereço. */
-const RETORNO = "https://oauth.pstmn.io/v1/callback";
+/**
+ * O endereço de retorno tem de ser o registado em «Dados API»: o do Postman.json da H2P ou o que o TOConline põe por omissão.
+ * Só se lê o código da resposta; nunca se segue o endereço.
+ */
+const RETORNOS = ["http://127.0.0.1:4080/oauth/callback", "https://oauth.pstmn.io/v1/callback"];
 
 type Credenciais = { client: string; segredo: string; oauth: string; api: string };
 
@@ -36,13 +39,15 @@ async function obterToken(c: Credenciais): Promise<string> {
   const chave = JSON.stringify(c);
   if (token?.chave === chave && token.expira > Date.now() + 60_000) return token.valor;
   // 1.º passo: o código vem no endereço para onde o TOConline reencaminha.
-  const auth = await pedir(`${c.oauth}/auth?${new URLSearchParams({ client_id: c.client, redirect_uri: RETORNO, response_type: "code", scope: "commercial" })}`);
   let codigo: string | null = null;
-  try { codigo = new URL(auth.headers.get("location") ?? "", c.oauth).searchParams.get("code"); } catch { /* fica null */ }
-  if (!codigo) {
-    console.error("[toconline] autorização sem código:", auth.status);
-    throw new ErroApp("O TOConline não aceitou o client_id. Confirme-o, e também o endereço OAuth.");
+  for (const retorno of RETORNOS) {
+    const auth = await pedir(`${c.oauth}/auth?${new URLSearchParams({ client_id: c.client, redirect_uri: retorno, response_type: "code", scope: "commercial" })}`);
+    const r = lerAutorizacao(auth.headers.get("location"), c.oauth);
+    codigo = r.codigo;
+    if (codigo) break;
+    console.error("[toconline] autorização sem código:", auth.status, new URL(retorno).host, r.erro ?? "sem erro indicado");
   }
+  if (!codigo) throw new ErroApp("O TOConline não autorizou a ligação. Confirme o client_id, o endereço OAuth e o endereço de retorno (redirect) nos Dados API.");
   // 2.º passo: troca o código pelo token (4 horas).
   const r = await pedir(`${c.oauth}/token`, {
     method: "POST",

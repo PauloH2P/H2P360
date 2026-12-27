@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Simula o login e as séries do TOConline (porta 4012). Uso: TOCONLINE_URL_TESTE=http://localhost:4012
 import http from "node:http";
+const RETORNO = process.env.RETORNO ?? "https://oauth.pstmn.io/v1/callback"; // o 2.º que a app tenta
 http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
     const u = new URL(req.url, "http://localhost:4012");
     const r = (s, d, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(d)); };
     if (u.pathname === "/oauth/auth") {
+      // Como na conta da H2P: outro endereço de retorno dá 302 com erro e sem código.
+      if (u.searchParams.get("redirect_uri") !== RETORNO) return r(302, {}, { location: "/oauth/erro?error=redirect_uri_mismatch" });
       return u.searchParams.get("client_id") === "cliente-teste" && u.searchParams.get("scope") === "commercial"
         ? r(302, {}, { location: `${u.searchParams.get("redirect_uri")}?code=codigo-1` }) : r(400, { error: "invalid_client" });
     }
