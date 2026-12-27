@@ -9,7 +9,7 @@ import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
 import {
   adicionarLinhaBD, anularDocBD, atualizarDocBD, atualizarLinhaBD, criarDocBD, duplicarDocBD, fecharDocBD, guardarSerieBD, guardarTipoBD,
-  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, removerLinhaBD,
+  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, registarCodigoAtBD, removerLinhaBD,
 } from "@/lib/dados/docs";
 import { listaObras } from "@/lib/dados/compras";
 import {
@@ -67,21 +67,37 @@ const esquemaCabecalho = z.object({
   observacoes: textoOpc(4000),
 });
 
+/** Campos só das guias de transporte; nos outros tipos vêm vazios e são ignorados. */
+const esquemaGuia = z.object({
+  morada_carga_id: uuidOpc,
+  inicio_transporte: z.preprocess((v) => v || null, z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, "Início do transporte inválido.").nullable()),
+  matricula: textoOpc(15).transform((m) => m?.toUpperCase() ?? null),
+});
+
+/** Código que a AT deu à guia. Vazio limpa o que estava. */
+export async function registarCodigoAt(_: Resultado, fd: FormData): Promise<Resultado> {
+  const codigo = String(fd.get("at_codigo") ?? "").replace(/\s/g, "") || null;
+  if (codigo && !/^[A-Za-z0-9-]{4,40}$/.test(codigo)) return { erro: "Código da AT inválido: só letras, números e hífen." };
+  return noDoc(fd, (s, id) => registarCodigoAtBD(s, id, codigo), codigo ? "Código da AT guardado." : "Código da AT removido.");
+}
+
 export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await getSessao();
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaCabecalho, fd);
   if (!v.ok) return { erro: v.erro };
+  const g = lerForm(esquemaGuia, fd);
+  if (!g.ok) return { erro: g.erro };
   const { id, ...d } = v.dados;
   let novo: string;
   try {
     if (id) {
-      await atualizarDocBD(s, id, d);
+      await atualizarDocBD(s, id, d, g.dados);
       revalidatePath(`/documentos-emitidos/${id}`);
       return { ok: "Documento guardado." };
     }
-    novo = await criarDocBD(s, d);
+    novo = await criarDocBD(s, d, [], g.dados);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
@@ -193,6 +209,8 @@ export async function criarDocumentoCompleto(_: Resultado, fd: FormData): Promis
   if (lim) return lim;
   const v = lerForm(esquemaCabecalho, fd);
   if (!v.ok) return { erro: v.erro };
+  const g = lerForm(esquemaGuia, fd);
+  if (!g.ok) return { erro: g.erro };
   // Um documento novo nunca traz id.
   const { id: _semId, ...d } = v.dados; // eslint-disable-line @typescript-eslint/no-unused-vars
   if (!d.responsavel_id) return { erro: "Escolha o responsável da obra." };
@@ -207,7 +225,7 @@ export async function criarDocumentoCompleto(_: Resultado, fd: FormData): Promis
   if (!linhas.length) return { erro: "Acrescente pelo menos uma linha com designação e quantidade." };
   let novo: string;
   try {
-    novo = await criarDocBD(s, d, linhas);
+    novo = await criarDocBD(s, d, linhas, g.dados);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }

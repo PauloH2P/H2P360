@@ -5,7 +5,7 @@ import type { Resultado } from "@/app/(app)/acoes";
 import { criarDocumentoCompleto, lerFicheiroDocumento, linhasExcelNovo, type ResultadoLeitura } from "@/app/(app)/docs-acoes";
 import { EXTENSOES_LEITURA, MAX_BYTES_LEITURA, seriePara, totaisDoc, totalLinha } from "@/lib/documentos";
 import { euro, pct } from "@/lib/compras";
-import type { SerieOpcao, TipoOpcao } from "@/components/FormsDocs";
+import { CamposTransporte, type SerieOpcao, type TipoOpcao } from "@/components/FormsDocs";
 
 // Ecrã "Novo documento": cabeçalho, linhas editáveis e totais num só formulário.
 // O número, o utilizador e a data/hora são registados no servidor ao guardar.
@@ -65,10 +65,10 @@ export function Pesquisa({ id, name, opcoes, valor, onChange, required, placehol
   );
 }
 
-export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, moradas, responsaveis, artigos, unidades, inicial, leituraAtiva }: {
+export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, moradas, responsaveis, artigos, unidades, inicial, leituraAtiva, matriculas }: {
   tipos: TipoOpcao[]; series: SerieOpcao[]; obras: { id: string; codigo: string; nome: string }[]; fornecedores: Opcao[]; clientes: Opcao[];
   moradas: { id: string; descricao: string; obra_id: string | null }[]; responsaveis: Opcao[]; artigos: Artigo[]; unidades: string[];
-  inicial?: { tipo?: string; obra?: string; fornecedor?: string; eu?: string }; leituraAtiva: boolean;
+  inicial?: { tipo?: string; obra?: string; fornecedor?: string; eu?: string }; leituraAtiva: boolean; matriculas: string[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(criarDocumentoCompleto, {});
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -78,6 +78,7 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
   const [fornecedorId, setFornecedorId] = useState(inicial?.fornecedor ?? "");
   const [clienteId, setClienteId] = useState("");
   const [moradaId, setMoradaId] = useState("");
+  const [cargaId, setCargaId] = useState("");
   const [respId, setRespId] = useState(inicial?.eu ?? "");
   const [obs, setObs] = useState("");
   const [ivaPadrao, setIvaPadrao] = useState("23");
@@ -258,6 +259,15 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
         <Campo id="obra" rotulo="Obra *">
           <Pesquisa id="obra" name="obra_id" opcoes={opObras} valor={obraId} onChange={(v) => { setObraId(v); setMoradaId(""); }} required placeholder="Código ou nome da obra…" />
         </Campo>
+        {tipo?.natureza === "transporte" && (
+          <>
+            <Campo id="morada_carga" rotulo="Morada de carga *">
+              <Pesquisa id="morada_carga" name="morada_carga_id" opcoes={moradas.map((m) => ({ id: m.id, rotulo: m.descricao }))} valor={cargaId} onChange={setCargaId} required
+                placeholder={moradas.length ? "Escreva para pesquisar…" : "Crie primeiro a morada em Moradas de Descarga"} />
+            </Campo>
+            <CamposTransporte matriculas={matriculas} />
+          </>
+        )}
         <Campo id="morada" rotulo={`Morada de descarga${tipo?.obriga_morada_descarga ? " *" : ""}`}>
           <Pesquisa id="morada" name="morada_descarga_id" opcoes={opMoradas} valor={moradaId} onChange={setMoradaId} required={tipo?.obriga_morada_descarga} placeholder={opMoradas.length ? "Escreva para pesquisar…" : "Sem moradas para esta obra"} />
         </Campo>

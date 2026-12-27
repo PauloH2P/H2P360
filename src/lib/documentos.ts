@@ -8,6 +8,7 @@ export const NATUREZAS = {
   encomenda: "Encomenda",
   guia: "Guia de receção",
   fatura: "Fatura de compra",
+  transporte: "Guia de transporte",
   outro: "Outro",
 } as const;
 export type Natureza = keyof typeof NATUREZAS;
@@ -29,6 +30,7 @@ export const ORIGENS: Record<Natureza, Natureza[]> = {
   encomenda: ["requisicao", "cotacao"],
   guia: ["encomenda"],
   fatura: ["encomenda", "guia"],
+  transporte: ["requisicao"], // material do armazém que satisfaz o pedido da obra
   outro: ["requisicao", "cotacao", "encomenda", "guia", "fatura", "outro"],
 };
 export const origensDe = (natureza: string): Natureza[] => (eNatureza(natureza) ? ORIGENS[natureza] : []);
@@ -226,3 +228,13 @@ export function encontrarEntidade<T extends { id: string; nome: string; nif?: st
   const parecidos = lista.filter((x) => { const c = nomeComparavel(x.nome); return c.length >= 5 && (c.includes(alvo) || alvo.includes(c)); });
   return parecidos.length === 1 ? parecidos[0] : null;
 }
+
+/** "2026-12-28T08:30" (hora de Portugal, sem fuso) → "28/12/2026 às 08:30". */
+export function dataHoraLocal(v: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]} às ${m[4]}` : null;
+}
+
+/** Morada numa só linha, ou null se não houver. */
+export const linhaMorada = (m: { descricao: string; morada: string | null; codigo_postal: string | null; localidade: string | null } | null | undefined) =>
+  m ? [m.descricao, m.morada, [m.codigo_postal, m.localidade].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : null;

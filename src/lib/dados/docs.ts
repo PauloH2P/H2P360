@@ -80,7 +80,7 @@ export type DocLista = {
   id: string; numero: number; data: string; estado: string; serie: string; tipo_id: string; tipo_codigo: string | null; tipo_nome: string;
   natureza: string; obra_id: string; obra_codigo: string; obra_nome: string; entidade: string | null; fornecedor_id: string | null;
   cliente_id: string | null; total_liquido: number; total_iva: number; n_linhas: number; criado_por: string | null; responsavel_id: string | null;
-  autor: string | null; responsavel: string | null; pendentes: number;
+  autor: string | null; responsavel: string | null; pendentes: number; at_codigo: string | null;
 };
 
 export type FiltroDocs = {
@@ -94,7 +94,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
     select d.id, d.numero, d.data, d.estado, s.nome as serie, c.id as tipo_id, c.codigo as tipo_codigo, c.nome as tipo_nome, c.natureza,
            o.id as obra_id, o.codigo as obra_codigo, o.nome as obra_nome, coalesce(p.nome, cl.nome) as entidade, d.fornecedor_id, d.cliente_id,
            t.total_liquido::float8 as total_liquido, t.total_iva::float8 as total_iva, t.n_linhas, d.criado_por, d.responsavel_id,
-           a.nome as autor, r.nome as responsavel,
+           a.nome as autor, r.nome as responsavel, gt.at_codigo,
            (select count(*)::int from documentos_linhas l join documentos_linhas_estado e on e.linha_id = l.id
              where l.documento_id = d.id and l.quantidade > e.qtd_satisfeita) as pendentes
       from documentos d
@@ -106,6 +106,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
       left join empresas cl on cl.id = d.cliente_id
       left join colaboradores a on a.id = d.criado_por
       left join colaboradores r on r.id = d.responsavel_id
+      left join guias_transporte gt on gt.documento_id = d.id
      where ${visiveis(eu)}
        ${f.id ? sql`and d.id = ${f.id}` : sql``}
        ${f.natureza ? sql`and c.natureza = ${f.natureza}` : sql``}
@@ -117,7 +118,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
        ${f.de ? sql`and d.data >= ${f.de}` : sql``}
        ${f.ate ? sql`and d.data <= ${f.ate}` : sql``}
        ${q ? sql`and (o.codigo ilike ${q} or o.nome ilike ${q} or p.nome ilike ${q} or cl.nome ilike ${q} or d.observacoes ilike ${q}
-                      or (c.codigo || ' ' || s.nome || '/' || lpad(d.numero::text, 4, '0')) ilike ${q})` : sql``}
+                      or (c.codigo || ' ' || s.nome || '/' || lpad(d.numero::text, 4, '0')) ilike ${q} or gt.at_codigo ilike ${q})` : sql``}
      order by d.data desc, d.created_at desc limit ${f.limite ?? 1000}`;
 }
 
@@ -212,6 +213,46 @@ export async function linhasPendentes(eu: Quem, docId: string) {
   return r.map((l) => ({ ...l, qtd_pendente: pendente(l.quantidade, l.qtd_satisfeita) }));
 }
 
+// ---------- Guias de transporte ----------
+
+/** inicio_transporte: "2026-12-28T08:30", hora de Portugal. */
+export type DadosGuia = { morada_carga_id: string | null; inicio_transporte: string | null; matricula: string | null };
+type Local = { descricao: string; morada: string | null; codigo_postal: string | null; localidade: string | null };
+export type Guia = DadosGuia & {
+  carga: Local | null; at_codigo: string | null; at_registado_em: string | null; at_autor: string | null;
+  /** A H2P, que é quem envia e quem recebe. */
+  empresa: { nome: string; nif: string | null; morada: string | null; codigo_postal: string | null; localidade: string | null } | null;
+};
+
+/** Dados de transporte de um documento já verificado com obterDoc. */
+export async function obterGuia(documentoId: string): Promise<Guia | null> {
+  const [g] = await sql<Guia[]>`
+    select g.morada_carga_id, to_char(g.inicio_transporte, 'YYYY-MM-DD"T"HH24:MI') as inicio_transporte, g.matricula, g.at_codigo, g.at_registado_em, a.nome as at_autor,
+           case when m.id is null then null else json_build_object('descricao', m.descricao, 'morada', m.morada, 'codigo_postal', m.codigo_postal, 'localidade', m.localidade) end as carga,
+           (select json_build_object('nome', e.nome, 'nif', e.nif, 'morada', e.morada, 'codigo_postal', e.codigo_postal, 'localidade', e.localidade) from empresas e where e.e_propria) as empresa
+      from guias_transporte g left join moradas_carga_descarga m on m.id = g.morada_carga_id left join colaboradores a on a.id = g.at_registado_por
+     where g.documento_id = ${documentoId}`;
+  return g ?? null;
+}
+
+async function gravarGuia(tx: Tx, id: string, g: DadosGuia, data: string) {
+  if (g.inicio_transporte && g.inicio_transporte.slice(0, 10) < String(data).slice(0, 10)) throw new ErroApp("O início do transporte não pode ser antes da data da guia.");
+  await tx`insert into guias_transporte (documento_id, morada_carga_id, inicio_transporte, matricula)
+           values (${id}, ${g.morada_carga_id}, ${g.inicio_transporte}::text::timestamp, ${g.matricula})
+           on conflict (documento_id) do update set morada_carga_id = excluded.morada_carga_id, inicio_transporte = excluded.inicio_transporte, matricula = excluded.matricula`;
+}
+
+/** Guarda (ou limpa) o código que a AT deu à guia. Só com a guia fechada, para o código corresponder ao que foi comunicado. */
+export async function registarCodigoAtBD(eu: Quem, id: string, codigo: string | null) {
+  await sql.begin(async (tx) => {
+    const d = await exigirDoc(tx, eu, id, "editar", false);
+    if (d.natureza !== "transporte") throw new ErroApp("Só as guias de transporte têm código da AT.");
+    if (d.estado !== "fechado") throw new ErroApp("Feche a guia antes de registar o código da AT.");
+    await tx`update guias_transporte set at_codigo = ${codigo}, at_registado_em = ${codigo ? tx`now()` : null}, at_registado_por = ${codigo ? eu.colaborador.id : null}
+              where documento_id = ${id}`;
+  });
+}
+
 export type DadosCabecalho = {
   tipo_documento_id: string; serie_id: string; data: string | null; obra_id: string; cliente_id: string | null; fornecedor_id: string | null;
   morada_descarga_id: string | null; responsavel_id: string | null; observacoes: string | null;
@@ -238,7 +279,7 @@ async function validarCabecalho(tx: Tx, d: DadosCabecalho): Promise<{ tipo: Tipo
   return { tipo, dados };
 }
 
-export async function criarDocBD(eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = []): Promise<string> {
+export async function criarDocBD(eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = [], guia?: DadosGuia): Promise<string> {
   return sql.begin(async (tx) => {
     const { tipo, dados } = await validarCabecalho(tx, d);
     if (!tipo.ativo) throw new ErroApp("Este tipo de documento está inativo.");
@@ -250,6 +291,7 @@ export async function criarDocBD(eu: Quem, d: DadosCabecalho, linhas: DadosLinha
     const [{ n }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int + 1 as n from documentos where tipo_documento_id = ${tipo.id} and serie_id = ${d.serie_id}`;
     const [r] = await tx<{ id: string }[]>`
       insert into documentos ${tx({ ...dados, data: dados.data ?? hoje(), numero: n, criado_por: eu.colaborador.id })} returning id`;
+    if (tipo.natureza === "transporte") await gravarGuia(tx, r.id, guia ?? { morada_carga_id: null, inicio_transporte: null, matricula: null }, dados.data ?? hoje());
     if (linhas.length) {
       const rows = (await resolverLinhas(tx, linhas)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
       for (let i = 0; i < rows.length; i += 200) await tx`insert into documentos_linhas ${tx(rows.slice(i, i + 200))}`;
@@ -298,7 +340,7 @@ async function exigirDoc(tx: Tx, eu: Quem, id: string, acao: Acao = "editar", ab
   return d;
 }
 
-export async function atualizarDocBD(eu: Quem, id: string, d: DadosCabecalho) {
+export async function atualizarDocBD(eu: Quem, id: string, d: DadosCabecalho, guia?: DadosGuia) {
   await sql.begin(async (tx) => {
     const atual = await exigirDoc(tx, eu, id);
     // Tipo e série não mudam depois de criado (o número pertence a eles).
@@ -306,6 +348,7 @@ export async function atualizarDocBD(eu: Quem, id: string, d: DadosCabecalho) {
     const resto: Partial<DadosCabecalho> = { ...dados, data: dados.data ?? atual.data };
     delete resto.tipo_documento_id; delete resto.serie_id;
     await tx`update documentos set ${tx(resto)} where id = ${id}`;
+    if (atual.natureza === "transporte" && guia) await gravarGuia(tx, id, guia, resto.data!);
   });
 }
 
@@ -431,6 +474,10 @@ export async function fecharDocBD(eu: Quem, id: string) {
     const [t] = await tx<{ n_linhas: number; total_liquido: number }[]>`select n_linhas, total_liquido::float8 as total_liquido from documentos_totais where documento_id = ${id}`;
     if (!t.n_linhas) throw new ErroApp("O documento não tem linhas.");
     if (d.obriga_morada_descarga && !d.morada_descarga_id) throw new ErroApp("Este tipo de documento obriga a morada de descarga.");
+    if (d.natureza === "transporte") {
+      const [g] = await tx`select 1 from guias_transporte where documento_id = ${id} and morada_carga_id is not null and inicio_transporte is not null`;
+      if (!g) throw new ErroApp("Falta a morada de carga ou o início do transporte.");
+    }
     if (["encomenda", "fatura"].includes(d.natureza) && t.total_liquido <= 0) throw new ErroApp("O documento está a 0 €: confirme os preços antes de fechar.");
     await tx`update documentos set estado = 'fechado', fechado_em = now() where id = ${id}`;
     // Guia de receção ou fatura de compra: o último preço de custo do artigo passa a ser o preço líquido do documento.
@@ -450,6 +497,8 @@ export async function reabrirDocBD(eu: Quem, id: string) {
   await sql.begin(async (tx) => {
     const d = await exigirDoc(tx, eu, id, "editar", false);
     if (d.estado !== "fechado") throw new ErroApp("Só um documento fechado pode ser reaberto.");
+    const [at] = await tx`select 1 from guias_transporte where documento_id = ${id} and at_codigo is not null`;
+    if (at) throw new ErroApp("A guia já tem código da AT: não pode ser reaberta. Se está errada, anule-a e faça outra.");
     await semDestinos(tx, id, "Já há documentos feitos a partir deste: não pode ser reaberto.");
     await tx`update documentos set estado = 'aberto', fechado_em = null where id = ${id}`;
   });
@@ -482,7 +531,8 @@ export async function duplicarDocBD(eu: Quem, id: string): Promise<string> {
     tipo_documento_id: o.tipo_documento_id, serie_id: o.serie_id, obra_id: o.obra_id, cliente_id: o.cliente_id, fornecedor_id: o.fornecedor_id,
     morada_descarga_id: o.morada_descarga_id, responsavel_id: o.responsavel_id, observacoes: o.observacoes, data: null,
   };
-  const novo = await criarDocBD(eu, cab);
+  const guia = o.natureza === "transporte" ? await obterGuia(id) : null;
+  const novo = await criarDocBD(eu, cab, [], guia ? { morada_carga_id: guia.morada_carga_id, matricula: guia.matricula, inicio_transporte: null } : undefined);
   await sql`insert into documentos_linhas (documento_id, ordem, artigo_id, referencia, designacao, quantidade, unidade, preco_unitario, desconto_pct, iva_pct)
             select ${novo}, ordem, artigo_id, referencia, designacao, quantidade, unidade, preco_unitario, desconto_pct, iva_pct
               from documentos_linhas where documento_id = ${id}`;

@@ -6,14 +6,16 @@ import { obrasParaEscolher } from "@/lib/dados/obras";
 import { codigosUnidades } from "@/lib/dados/tabelas";
 import {
   associados, linhasDoc, linhasPendentes, listaClientes, listaFornecedoresAtivos, listaMoradasAtivas, listaResponsaveis, listarSeries, listarTipos,
-  obterDoc, podeDoc,
+  obterDoc, obterGuia, podeDoc,
 } from "@/lib/dados/docs";
-import { NATUREZAS, TIPOS_ENTIDADE, numeroDoc, totaisDoc } from "@/lib/documentos";
+import { listaMatriculas } from "@/lib/dados/viaturas";
+import { ambito } from "@/lib/permissoes";
+import { NATUREZAS, TIPOS_ENTIDADE, dataHoraLocal, linhaMorada, numeroDoc, totaisDoc } from "@/lib/documentos";
 import { euro, pct, qtd } from "@/lib/compras";
 import { dataPt } from "@/lib/tipos";
 import { EstadoDoc } from "@/components/Compras";
 import { Totais } from "@/components/NovoDocumento";
-import { BotaoDoc, EditarLinha, FormDocumento, FormImportarLinhas, FormImportarXls, FormLinhaDoc } from "@/components/FormsDocs";
+import { BotaoDoc, EditarLinha, FormCodigoAt, FormDocumento, FormImportarLinhas, FormImportarXls, FormLinhaDoc } from "@/components/FormsDocs";
 
 export default async function DocumentoPage({ params }: PageProps<"/documentos-emitidos/[id]">) {
   const { id } = await params;
@@ -21,7 +23,9 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
   const d = await obterDoc(s, id);
   if (!d) notFound();
   const editar = d.estado === "aberto" && podeDoc(s, d, "editar");
-  const [linhas, ligados] = await Promise.all([linhasDoc(id), associados(s, id)]);
+  const transporte = d.natureza === "transporte";
+  const [linhas, ligados, guia] = await Promise.all([linhasDoc(id), associados(s, id), transporte ? obterGuia(id) : null]);
+  const matriculas = editar && transporte && ambito(s, "frota", "ver") === "todos" ? await listaMatriculas() : [];
   const temDestinos = linhas.some((l) => l.destinos.length);
   const [pendentes, artigos, unidades, tipos, series, obras, fornecedores, clientes, moradas, responsaveis] = editar
     ? await Promise.all([linhasPendentes(s, id), listarArtigos({}), codigosUnidades(), listarTipos(), listarSeries(),
@@ -47,10 +51,20 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
           <Link href={`/documentos-emitidos/${d.id}/imprimir`} className="btn-sec">Imprimir / Gerar PDF</Link>
           {podeDoc(s, d, "criar") && <BotaoDoc acao="duplicar" campos={campos} texto="Duplicar" sec confirmar="Duplicar este documento?" />}
           {editar && <BotaoDoc acao="estado" campos={{ ...campos, para: "fechar" }} texto="Fechar documento" confirmar="Fechar? Depois de fechado deixa de se poder alterar." />}
-          {d.estado === "fechado" && !temDestinos && podeDoc(s, d, "editar") && <BotaoDoc acao="estado" campos={{ ...campos, para: "reabrir" }} texto="Reabrir" sec />}
+          {d.estado === "fechado" && !temDestinos && !guia?.at_codigo && podeDoc(s, d, "editar") && <BotaoDoc acao="estado" campos={{ ...campos, para: "reabrir" }} texto="Reabrir" sec />}
           {d.estado !== "anulado" && !temDestinos && podeDoc(s, d, "anular") && <BotaoDoc acao="estado" campos={{ ...campos, para: "anular" }} texto="Anular" sec confirmar="Anular este documento?" />}
         </div>
       </div>
+
+      {transporte && d.estado !== "anulado" && (
+        <section className="cartao space-y-2">
+          <h2 className="font-semibold">Comunicação à AT</h2>
+          {guia?.at_codigo
+            ? <p>Código da AT: <strong className="font-mono">{guia.at_codigo}</strong> <span className="text-sm text-muted">· registado{guia.at_autor && ` por ${guia.at_autor}`} em {dataPt(guia.at_registado_em, true)}</span></p>
+            : <p className="text-sm text-warning">{d.estado === "aberto" ? "Feche a guia para depois registar o código da AT." : "Sem código da AT: esta guia ainda não serve para acompanhar o material."}</p>}
+          {d.estado === "fechado" && podeDoc(s, d, "editar") && <FormCodigoAt documentoId={d.id} codigo={guia?.at_codigo ?? null} />}
+        </section>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-4">
         {([["Base de incidência", euro(d.total_liquido)], ["IVA", euro(d.total_iva)], ["Total do documento", euro(d.total_liquido + d.total_iva)],
@@ -132,11 +146,12 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
             d={{ id: d.id, tipo_id: d.tipo_id, serie_id: d.serie_id, data: d.data, obra_id: d.obra_id, cliente_id: d.cliente_id, fornecedor_id: d.fornecedor_id,
               morada_descarga_id: d.morada_descarga_id, responsavel_id: d.responsavel_id, observacoes: d.observacoes }}
             tipos={tipos.filter((t) => t.id === d.tipo_id)} series={series} obras={obrasForm.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome }))}
-            fornecedores={fornecedores} clientes={clientes} moradas={moradas} responsaveis={responsaveis} />
+            fornecedores={fornecedores} clientes={clientes} moradas={moradas} responsaveis={responsaveis} guia={guia} matriculas={matriculas} />
         ) : (
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
-            {([["Tipo", `${d.tipo_nome} (${NATUREZAS[d.natureza as keyof typeof NATUREZAS] ?? d.natureza})`], ["Entidade", d.entidade ? `${d.entidade} · ${TIPOS_ENTIDADE[d.tipo_entidade as keyof typeof TIPOS_ENTIDADE]}` : "Interno"],
-               ["Morada de descarga", d.morada ? [d.morada.descricao, d.morada.morada, [d.morada.codigo_postal, d.morada.localidade].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : null],
+            {([["Tipo", `${d.tipo_nome} (${NATUREZAS[d.natureza as keyof typeof NATUREZAS] ?? d.natureza})`], ["Entidade", d.entidade ? `${d.entidade} · ${TIPOS_ENTIDADE[d.tipo_entidade as keyof typeof TIPOS_ENTIDADE]}` : guia?.empresa?.nome ?? "Interno"],
+               ...(guia ? [["Morada de carga", linhaMorada(guia.carga)], ["Início do transporte", dataHoraLocal(guia.inicio_transporte)], ["Matrícula", guia.matricula]] : []),
+               ["Morada de descarga", linhaMorada(d.morada)],
                ["Responsável da obra", d.responsavel], ["Criado por", d.autor], ["Fechado em", d.fechado_em ? dataPt(d.fechado_em) : null],
                ["Observações", d.observacoes]] as [string, string | null][]).map(([k, v]) => (
               <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="whitespace-pre-line">{v || "—"}</dd></div>

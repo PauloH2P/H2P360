@@ -4,7 +4,7 @@ import { useActionState, useMemo, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
   adicionarLinha, duplicarDocumento, editarLinha, guardarDocumento, guardarSerie, guardarTipoDocumentoEmitido, importarLinhas, importarXls,
-  mudarEstadoDocumento, removerLinha,
+  mudarEstadoDocumento, registarCodigoAt, removerLinha,
 } from "@/app/(app)/docs-acoes";
 import { NATUREZAS, TIPOS_ENTIDADE, seriePara } from "@/lib/documentos";
 import { qtd } from "@/lib/compras";
@@ -66,10 +66,39 @@ export type CabecalhoDoc = {
   morada_descarga_id: string | null; responsavel_id: string | null; observacoes: string | null;
 };
 
-export function FormDocumento({ d, tipos, series, obras, fornecedores, clientes, moradas, responsaveis, inicial }: {
+/** Início do transporte e matrícula (guias de transporte). */
+export function CamposTransporte({ inicio, matricula, matriculas }: { inicio?: string | null; matricula?: string | null; matriculas: string[] }) {
+  return (
+    <>
+      <Campo id="inicio_transporte" rotulo="Início do transporte *">
+        <input id="inicio_transporte" name="inicio_transporte" type="datetime-local" required defaultValue={inicio ?? ""} className="campo" />
+      </Campo>
+      <Campo id="matricula" rotulo="Matrícula da viatura">
+        <input id="matricula" name="matricula" list="matriculas" maxLength={15} defaultValue={matricula ?? ""} autoComplete="off" className="campo uppercase" />
+        <datalist id="matriculas">{matriculas.map((m) => <option key={m} value={m} />)}</datalist>
+      </Campo>
+    </>
+  );
+}
+
+/** Código que a AT deu à guia, enquanto o envio automático pelo TOConline não está ligado. */
+export function FormCodigoAt({ documentoId, codigo }: { documentoId: string; codigo: string | null }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(registarCodigoAt, {});
+  return (
+    <form onSubmit={semReiniciar(acao)} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="documento_id" value={documentoId} />
+      <Campo id="at_codigo" rotulo="Código da AT"><input id="at_codigo" name="at_codigo" maxLength={40} defaultValue={codigo ?? ""} autoComplete="off" className="campo font-mono" /></Campo>
+      <button className="btn-sec" disabled={pendente}>{pendente ? "A guardar…" : "Guardar código"}</button>
+      <Msg e={estado} />
+    </form>
+  );
+}
+
+export function FormDocumento({ d, tipos, series, obras, fornecedores, clientes, moradas, responsaveis, inicial, guia, matriculas = [] }: {
   d?: CabecalhoDoc; tipos: TipoOpcao[]; series: SerieOpcao[]; obras: { id: string; codigo: string; nome: string }[];
   fornecedores: Opcao[]; clientes: Opcao[]; moradas: { id: string; descricao: string; obra_id: string | null }[]; responsaveis: Opcao[];
   inicial?: { tipo?: string; obra?: string; fornecedor?: string; eu?: string };
+  guia?: { morada_carga_id: string | null; inicio_transporte: string | null; matricula: string | null } | null; matriculas?: string[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarDocumento, {});
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -120,6 +149,17 @@ export function FormDocumento({ d, tipos, series, obras, fornecedores, clientes,
             {clientes.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
           </select>
         </Campo>
+      )}
+      {tipo?.natureza === "transporte" && (
+        <>
+          <Campo id="morada_carga_id" rotulo="Morada de carga *">
+            <select id="morada_carga_id" name="morada_carga_id" required defaultValue={guia?.morada_carga_id ?? ""} className="campo">
+              <option value="" disabled>Escolha…</option>
+              {moradas.map((m) => <option key={m.id} value={m.id}>{m.descricao}</option>)}
+            </select>
+          </Campo>
+          <CamposTransporte inicio={guia?.inicio_transporte} matricula={guia?.matricula} matriculas={matriculas} />
+        </>
       )}
       <Campo id="morada_descarga_id" rotulo={`Morada de descarga${tipo?.obriga_morada_descarga ? " *" : ""}`}>
         <select id="morada_descarga_id" name="morada_descarga_id" defaultValue={d?.morada_descarga_id ?? ""} className="campo">

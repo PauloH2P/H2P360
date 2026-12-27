@@ -117,6 +117,47 @@ await teste("Requisição: criar, linhas (artigo pela referência e texto livre)
   await fechar(prod); await prod.waitForSelector("h1 >> text=Fechado");
 });
 
+let gtId;
+await teste("Guia de transporte: da requisição, carga e hora obrigatórias, código da AT e impressão sem preços", async () => {
+  const [o] = await db`select id from obras where codigo = 'IE117'`;
+  await db`insert into moradas_carga_descarga (descricao, morada, codigo_postal, localidade) values ('Armazém GT', 'Rua do Armazém 1', '4700-001', 'Braga')`;
+  await db`insert into moradas_carga_descarga (descricao, morada, codigo_postal, localidade, obra_id) values ('Estaleiro GT', 'Rua da Obra 2', '4000-001', 'Porto', ${o.id})`;
+  await db`update empresas set nif = '501442600', morada = 'Sede H2P 3', codigo_postal = '4700-002', localidade = 'Braga' where e_propria`;
+  await prod.goto(`${BASE}/documentos-emitidos/novo?obra=${o.id}&natureza=transporte`);
+  await prod.fill("#morada_carga", "Armazém GT"); await prod.fill("#morada", "Estaleiro GT");
+  await prod.fill("#inicio_transporte", "2020-01-01T08:30"); await prod.fill("#matricula", "aa-00-bb");
+  await prod.fill("[aria-label='Designação da linha 1']", "Calha metálica"); await prod.fill("[aria-label='Quantidade da linha 1']", "6");
+  await prod.click("button:has-text('Guardar documento')"); await ok(prod, "não pode ser antes da data da guia");
+  await prod.fill("#inicio_transporte", "2099-01-02T08:30");
+  await prod.click("button:has-text('Guardar documento')"); await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
+  gtId = prod.url().split("/").pop();
+  await ok(prod, "GT 2026/0001");
+  assert((await prod.inputValue("#inicio_transporte")) === "2099-01-02T08:30", "hora do transporte mudou");
+  await prod.goto(`${BASE}/documentos-emitidos/${gtId}/imprimir`); await ok(prod, "Sem código da AT");
+  await prod.goto(`${BASE}/documentos-emitidos/${gtId}`);
+  await fechar(prod); await prod.waitForSelector("h1 >> text=Fechado");
+  await prod.fill("#at_codigo", "cod!go"); await prod.click("button:has-text('Guardar código')"); await ok(prod, "Código da AT inválido");
+  await prod.fill("#at_codigo", "12345 678901"); await prod.click("button:has-text('Guardar código')"); await prod.waitForSelector("strong:text-is('12345678901')");
+  assert(!(await prod.locator("button:text-is('Reabrir')").count()), "guia com código da AT ainda se pode reabrir");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-ficha.png`, fullPage: true });
+  await prod.goto(`${BASE}/documentos-emitidos/${gtId}/imprimir`);
+  const t = await prod.textContent("main");
+  for (const x of ["Remetente", "Destinatário", "NIF 501442600", "Armazém GT", "Rua do Armazém 1", "Estaleiro GT", "02/01/2099 às 08:30", "AA-00-BB", "12345678901", "Calha metálica"]) assert(t.includes(x), `falta na impressão: ${x}`);
+  assert(!t.includes("€") && !t.includes("Sem código da AT"), "impressão com preços ou aviso a mais");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-impressa.png`, fullPage: true });
+  await prod.goto(`${BASE}/documentos-emitidos?q=12345678901`); await ok(prod, "AT 12345678901");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-lista.png` });
+});
+
+await teste("Guia de transporte: duplicar não leva o código da AT nem a hora, e sem hora não fecha", async () => {
+  await prod.goto(`${BASE}/documentos-emitidos/${gtId}`);
+  await prod.click("button:text-is('Duplicar')"); await prod.click("button:has-text('Sim, duplicar')");
+  await prod.waitForURL((u) => /[0-9a-f-]{36}$/.test(u.pathname) && !u.pathname.endsWith(gtId));
+  const [g] = await db`select inicio_transporte, at_codigo, matricula from guias_transporte where documento_id = ${prod.url().split("/").pop()}`;
+  assert(g && !g.inicio_transporte && !g.at_codigo && g.matricula === "AA-00-BB", JSON.stringify(g));
+  await fechar(prod); await ok(prod, "Falta a morada de carga ou o início do transporte.");
+});
+
 await teste("Encomenda: importar da requisição, editar desconto, remover linha, fechar", async () => {
   const [o] = await db`select id from obras where codigo = 'IE117'`;
   encId = await novoDoc(prod, "ENC · Nota de encomenda", o.id, "Fornecedor Teste Lda");
