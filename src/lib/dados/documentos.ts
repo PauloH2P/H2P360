@@ -133,6 +133,12 @@ export async function apagarDocumento(d: { id: string; entidade: Entidade }) {
   await sql`delete from ${sql(TABELA[d.entidade].tabela)} where id = ${d.id}`;
 }
 
+/** Todos os donos possíveis, com NIF, para reconhecer de quem é um documento lido. Só para o servidor. */
+export const donosParaReconhecer = () => sql<{ entidade: Entidade; id: string; nome: string; nif: string | null; codigo: string | null }[]>`
+  select 'obra' as entidade, id, nome, null as nif, codigo from obras where estado <> 'fechada'
+  union all select 'subempreiteiro', id, nome, nif, null from empresas where e_subempreiteiro and ativa
+  union all select 'trabalhador', c.id, c.nome, c.nif, null from colaboradores c join empresas e on e.id = c.empresa_id where c.ativo and e.ativa`;
+
 /** Para escolher num formulário: trabalhadores ativos (H2P e subempreiteiros). */
 export const pessoasParaDocumentos = () => sql<{ id: string; nome: string; empresa: string | null }[]>`
   select c.id, c.nome, case when e.e_propria then null else e.nome end as empresa

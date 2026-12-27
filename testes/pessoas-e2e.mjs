@@ -147,6 +147,7 @@ await teste("Tipo obrigatório novo aparece em falta e some com o documento", as
   await prod.goto(`${BASE}/colaboradores/${trabId}`);
   await ok(prod, "Cartão de acesso à obra");
   assert(await prod.locator("text=Em falta ou expirados").count() === 1, "não mostra em falta");
+  await prod.click("summary:has-text('Registar sem ficheiro')");
   await prod.selectOption("#d-tipo", "cartao_obra");
   const validade = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
   await prod.fill("#f-data_validade", validade);
@@ -186,6 +187,7 @@ await teste("Ficha do trabalhador: identificação, validades nos alertas, IBAN 
 
 await teste("Documento do subempreiteiro vai para documentos_subempreiteiro", async () => {
   await prod.goto(`${BASE}/empresas/${sub.id}`);
+  await prod.click("summary:has-text('Registar sem ficheiro')");
   await prod.selectOption("#d-dono", `subempreiteiro:${sub.id}`);
   await prod.selectOption("#d-tipo", "seguro_at");
   await prod.fill("#f-data_validade", new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10));

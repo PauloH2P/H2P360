@@ -6,7 +6,9 @@ import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { obrasDoTrabalhador } from "@/lib/dados/obras";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA } from "@/lib/obras";
-import { FormDocumento } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
 import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
@@ -35,6 +37,8 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
   ]);
   const voltar = podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
 
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
+
   return (
     <div className="space-y-4">
       <Link href={voltar[0]} className="text-sm text-brand-ink hover:underline">← {voltar[1]}</Link>
@@ -43,6 +47,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         <p className="text-muted">
           {c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}
           {c.categoria && <> · {c.categoria}</>}{!c.ativo && " · inativo"}
+          {guardaFicheiros && <> · <a href={`/pasta/trabalhadores/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         </p>
         <p className="text-sm text-muted">
           NIF {c.nif ?? "—"} · NISS {c.niss ?? "—"}
@@ -109,7 +114,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           </p>
         )}
         <TabelaDocumentos docs={docs} apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && <div className="cartao">

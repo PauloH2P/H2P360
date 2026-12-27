@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { exigir } from "@/lib/auth";
+import { exigir, getSessao } from "@/lib/auth";
+import { podeTodos } from "@/lib/permissoes";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
 import { obterOrcamento, orcamentoDaObra } from "@/lib/dados/comercial";
 import { obterObra, podeNaObra } from "@/lib/dados/obras";
+import { obterColaborador } from "@/lib/dados/colaboradores";
+import { obterEmpresa } from "@/lib/dados/empresas";
 import { obterViatura, podeVerViatura } from "@/lib/dados/viaturas";
-import { linkDoMenu, linkGuardadoServe, procurarPastas, type ChavePasta, type PastaEncontrada } from "@/lib/dados/pastas";
+import { linkDoMenu, linkGuardadoServe, pastasDaPessoa, procurarPastas, type ChavePasta, type PastaEncontrada } from "@/lib/dados/pastas";
 
-type Registo = { chave: ChavePasta; codigo: string; guardado: string | null; voltar: string };
+type Registo = { chave: ChavePasta; codigo: string; guardado: string | null; voltar: string; procurar?: () => Promise<PastaEncontrada[]> };
 
 /** O registo, só para quem o pode ver. */
 async function obterRegisto(tipo: string, id: string): Promise<{ pessoa: string; registo: Registo | null }> {
@@ -32,6 +35,21 @@ async function obterRegisto(tipo: string, id: string): Promise<{ pessoa: string;
     const v = await obterViatura(id);
     return { pessoa: s.colaborador.id, registo: v && podeVerViatura(s, v) ? { chave: "pasta_viaturas", codigo: v.matricula, guardado: null, voltar: `/viaturas/${id}` } : null };
   }
+  if (tipo === "empresas") {
+    const s = await exigir("empresas", "ver");
+    const e = await obterEmpresa(id);
+    return { pessoa: s.colaborador.id, registo: e?.e_subempreiteiro ? { chave: "pasta_empresas", codigo: e.nome, guardado: null, voltar: `/empresas/${id}`,
+      procurar: () => pastasDaPessoa({ entidade: "subempreiteiro", empresa: e.nome }) } : null };
+  }
+  if (tipo === "trabalhadores") {
+    // As mesmas regras da ficha: utilizadores vê todos; empresas vê os dos subempreiteiros.
+    const s0 = await getSessao();
+    const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
+    const c = await obterColaborador(id);
+    const pode = c && (podeTodos(s, "utilizadores", "ver") || (!c.empresa_propria && podeTodos(s, "empresas", "ver")));
+    return { pessoa: s.colaborador.id, registo: pode ? { chave: c.empresa_propria ? "pasta_trabalhadores" : "pasta_empresas", codigo: c.nome, guardado: null, voltar: `/colaboradores/${id}`,
+      procurar: () => pastasDaPessoa({ entidade: "trabalhador", nome: c.nome, numero: null, empresa: c.empresa, propria: c.empresa_propria }) } : null };
+  }
   notFound();
 }
 
@@ -49,7 +67,7 @@ export default async function PastaPage({ params }: PageProps<"/pasta/[tipo]/[id
     try {
       if (r.guardado && (await linkGuardadoServe(r.guardado))) destino = r.guardado;
       else {
-        pastas = await procurarPastas(r.chave, r.codigo);
+        pastas = await (r.procurar?.() ?? procurarPastas(r.chave, r.codigo));
         if (pastas.length === 1) destino = pastas[0].link;
       }
     } catch (e) {

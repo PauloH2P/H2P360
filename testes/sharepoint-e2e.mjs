@@ -124,19 +124,35 @@ await teste("Com várias pastas deixa escolher; sem nenhuma, diz", async () => {
   await prod.goto(`${BASE}/pasta/orcamentos/${await semLink("H2P999")}`); await ok(prod, "Não encontrei nenhuma pasta para H2P999");
 });
 
+const admin = await sessao("admin@teste.pt");
+const colab = await sessao("colab@teste.pt");
 await teste("Obra, QAS e viatura abrem as suas pastas; as ferramentas abrem a pasta geral", async () => {
   const [o] = await db`insert into obras (codigo, nome) values ('IE040', 'Loja') returning id`;
   assert(await abre(prod, `/pasta/obras/${o.id}`) === `${BASE_SP}/2.1_IE/IE040%20-%20LOJA`, "obra");
   assert(await abre(prod, `/pasta/qas/${o.id}`) === `${GESTAO}/3_QAS/3.5_OBRAS/1_Fechadas/IE40_Loja`, "qas");
   assert(await abre(prod, "/pasta/viaturas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1") === `${GESTAO}/3_QAS/3.7_VIATURAS/01%20-%20KANGOO_AA-00-BB`, "viatura");
   await prod.goto(`${BASE}/ferramentas`); await prod.waitForSelector(`a[href="${GESTAO}/3_QAS/3.8_EQUIPAMENTOS"]`);
-  const colab = await sessao("colab@teste.pt");
   assert(!(await abre(colab, `/pasta/obras/${o.id}`))?.includes("sharepoint"), "obra alheia");
   assert(!(await abre(colab, "/pasta/viaturas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2"))?.includes("sharepoint"), "viatura alheia");
 });
 
+await teste("Empresa e trabalhadores abrem as suas pastas, só a quem pode ver a ficha", async () => {
+  const [e] = await db`insert into empresas (nome, nif, e_subempreiteiro) values ('Volt Norte, Lda', null, true) returning id`;
+  const [t] = await db`insert into colaboradores (nome, empresa_id, perfil, perfil_codigo) values ('Lucas de Castro Metzner', ${e.id}, 'colaborador', 'COLABORADOR') returning id`;
+  const [n] = await db`insert into colaboradores (nome, empresa_id, perfil, perfil_codigo) values ('Sem Pasta Nenhuma', ${e.id}, 'colaborador', 'COLABORADOR') returning id`;
+  const S = `${GESTAO}/3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte`;
+  await prod.goto(`${BASE}/empresas/${e.id}`);
+  assert(await prod.getAttribute("a:text-is('Pasta no SharePoint')", "href") === `/pasta/empresas/${e.id}`, "sem link na ficha");
+  assert(await abre(prod, `/pasta/empresas/${e.id}`) === S, "empresa");
+  assert(await abre(prod, `/pasta/trabalhadores/${t.id}`) === `${S}/Trabalhadores/Lucas_Metzner`, "trabalhador");
+  await prod.goto(`${BASE}/pasta/trabalhadores/${n.id}`); await ok(prod, "Não encontrei nenhuma pasta para Sem Pasta Nenhuma");
+  const h2p = "/pasta/trabalhadores/22222222-2222-2222-2222-222222222222";
+  assert(await abre(admin, h2p) === `${GESTAO}/3_QAS/3.2_RH/322_TRABALHADORES/H2P/026_Colab_Teste`, "trabalhador da H2P");
+  for (const c of [`/pasta/empresas/${e.id}`, `/pasta/trabalhadores/${t.id}`, h2p]) assert(!(await abre(colab, c))?.includes("sharepoint"), `sem permissão: ${c}`);
+});
+
 await teste("Configurações: caminhos já preenchidos; uma pasta que não existe é recusada", async () => {
-  const admin = await sessao("admin@teste.pt"); await admin.goto(`${BASE}/configuracoes`); await foto(admin, "configuracoes");
+  await admin.goto(`${BASE}/configuracoes`); await foto(admin, "configuracoes");
   assert(await admin.inputValue("#c-pasta_orcamentos") === "1_COMERCIAL/1.1 - ORÇAMENTOS", "proposto");
   await admin.fill("#c-pasta_viaturas", "3_QAS/NAO_HA"); await admin.locator("form:has(#c-pasta_viaturas) button").first().click();
   await ok(admin, "A pasta «3_QAS/NAO_HA» não existe");

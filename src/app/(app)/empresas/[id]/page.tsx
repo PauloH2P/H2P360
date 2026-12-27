@@ -5,7 +5,10 @@ import { podeTodos } from "@/lib/permissoes";
 import { obrasDaEmpresa, obterEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
-import { FormDocumento, FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 
 export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]">) {
@@ -29,6 +32,8 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
   ];
   const voltar = e.e_subempreiteiro || e.e_propria ? ["/empresas", "Empresas"] : ["/clientes", "Clientes e donos de obra"];
 
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
+
   return (
     <div className="space-y-4">
       <Link href={voltar[0]} className="text-sm text-brand-ink hover:underline">← {voltar[1]}</Link>
@@ -37,6 +42,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         <p className="text-muted">
           {[e.e_cliente && "Cliente", e.e_dono_obra && "Dono de obra", e.e_subempreiteiro && "Subempreiteiro"].filter(Boolean).join(" · ")}
           {" · NIF "}{e.nif ?? "—"}{!e.ativa && " · inativa"}
+          {guardaFicheiros && e.e_subempreiteiro && <> · <a href={`/pasta/empresas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         </p>
         <p className="text-sm text-muted">
           {[e.morada, e.codigo_postal, e.localidade].filter(Boolean).join(", ") || "sem morada"} · {e.email ?? "sem email"} · {e.telefone ?? "sem telefone"}
@@ -91,7 +97,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
           </p>
         )}
         <TabelaDocumentos docs={docs} comDono apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={donos} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={donos} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (

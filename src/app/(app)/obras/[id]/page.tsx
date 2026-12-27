@@ -8,12 +8,14 @@ import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalha
 import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormDocumento, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
 import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { orcamentoDaObra } from "@/lib/dados/comercial";
-import { ligacaoConfigurada, localProposto } from "@/lib/dados/sharepoint";
+import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { EscolherPasta } from "@/components/EscolherPasta";
 import { FormAcao } from "@/components/FormAcao";
 import { criarPastaObra } from "../../fluxo-acoes";
@@ -46,8 +48,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
   // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
   const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
-  const ligada = await ligacaoConfigurada();
-  const pasta = ligada ? `/pasta/obras/${id}` : o.pasta_sharepoint;
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
+  const pasta = guardaFicheiros ? `/pasta/obras/${id}` : o.pasta_sharepoint;
   const localPasta = editar && semPasta ? await localProposto() : null;
   const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
@@ -68,7 +70,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}
             {pasta && <> · <a href={pasta} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
-            {ligada && <> · <a href={`/pasta/qas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta QAS</a></>}
+            {guardaFicheiros && <> · <a href={`/pasta/qas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta QAS</a></>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -170,7 +172,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Documentos da obra</h2>
         <TabelaDocumentos docs={docs} apagar={editar} />
-        {editar && <FormDocumento tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: o.codigo }]} />}
+        {editar && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: `${o.codigo} · ${o.nome}` }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (

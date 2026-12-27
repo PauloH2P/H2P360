@@ -1,7 +1,7 @@
 import "server-only";
 import { caminhoNaBiblioteca, linkDaPasta } from "@/lib/sharepoint";
 import { codigoMae, pastasDaMatricula, pastasDeArrumo, pastasDoCodigo } from "@/lib/pastas";
-import { existePasta, ligacaoConfigurada, nomesSubpastas } from "./sharepoint";
+import { existePasta, nomesSubpastas, pastasExistentes, sharepointConfigurado } from "./sharepoint";
 import { CONFIGURACOES, lerConfiguracao } from "./tabelas";
 
 // Pastas do site GESTAO por menu (BACKOFFICE > Configurações) e a pasta de cada registo dentro delas.
@@ -16,7 +16,7 @@ export async function pastaDoMenu(chave: ChavePasta): Promise<string> {
 }
 
 /** Endereço da pasta do menu; null enquanto a ligação ao SharePoint não estiver configurada. */
-export const linkDoMenu = async (chave: ChavePasta) => ((await ligacaoConfigurada()) ? linkDaPasta(await pastaDoMenu(chave)) : null);
+export const linkDoMenu = async (chave: ChavePasta) => ((await sharepointConfigurado()) ? linkDaPasta(await pastaDoMenu(chave)) : null);
 
 export type PastaEncontrada = { nome: string; link: string };
 const encontrada = (caminho: string): PastaEncontrada => ({ nome: caminho.split("/").pop()!, link: linkDaPasta(caminho) });
@@ -36,6 +36,9 @@ export async function procurarPastas(chave: ChavePasta, codigo: string): Promise
   const dentro = await Promise.all(locais.map(async (l) => em(`${base}/${l}`, pastasDoCodigo(await nomesSubpastas(`${base}/${l}`), codigo))));
   return dentro.flat();
 }
+
+/** Pasta da empresa ou do trabalhador, pelo nome. */
+export const pastasDaPessoa = async (d: Parameters<typeof pastasExistentes>[0]): Promise<PastaEncontrada[]> => (await pastasExistentes(d)).map(encontrada);
 
 /** Um link guardado à mão vale enquanto a pasta existir. Os links de partilha não dizem o caminho: aceitam-se como estão. */
 export async function linkGuardadoServe(link: string): Promise<boolean> {

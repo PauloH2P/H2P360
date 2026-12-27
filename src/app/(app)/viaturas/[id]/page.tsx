@@ -4,7 +4,7 @@ import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { eventosViatura, movimentosViatura, obterViatura, podeVerViatura, ultimoKm } from "@/lib/dados/viaturas";
-import { ligacaoConfigurada } from "@/lib/dados/sharepoint";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { ESTADOS_VIATURA, Km, MESES, TIPOS_EVENTO, alertasViatura } from "@/lib/frota";
 import { dataPt } from "@/lib/tipos";
 import { Alertas } from "@/components/Alertas";
@@ -19,7 +19,7 @@ export default async function ViaturaPage({ params, searchParams }: PageProps<"/
   // Com âmbito "próprio" só se vê a viatura atribuída a si.
   if (!v || !podeVerViatura(s, v)) notFound();
   const [eventos, movs, colaboradores, ultimo, ligada] = await Promise.all([
-    eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id), ligacaoConfigurada(),
+    eventosViatura(id, verKm), movimentosViatura(id), listaColaboradores(), ultimoKm(id), sharepointConfigurado(),
   ]);
   const alertas = alertasViatura(v);
   const podeGerir = pode(s, "frota", "editar", v.colaborador?.id ?? null);
