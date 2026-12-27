@@ -81,6 +81,68 @@ await teste("Só entra na obra quem é da H2P ou de um subempreiteiro da obra", 
   assert(n.n === 2, `${n.n} na obra`);
 });
 
+const maisDias = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const [obraB] = await db`insert into obras (codigo, nome, estado) values ('IE211', 'Obra Vizinha', 'em_preparacao') returning id`;
+await db`insert into obras (codigo, nome, estado) values ('IE212', 'Obra Acabada', 'concluida')`;
+const SEG = "2027-01-04", COLAB = "22222222-2222-2222-2222-222222222222";
+const cel = (codigo, dia) => prod.locator(`td[data-celula="${codigo}|${dia}"]`);
+const plano = (quem) => db`select to_char(d.data, 'YYYY-MM-DD') as data, o.codigo from distribuicao_obras d join obras o on o.id = d.obra_id where d.colaborador_id = ${quem} order by 1, 2`;
+/** Espera até a base de dados ficar como se quer. */
+const ate = async (f, m) => { for (let i = 0; i < 40; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 150)); } throw new Error(m); };
+
+await teste("Funcionários por Obra: submenu, semanas numeradas, obras ativas e pesquisa", async () => {
+  await prod.goto(`${BASE}/obras`); await prod.click("a:has-text('Funcionários por Obra')");
+  await prod.waitForURL(/\/distribuicao/);
+  await prod.goto(`${BASE}/distribuicao?de=2027-01-06`);
+  await ok(prod, "Semana 1"); await ok(prod, "Semana 2");
+  const t = await prod.textContent("table");
+  assert(t.includes("IE200") && t.includes("IE211") && !t.includes("IE212"), "obras erradas na grelha");
+  assert(t.includes("Seg 04/01") && !t.includes("Sáb"), "dias errados");
+  await prod.fill("input[type=search]", "joaquim"); await prod.waitForSelector("aside li:has-text('Joaquim Sub')");
+  assert((await prod.locator("aside li").count()) === 1, "a pesquisa não filtrou");
+  await prod.fill("input[type=search]", "");
+});
+
+await teste("Arrastar um funcionário para a obra ocupa a semana; mover o cartão leva a semana toda", async () => {
+  await prod.locator("aside li button:has-text('Colab Teste')").dragTo(cel("IE200", maisDias(SEG, 2)));
+  await ate(async () => (await plano(COLAB)).length === 5, "não gravou a semana");
+  assert((await plano(COLAB)).every((x, i) => x.codigo === "IE200" && x.data === maisDias(SEG, i)), "dias errados");
+  await prod.waitForSelector("aside li:has-text('Colab Teste'):has-text('5 d')");
+  if (process.env.SHOTS) await prod.screenshot({ path: `${process.env.SHOTS}/distribuicao.png` });
+  await prod.reload();
+  await cel("IE200", SEG).locator("[draggable=true]").dragTo(cel("IE211", maisDias(SEG, 8)));
+  await ate(async () => { const r = await plano(COLAB); return r.length === 5 && r.every((x, i) => x.codigo === "IE211" && x.data === maisDias(SEG, 7 + i)); }, "não moveu a semana");
+  const [n] = await db`select count(*)::int n from obra_trabalhadores where obra_id = ${obraB.id} and colaborador_id = ${COLAB}`;
+  assert(n.n === 1, "não ficou na equipa da obra");
+});
+
+await teste("Só o dia, sem arrastar: tocar no funcionário e no dia; duas obras no mesmo dia avisa; tirar", async () => {
+  await prod.reload(); await prod.click("button:text-is('Só o dia')");
+  await prod.click("aside li button:has-text('Colab Teste')");
+  await prod.click(`button[aria-label='Pôr em IE200, Seg 11/01']`);
+  await ate(async () => (await plano(COLAB)).length === 6, "não gravou o dia");
+  await cel("IE200", "2027-01-11").locator("[aria-label='Em mais de uma obra neste dia']").waitFor();
+  await prod.reload(); await prod.click("button:text-is('Só o dia')");
+  await cel("IE200", "2027-01-11").locator("button[aria-label^='Tirar']").click();
+  await ate(async () => (await plano(COLAB)).length === 5, "não tirou o dia");
+  await prod.reload();
+  await cel("IE211", "2027-01-12").locator("button[aria-label^='Tirar']").click();
+  await ate(async () => !(await plano(COLAB)).length, "não tirou a semana");
+});
+
+await teste("Trabalhador de subempreiteiro só entra em obras da sua empresa; encarregado e colaborador não abrem a grelha", async () => {
+  await prod.reload();
+  await prod.locator("aside li button:has-text('Joaquim Sub')").dragTo(cel("IE211", SEG));
+  await ok(prod, "não está atribuída à obra IE211"); assert(!(await plano(trabId)).length, "gravou na mesma");
+  await prod.locator("aside li button:has-text('Joaquim Sub')").dragTo(cel("IE200", SEG));
+  await ate(async () => (await plano(trabId)).length === 5, "não gravou na obra da empresa");
+  await db`delete from distribuicao_obras`;
+  for (const e of ["encarregado@teste.pt", "colab@teste.pt"]) {
+    const p = await sessao(e); await p.goto(`${BASE}/distribuicao`);
+    assert(!new URL(p.url()).pathname.startsWith("/distribuicao"), `${e} abriu a grelha`); await p.context().close();
+  }
+});
+
 await teste("Ficha do trabalhador mostra a obra", async () => {
   await prod.goto(`${BASE}/colaboradores/${trabId}`);
   await ok(prod, "IE200"); await ok(prod, "Chefe de equipa");

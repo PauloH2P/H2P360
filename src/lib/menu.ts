@@ -10,6 +10,7 @@ export const PAGINAS = {
   clientes: { href: "/clientes", nome: "Clientes", modulo: "empresas", soTodos: "ver" },
   fornecedores: { href: "/fornecedores", nome: "Fornecedores", modulo: "encomendas", soTodos: "ver" },
   obras: { href: "/obras", nome: "Obras", modulo: "obras", rotuloProprio: "As minhas obras" },
+  distribuicao: { href: "/distribuicao", nome: "Funcionários por Obra", modulo: "obras", soTodos: "ver" },
   mapas: { href: "/mapas", nome: "Mapa Comparativo", modulo: "mapas", soTodos: "ver" },
   // Quem só tem Requisições também entra em Documentos: vê e cria as suas requisições.
   "documentos-emitidos": { href: "/documentos-emitidos", nome: "Documentos", modulo: "encomendas", tambem: "requisicoes" },
@@ -60,7 +61,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
   ];
   const paginas: [string, Pagina[]][] = [
     ["comercial", ["orcamentos", "propostas"]],
-    ["producao", ["clientes", "fornecedores", "obras", "mapas", "documentos-emitidos", "horas", "bobines", "moradas"]],
+    ["producao", ["clientes", "fornecedores", "obras", "distribuicao", "mapas", "documentos-emitidos", "horas", "bobines", "moradas"]],
     ["qas", ["empresas", "documentos", "viaturas", "ferramentas"]],
     ["financeiro", ["compras", "faturacao", "analise"]],
     ["backoffice", ["artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida", "fatores-horas", "menus", "niveis", "seguranca", "configuracoes"]],
