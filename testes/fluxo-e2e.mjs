@@ -2,6 +2,7 @@
 // Testes do fluxo orçamento → versões → adjudicação → obra → mapa comparativo → compras → encomenda, bobines, autos, análise, empresas, QR code e níveis (migração 0020).
 // Uso: testes/correr.sh fluxo
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import postgres from "postgres";
 
@@ -41,7 +42,7 @@ const ENC = "55555555-5555-5555-5555-555555555555", COL = "22222222-2222-2222-22
 
 const [cli] = await db`insert into empresas (nome, nif, e_cliente) values ('Cliente Teste SA', '501442600', true) returning id`;
 const [f1] = await db`insert into fornecedores (nome, email) values ('Cabos Norte', 'a@a.pt') returning id`;
-const [f2] = await db`insert into fornecedores (nome, email) values ('Cabos Sul', 'b@b.pt') returning id`;
+await db`insert into fornecedores (nome, email) values ('Cabos Sul', 'b@b.pt') returning id`;
 const prod = await sessao("producao@teste.pt");
 const admin = await sessao("admin@teste.pt");
 const enc = await sessao("encarregado@teste.pt");
@@ -53,7 +54,7 @@ await teste("Menu com os submenus pedidos, pela ordem", async () => {
     "/clientes": ["Clientes", "Fornecedores", "Obras", "Mapa Comparativo", "Documentos", "Registo de Horas", "Controlo de Bobines", "Moradas de Descarga"],
     "/empresas": ["Empresas", "Documentação e Registos", "Viaturas", "Ferramentas"],
     "/compras": ["Compras", "Faturação", "Análise"],
-    "/artigos": ["Artigos", "Famílias", "Utilizadores", "Conf. Documentos", "Séries", "Tipos de Documentos", "Unidades de Medida", "Acréscimo das Horas", "Menus", "Níveis de Acesso", "Segurança", "Configurações"],
+    "/artigos": ["Artigos", "Famílias", "Utilizadores", "Conf. Documentos", "Emails Padrão", "Séries", "Tipos de Documentos", "Unidades de Medida", "Acréscimo das Horas", "Menus", "Níveis de Acesso", "Segurança", "Configurações"],
   };
   for (const [url, nomes] of Object.entries(esperado)) {
     const r = await admin.goto(BASE + url); assert(r.status() === 200, `${url} ${r.status()}`);
@@ -66,7 +67,7 @@ await teste("Menu com os submenus pedidos, pela ordem", async () => {
 await teste("Todas as páginas do ADMIN abrem", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ADMIN`);
   const hrefs = ["orcamentos", "orcamentos/novo", "propostas", "clientes", "fornecedores", "obras", "mapas", "mapas/novo", "documentos-emitidos", "horas", "bobines", "bobines/nova", "moradas", "empresas", "colaboradores", "documentos",
-    "documentos?estado=em_falta", "viaturas", "ferramentas", "compras", "faturacao", "analise", "analise?vista=anual", "custos", "artigos", "familias", "utilizadores", "conf-documentos", "series", "tipos-documento", "unidades-medida",
+    "documentos?estado=em_falta", "viaturas", "ferramentas", "compras", "faturacao", "analise", "analise?vista=anual", "custos", "artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida",
     "fatores-horas", "menus", "seguranca", "configuracoes", "ler-qr", "etiquetas/ferramentas", "etiquetas/viaturas"];
   for (const h of hrefs) {
     const r = await admin.goto(`${BASE}/${h}`);
@@ -148,9 +149,46 @@ await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro
 
 await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
   await prod.goto(`${BASE}/mapas/${mapa}`);
-  await prod.selectOption("#fornecedores", [f1.id, f2.id]); await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
+  const eml = [];
+  prod.on("download", async (d) => eml.push([d.suggestedFilename(), readFileSync(await d.path(), "utf8")]));
+  await prod.fill("#pesquisa-fornecedor", "nórte cab"); // pesquisa sem acentos nem ordem
+  assert(await prod.locator("details input[type=checkbox]").count() === 1, "pesquisa não filtrou");
+  await prod.click("label:has-text('Cabos Norte')");
+  await prod.fill("#pesquisa-fornecedor", "sul"); await prod.click("label:has-text('Cabos Sul')");
+  await foto(prod, "pedir-propostas");
+  await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
+  for (let i = 0; i < 40 && eml.length < 2; i++) await prod.waitForTimeout(200);
+  assert(eml.length === 2, `${eml.length} rascunhos`);
+  const e1 = eml.map((x) => x[1]).find((x) => /^To: a@a.pt/m.test(x));
+  assert(e1 && /^X-Unsent: 1/m.test(e1) && /text\/html/.test(e1), "rascunho sem destinatário ou sem X-Unsent");
+  await (await admin.goto(`${BASE}/emails-padrao`)); await admin.fill("[name=assunto]", "Consulta {familia} {obra}"); await admin.click("button:has-text('Guardar email')"); await ok(admin, "Email guardado.");
+  const [pn] = await db`select id from propostas_fornecedor where mapa_id = ${mapa} and fornecedor_id = ${f1.id}`;
+  const r = await prod.request.get(`${BASE}/mapas/${mapa}/pedido/${pn.id}`);
+  assert(/^Subject: .*Consulta/m.test(await r.text()), "não usa o email padrão alterado");
+  assert(!(await (await colab.request.get(`${BASE}/mapas/${mapa}/pedido/${pn.id}`)).text()).includes("X-Unsent"), "colaborador sem permissão tirou o email");
+  // Excel do fornecedor: escolhe-se de quem é e os preços entram sozinhos
+  await prod.goto(`${BASE}/mapas/${mapa}`);
+  const ls = await db`select artigo, descricao, quantidade::float8 q from mapa_linhas where mapa_id = ${mapa} order by ordem`;
+  await prod.setInputFiles("[aria-label='Proposta a ler']", { name: "p.csv", mimeType: "text/csv", buffer: Buffer.from(`Artigo;Descrição;Qt;Preço unit.\n${ls.map((l, i) => `${l.artigo};${l.descricao};${l.q};${["1,40", "4,50"][i]}`).join("\n")}\n`) });
+  await ok(prod, "Escolha acima o fornecedor"); await prod.selectOption("#proposta-fornecedor", { label: "Cabos Norte" });
+  assert(await prod.locator("input[name^=p_]").nth(1).inputValue() === "4,5", "Excel não preencheu");
+  // Modelo do mapa: descarrega-se, preenche-se o preço e volta a entrar
+  assert(await prod.locator("a:has-text('Descarregar modelo Excel')").getAttribute("href") === `/mapas/${mapa}/modelo`, "sem botão do modelo");
+  const mod = await prod.request.get(`${BASE}/mapas/${mapa}/modelo`);
+  assert(mod.status() === 200 && (await mod.body()).subarray(0, 2).toString() === "PK" && /Proposta_IE200_CAB\.xlsx/.test(mod.headers()["content-disposition"]), "modelo do mapa");
+  assert((await (await colab.request.get(`${BASE}/mapas/${mapa}/modelo`)).body()).subarray(0, 2).toString() !== "PK", "colaborador sem permissão tirou o modelo");
+  await prod.goto(`${BASE}/documentos-emitidos/novo`);
+  const md = await prod.request.get(BASE + await prod.locator("a:has-text('Descarregar modelo Excel')").getAttribute("href"));
+  assert((await md.body()).subarray(0, 2).toString() === "PK", "modelo de Documentos");
+  // PDF: o fornecedor é reconhecido e nada é gravado sem Guardar
+  await prod.goto(`${BASE}/mapas/${mapa}`);
+  await prod.setInputFiles("[aria-label='Proposta a ler']", { name: "p.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 teste") });
+  await ok(prod, "Preços encontrados para 2 de 2"); await ok(prod, "Proposta de Cabos Sul");
+  assert(await prod.locator("input[name^=p_]").first().inputValue() === "1,3", "PDF não preencheu");
+  assert(!(await db`select 1 from proposta_precos`).length, "gravou sem confirmar");
+  await foto(prod, "proposta-lida");
   for (const [nome, precos] of [["Cabos Norte", ["1,40", "4,50"]], ["Cabos Sul", ["1,30", "4,80"]]]) {
-    await prod.locator(`th:has-text('${nome}') a`).click(); await ok(prod, `Proposta de ${nome}`);
+    await prod.locator(`th:has-text('${nome}') a:has-text('preços')`).click(); await ok(prod, `Proposta de ${nome}`);
     for (const [i, v] of precos.entries()) await prod.locator("input[name^=p_]").nth(i).fill(v);
     await prod.click("button:has-text('Guardar proposta')"); await ok(prod, "Proposta guardada.");
   }
@@ -262,7 +300,7 @@ await teste("QR code: a câmara lê a etiqueta", async () => {
 
 await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
-  assert(await admin.locator("tr:has(input[name=itens])").count() === 29, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 30, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
   await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");

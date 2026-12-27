@@ -12,6 +12,8 @@ import {
   CONFIGURACOES, apagarUnidadeBD, eChaveConfig, guardarConfiguracaoBD, guardarMoradaBD, guardarUnidadeBD,
 } from "@/lib/dados/tabelas";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
+import { guardarEmailPadraoBD } from "@/lib/dados/emails";
+import { eCodigoEmail } from "@/lib/emails";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -200,6 +202,25 @@ export async function guardarMorada(_: Resultado, fd: FormData): Promise<Resulta
   revalidatePath("/moradas");
   if (id) return { ok: "Morada guardada." };
   redirect(`/moradas/${novo}`);
+}
+
+// ---------- Emails padrão ----------
+
+export async function guardarEmailPadrao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", "gerir");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const codigo = fd.get("codigo");
+  if (!eCodigoEmail(codigo)) return { erro: "Email desconhecido." };
+  const v = lerForm(z.object({ assunto: textoObrig(200, "O assunto é obrigatório."), corpo: textoObrig(5000, "O texto é obrigatório.") }), fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarEmailPadraoBD({ codigo, ...v.dados }, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/emails-padrao");
+  return { ok: "Email guardado." };
 }
 
 // ---------- Configurações ----------

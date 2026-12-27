@@ -18,7 +18,7 @@ trap 'kill $mock 2>/dev/null' EXIT
 uma() {
   local s=$1 p=$2 bd=$3 r=0 n
   export DATABASE_URL="postgres://h2p360_app:teste_local@localhost:$PGPORT/$bd" APP_URL="http://localhost:$p" PORT=$p
-  [[ $s == *novo-documento* ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
+  [[ $s == *novo-documento* || $s == *fluxo* ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
   [[ $s == nif ]] && export NIFPT_API_KEY=chave-de-teste
   node node_modules/next/dist/bin/next start >"$LOGS/$s.next.log" 2>&1 & n=$!
   for _ in $(seq 60); do curl -so /dev/null "http://localhost:$p/login" && break; sleep 0.5; done

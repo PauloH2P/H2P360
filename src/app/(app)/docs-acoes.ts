@@ -13,8 +13,9 @@ import {
 } from "@/lib/dados/docs";
 import { listaObras } from "@/lib/dados/compras";
 import {
-  MAX_BYTES_LEITURA, MAX_BYTES_XLS, MAX_LINHAS_XLS, NATUREZAS, TIPOS_ENTIDADE, encontrarEntidade, lerCsv, lerLinhasXls, type LinhaXls,
+  MAX_BYTES_LEITURA, MAX_BYTES_XLS, MAX_LINHAS_XLS, NATUREZAS, TIPOS_ENTIDADE, encontrarEntidade, lerLinhasXls, type LinhaXls,
 } from "@/lib/documentos";
+import { folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
 import { leituraConfigurada, lerDocumentoIA } from "@/lib/leitura-ia";
 import { pode } from "@/lib/permissoes";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
@@ -149,23 +150,6 @@ export async function importarLinhas(_: Resultado, fd: FormData): Promise<Result
 }
 
 /** Abre um .xlsx/.xlsm/.csv numa folha (lista de linhas). */
-async function lerFolha(f: File): Promise<{ folha: unknown[][] } | { erro: string }> {
-  const nome = f.name.toLowerCase();
-  try {
-    const buf = Buffer.from(await f.arrayBuffer());
-    if (nome.endsWith(".csv")) return { folha: lerCsv(buf.toString("utf8")) };
-    if (nome.endsWith(".xlsx") || nome.endsWith(".xlsm")) {
-      // Um .xlsx é um ZIP: confirma a assinatura antes de o abrir.
-      if (!(buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04)) return { erro: "O ficheiro não é um Excel .xlsx válido." };
-      const { readSheet } = await import("read-excel-file/node");
-      return { folha: (await readSheet(buf)) as unknown[][] };
-    }
-    return { erro: "Formato não suportado: use .xlsx (no Excel, Guardar como → Livro do Excel) ou .csv." };
-  } catch {
-    return { erro: "Não foi possível ler o ficheiro. Confirme que é um Excel .xlsx válido." };
-  }
-}
-
 async function linhasDeExcel(f: File): Promise<{ linhas: LinhaXls[] } | { erro: string }> {
   if (f.size > MAX_BYTES_XLS) return { erro: "O ficheiro tem mais de 5 MB." };
   const r = await lerFolha(f);
@@ -272,22 +256,13 @@ export async function lerFicheiroDocumento(fd: FormData): Promise<ResultadoLeitu
     if (linhas.length && !erros.length && linhas.length <= MAX_LINHAS_XLS) {
       return { origem: "excel", ...vazio, linhas: linhas.map((l) => ({ ...l, iva_pct: null })), avisos: [] };
     }
-    texto = r.folha.slice(0, 600).map((row) => row.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? ""))).join(" | ")).join("\n");
+    texto = folhaTexto(r.folha);
   }
 
   const buf = texto === null ? Buffer.from(await f.arrayBuffer()) : null;
-  let tipoF: "pdf" | "imagem" | "texto" = "texto";
-  let mime = "text/plain";
-  if (buf) {
-    // Confirma o tipo pelos primeiros bytes, não só pela extensão.
-    const ini = buf.subarray(0, 12);
-    if (ini.subarray(0, 5).toString("latin1") === "%PDF-") { tipoF = "pdf"; mime = "application/pdf"; }
-    else if (ini[0] === 0xff && ini[1] === 0xd8) { tipoF = "imagem"; mime = "image/jpeg"; }
-    else if (ini.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) { tipoF = "imagem"; mime = "image/png"; }
-    else if (ini.subarray(0, 4).toString("latin1") === "RIFF" && ini.subarray(8, 12).toString("latin1") === "WEBP") { tipoF = "imagem"; mime = "image/webp"; }
-    else return { erro: "Formato não suportado. Use PDF, JPG, PNG, WEBP, Excel (.xlsx) ou CSV." };
-    if (tipoF === "imagem" && buf.length > 5 * 1024 * 1024) return { erro: "A fotografia tem mais de 5 MB. Tire-a com menos resolução." };
-  }
+  const t = buf ? tipoFicheiro(buf) : { tipo: "texto" as const, mime: "text/plain" };
+  if ("erro" in t) return t;
+  const { tipo: tipoF, mime } = t;
 
   if (!(await leituraConfigurada())) {
     return { erro: texto !== null
