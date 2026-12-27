@@ -14,7 +14,7 @@ export default async function NovoMapa({ searchParams }: PageProps<"/mapas/novo"
       <Cabecalho titulo="Importar orçamento" voltar={<Link href="/mapas" className="text-sm text-brand-ink hover:underline">← Mapa Comparativo</Link>} />
       <div className="cartao space-y-3">
         <p className="text-sm text-muted">
-          Use o Excel do orçamento da obra (.xlsx ou .xlsm) com as colunas ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA e SECO, como no MAPA COMPARATIVO.
+          Use o Excel do orçamento da obra (.xlsx ou .xlsm) com as colunas ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA (ou Preço ao Cliente) e SECO (ou Preço seco), como no MAPA COMPARATIVO.
           É criado um mapa por família; as linhas sem quantidade (capítulos) ficam de fora.
         </p>
         <FormAcao acao={importarMapas} botao="Criar mapas">

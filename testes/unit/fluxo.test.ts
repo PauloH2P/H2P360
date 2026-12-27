@@ -10,6 +10,27 @@ describe("fluxo", () => {
     expect(r?.erros).toEqual([]);
     expect(r?.linhas).toEqual([{ artigo: "1.1", descricao: "Cabo", unidade: "m", quantidade: 10, familia: "CAB", venda_unit: 2, seco_unit: 1.5 }]);
   });
+  // Cabeçalhos do "Mapa Comparativo" dos orçamentos H2P: o seco está dividido em material e mão de obra na linha de baixo.
+  const MC = [
+    [null, "ARTIGO", "DESCRIÇÃO", "UN", "QT", "FAM.", "Preço ao Cliente", null, "Preço seco  (Comercial)", null, null, null, "Fornecedores | Subempreiteiros", null, "Seco Objectivo (%)"],
+    [null, null, null, null, null, null, "P. UN.", "P. TOTAL", "MATERIAL", null, "MÃO-DE-OBRA"],
+    [null, null, null, null, null, null, null, null, "P.UN.", "P.TOTAL", "P.UN.", "P.TOTAL"],
+    [null, "1.1.1", "Q.ENTRADA", "un", 2, "QE", 2641.18, 5282.36, 1644, 3288, 124, 248],
+  ];
+  it("mapa H2P, material: venda = preço ao cliente, seco = material", () => {
+    expect(lerLinhasMapa(MC, "material")).toMatchObject({ erros: [], linhas: [{ venda_unit: 2641.18, seco_unit: 1644 }] });
+  });
+  it("mapa H2P, mão de obra: só seco, porque a venda já está no mapa de material", () => {
+    expect(lerLinhasMapa(MC, "mao_obra")).toMatchObject({ erros: [], linhas: [{ venda_unit: 0, seco_unit: 124 }] });
+  });
+  it("MC_MO: a mão de obra está sozinha na linha de baixo", () => {
+    const mo = [["ARTIGO", "DESCRIÇÃO", "UN", "QT", "FAM."], [null, null, null, null, null, "MÃO-DE-OBRA"], [null, null, null, null, null, "P.UN."], ["1.1", "Cabo", "m", 4, "CA", 0.62]];
+    expect(lerLinhasMapa(mo, "mao_obra")).toMatchObject({ erros: [], linhas: [{ seco_unit: 0.62 }] });
+  });
+  it("sem coluna de preço seco dá erro em vez de importar a zeros", () => {
+    const r = lerLinhasMapa([["ARTIGO", "DESCRIÇÃO", "UN", "QT", "FAM.", "PREÇO"], ["1.1", "Cabo", "m", 4, "CA", 5]], "material");
+    expect(r?.erros).toEqual([expect.stringContaining("preço seco")]);
+  });
   it("folha sem cabeçalhos devolve null; linha sem família dá erro", () => {
     expect(lerLinhasMapa([["Capa"], ["x", 1]])).toBeNull();
     expect(lerLinhasMapa([CAB, ["1.1", "Cabo", "m", 10, null, 2, 20, 1, 10]])?.erros).toHaveLength(1);

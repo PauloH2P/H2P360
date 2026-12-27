@@ -121,7 +121,7 @@ export async function importarMapas(_: Resultado, fd: FormData): Promise<Resulta
   const r = await correr(s.colaborador.id, z.object({
     obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")), tipo: enumDe(Object.keys(TIPOS_MAPA) as (keyof typeof TIPOS_MAPA)[]), objetivo_pct: objetivo, ficheiro: z.unknown(),
   }), fd, async (d) => {
-    const linhas = await linhasDoOrcamento(d.ficheiro);
+    const linhas = await linhasDoOrcamento(d.ficheiro, d.tipo);
     await criarMapasBD(d.obra_id, d.tipo, d.objetivo_pct, linhas, s.colaborador.id);
     obra = d.obra_id;
     return "Mapas criados.";
@@ -158,11 +158,11 @@ export async function importarHistorico(_: Resultado, fd: FormData): Promise<Res
   }, "/compras", "/analise", "/obras", "/familias");
 }
 
-async function linhasDoOrcamento(f: unknown) {
+async function linhasDoOrcamento(f: unknown, tipo: keyof typeof TIPOS_MAPA) {
   const { ErroApp } = await import("@/lib/dados/erros");
   const folhas = await folhasExcel(f);
   // Serve a primeira folha com os cabeçalhos do mapa e linhas com quantidade.
-  const lidas = folhas.map((x) => lerLinhasMapa(x)).filter((x) => x !== null);
+  const lidas = folhas.map((x) => lerLinhasMapa(x, tipo)).filter((x) => x !== null);
   const r = lidas.find((x) => x.linhas.length) ?? lidas[0];
   if (!r) throw new ErroApp("Não encontrei os cabeçalhos ARTIGO, DESCRIÇÃO, UN, QT, FAM., VENDA e SECO em nenhuma folha.");
   if (r.erros.length) throw new ErroApp(r.erros.slice(0, 5).join(" ") + (r.erros.length > 5 ? ` E mais ${r.erros.length - 5}.` : ""));
@@ -183,6 +183,12 @@ export async function apagarMapa(_: Resultado, fd: FormData): Promise<Resultado>
   const r = await correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { obra = await apagarMapaBD(d.id); return "Mapa apagado."; }, "/mapas", "/compras");
   if (r.erro) return r;
   redirect(`/mapas?obra=${obra}`);
+}
+
+/** Na listagem: fica na mesma página, com os filtros. */
+export async function eliminarMapaLista(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "anular");
+  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { await apagarMapaBD(d.id); return "Mapa eliminado."; }, "/mapas", "/compras");
 }
 
 export async function pedirPropostasMapa(_: Resultado, fd: FormData): Promise<Resultado> {
