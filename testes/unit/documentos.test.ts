@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerCsv, lerLinhasXls, linhasAImportar, moduloDe, origensDe, pendente, seriePara } from "@/lib/documentos";
+import { dataHoraLocal, lerCsv, linhaMorada, lerLinhasXls, linhasAImportar, moduloDe, origensDe, pendente, seriePara } from "@/lib/documentos";
 
 describe("documentos", () => {
   it("módulo de permissões por natureza", () => {
@@ -13,6 +13,18 @@ describe("documentos", () => {
     expect(origensDe("encomenda")).toContain("requisicao");
     expect(origensDe("requisicao")).toEqual([]);
     expect(origensDe("xpto")).toEqual([]);
+  });
+
+  it("guia de transporte: só leva linhas da requisição, para não dar a encomenda como recebida", () => {
+    expect(origensDe("transporte")).toEqual(["requisicao"]);
+    expect(moduloDe("transporte")).toBe("encomendas");
+  });
+
+  it("hora de Portugal e morada numa linha", () => {
+    expect(dataHoraLocal("2026-07-28T08:30")).toBe("28/07/2026 às 08:30");
+    expect(dataHoraLocal(null)).toBeNull();
+    expect(linhaMorada({ descricao: "Armazém", morada: null, codigo_postal: "4700-001", localidade: "Braga" })).toBe("Armazém · 4700-001 Braga");
+    expect(linhaMorada(null)).toBeNull();
   });
 
   it("pendente nunca é negativo", () => {

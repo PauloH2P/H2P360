@@ -83,7 +83,8 @@ export default async function DocumentosEmitidosPage({ searchParams }: PageProps
                 <td className="text-sm">{d.tipo_nome}</td>
                 <td className="whitespace-nowrap font-mono text-xs">{d.obra_codigo}</td>
                 <td className="text-sm">{d.entidade ?? <span className="text-muted">interno</span>}</td>
-                <td className="whitespace-nowrap"><EstadoDoc estado={d.estado} />{d.estado === "fechado" && d.pendentes > 0 && <span className="ml-1 text-xs text-warning">{d.pendentes} pend.</span>}</td>
+                <td className="whitespace-nowrap"><EstadoDoc estado={d.estado} />{d.estado === "fechado" && d.pendentes > 0 && <span className="ml-1 text-xs text-warning">{d.pendentes} pend.</span>}
+                  {d.natureza === "transporte" && d.estado === "fechado" && (d.at_codigo ? <div className="font-mono text-xs text-muted">AT {d.at_codigo}</div> : <span className="ml-1 text-xs text-warning">sem código AT</span>)}</td>
                 <td className="whitespace-nowrap text-right tabular-nums">{euro(d.total_liquido)}</td>
               </tr>
             ))}
