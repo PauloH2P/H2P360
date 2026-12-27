@@ -82,6 +82,14 @@ export const CONFIGURACOES = {
     ajuda: "Usada para preencher os dados de uma empresa a partir do NIF. Fica guardada e não volta a ser mostrada." },
   anthropic_api_key: { seccao: "Leitura automática de documentos · Claude", rotulo: "Chave da API do Claude", segredo: true,
     ajuda: "Usada em Documentos para ler propostas, guias e faturas (PDF, foto ou Excel) e preencher as linhas. Criada em platform.claude.com. Fica guardada e não volta a ser mostrada." },
+  toconline_client_id: { seccao: "Guias de transporte · TOConline", rotulo: "client_id", segredo: false,
+    ajuda: "Em TOConline: Empresa > Configurações > Dados API." },
+  toconline_client_secret: { seccao: "Guias de transporte · TOConline", rotulo: "client_secret", segredo: true,
+    ajuda: "Do mesmo ecrã. Fica guardado e não volta a ser mostrado." },
+  toconline_oauth_url: { seccao: "Guias de transporte · TOConline", rotulo: "Endereço OAuth (OAUTH_URL)", segredo: false,
+    ajuda: "Do mesmo ecrã. Começa por https:// e é de toconline.pt." },
+  toconline_api_url: { seccao: "Guias de transporte · TOConline", rotulo: "Endereço da API (API_URL)", segredo: false,
+    ajuda: "Do mesmo ecrã. Começa por https:// e é de toconline.pt." },
 } as const;
 export type ChaveConfig = keyof typeof CONFIGURACOES;
 export const eChaveConfig = (v: unknown): v is ChaveConfig => typeof v === "string" && v in CONFIGURACOES;
