@@ -5,7 +5,12 @@ import { NOMES_ENTIDADE, documentosEmFalta, eEntidade, listarDocumentos, pessoas
 import { listaObras } from "@/lib/dados/compras";
 import { empresasParaEscolher } from "@/lib/dados/empresas";
 import { NOMES_ESTADO_DOC, estadoDocumento, type EstadoDoc } from "@/lib/obras";
-import { FormDocumento, type Dono } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { palavras } from "@/lib/qas";
+import type { Dono } from "@/components/FormsObras";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
+import { lerTexto } from "@/components/Campos";
 import { TabelaDocumentos } from "@/components/Documentos";
 
 const FICHA = { obra: "obras", subempreiteiro: "empresas", trabalhador: "colaboradores" } as const;
@@ -17,14 +22,19 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
   const sp = await searchParams;
   const filtro = typeof sp.estado === "string" && sp.estado in FILTROS ? sp.estado : "atencao";
   const entidade = eEntidade(sp.de) ? sp.de : undefined;
+  const q = lerTexto(sp.q, 60);
   const juntarTodos = todos && podeTodos(s, "qas", "criar");
-  const [docs, tipos, pessoas, obras, subs, emFalta] = await Promise.all([
+  const [docs, tipos, pessoas, obras, subs, emFalta, leituraAtiva, guardaFicheiros] = await Promise.all([
     listarDocumentos({ soColaborador: todos ? undefined : s.colaborador.id, entidade }),
     tiposDocumento(),
     juntarTodos ? pessoasParaDocumentos() : [], juntarTodos ? listaObras() : [], juntarTodos ? empresasParaEscolher("sub") : [],
-    todos ? documentosEmFalta(entidade) : [],
+    todos ? documentosEmFalta(entidade) : [], leituraConfigurada(), sharepointConfigurado(),
   ]);
-  const comEstado = docs.map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
+  // A pesquisa procura no nome da obra, empresa ou trabalhador, no tipo e na descrição.
+  const procura = palavras(q);
+  const tem = (...t: (string | null)[]) => { const x = palavras(t.filter(Boolean).join(" ")).join(" "); return procura.every((w) => x.includes(w)); };
+  const emFaltaVistos = emFalta.filter((x) => tem(x.entidade_nome, x.empresa_nome, x.tipo));
+  const comEstado = docs.filter((d) => tem(d.entidade_nome, d.empresa_nome, d.tipo, d.descricao)).map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
   const conta = (e: EstadoDoc) => comEstado.filter((d) => d.estado === e).length;
   const mostrados = comEstado.filter((d) =>
     filtro === "todos" ? true : filtro === "atencao" ? d.estado === "expirado" || d.estado === "a_expirar" : d.estado === filtro);
@@ -46,16 +56,27 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
       ]
     : [{ entidade: "trabalhador", id: s.colaborador.id, nome: s.colaborador.nome }];
   const podeJuntar = todos ? podeTodos(s, "qas", "criar") : pode(s, "qas", "criar", s.colaborador.id);
-  const link = (e: string, de = entidade) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}`;
+  const link = (e: string, de = entidade) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const para = typeof sp.para === "string" && donos.some((d) => `${d.entidade}:${d.id}` === sp.para) ? sp.para : "";
+  const nomePara = donos.find((d) => `${d.entidade}:${d.id}` === para)?.nome;
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">{todos ? "Documentação e Registos" : "Os meus documentos"}</h1>
 
+      {podeJuntar && (
+        <section className="cartao space-y-3">
+          <h2 className="font-semibold">Juntar documentos{nomePara && ` de ${nomePara}`}</h2>
+          {todos && !para && <p className="text-sm text-muted">De obras, empresas e trabalhadores.</p>}
+          {para && <Link href="/documentos" className="text-sm text-brand-ink hover:underline">Juntar de outra obra, empresa ou trabalhador</Link>}
+          <JuntarDocumentos key={para} tipos={tipos} donos={para ? donos.filter((d) => `${d.entidade}:${d.id}` === para) : donos} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />
+        </section>
+      )}
+
       <div className={`grid grid-cols-2 gap-3 ${todos ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
         {todos && (
           <Link href={link("em_falta")} className="cartao block hover:bg-brand-tint/40">
-            <div className="text-xs text-muted">Obrigatórios em falta</div><div className="text-2xl font-bold text-negative tabular-nums">{emFalta.length}</div>
+            <div className="text-xs text-muted">Obrigatórios em falta</div><div className="text-2xl font-bold text-negative tabular-nums">{emFaltaVistos.length}</div>
           </Link>
         )}
         <Link href={link("expirado")} className="cartao block hover:bg-brand-tint/40">
@@ -68,6 +89,15 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
           <div className="text-xs text-muted">Em dia</div><div className="text-2xl font-bold text-positive tabular-nums">{conta("ok")}</div>
         </Link>
       </div>
+
+      {todos && (
+        <form className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="estado" value={filtro} />{entidade && <input type="hidden" name="de" value={entidade} />}
+          <input name="q" defaultValue={q} placeholder="Obra, empresa, trabalhador ou tipo de documento" aria-label="Procurar documentos" className="campo max-w-sm" />
+          <button className="btn-sec">Procurar</button>
+          {q && <Link href={`/documentos?estado=${filtro}${entidade ? `&de=${entidade}` : ""}`} className="text-sm text-brand-ink hover:underline">Limpar</Link>}
+        </form>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {Object.entries(FILTROS).filter(([k]) => todos || k !== "em_falta").map(([k, r]) => (
@@ -104,26 +134,21 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
       <div className="cartao overflow-x-auto">
         {todos && filtro === "em_falta" ? (
           <table className="tabela">
-            <thead><tr><th>De quem</th><th>Tipo</th><th>Documento em falta</th></tr></thead>
+            <thead><tr><th>De quem</th><th>Tipo</th><th>Documento em falta</th>{podeJuntar && <th />}</tr></thead>
             <tbody>
-              {emFalta.map((x) => (
+              {emFaltaVistos.map((x) => (
                 <tr key={`${x.entidade_id}-${x.tipo}`}>
                   <td><Link href={`/${FICHA[x.entidade]}/${x.entidade_id}`} className="text-brand-ink hover:underline">{x.entidade_nome}</Link>{x.empresa_nome && <div className="text-xs text-muted">{x.empresa_nome}</div>}</td>
                   <td className="text-xs">{NOMES_ENTIDADE[x.entidade]}</td><td>{x.tipo}</td>
+                  {podeJuntar && <td><Link href={`/documentos?estado=em_falta&para=${x.entidade}:${x.entidade_id}`} className="text-xs text-brand-ink hover:underline">Juntar</Link></td>}
                 </tr>
               ))}
-              {!emFalta.length && <tr><td colSpan={3} className="text-sm text-muted">Nenhum documento obrigatório em falta. Os obrigatórios definem-se em Tipos de Documentos.</td></tr>}
+              {!emFaltaVistos.length && <tr><td colSpan={4} className="text-sm text-muted">Nenhum documento obrigatório em falta. Os obrigatórios definem-se em Tipos de Documentos.</td></tr>}
             </tbody>
           </table>
         ) : <TabelaDocumentos docs={mostrados} comDono={todos} apagar={podeJuntar} />}
       </div>
 
-      {podeJuntar && (
-        <div className="cartao space-y-3">
-          <h2 className="font-semibold">Registar documento</h2>
-          <FormDocumento tipos={tipos} donos={donos} />
-        </div>
-      )}
     </div>
   );
 }

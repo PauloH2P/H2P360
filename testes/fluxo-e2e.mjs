@@ -276,6 +276,7 @@ await teste("Documentação: obrigatórios em falta de obra, subempreiteiro e tr
   await prod.goto(`${BASE}/documentos?estado=em_falta&de=obra`);
   const linha = prod.locator("tr:has-text('IE200'):has-text('PSS de teste')"); assert(await linha.count() === 1, "obra em falta não aparece");
   await foto(prod, "documentacao");
+  await prod.click("summary:has-text('Registar sem ficheiro')");
   await prod.selectOption("#d-dono", `obra:${obra}`); await prod.selectOption("#d-tipo", "pss_t"); await prod.click("button:has-text('Registar documento')"); await ok(prod, "Documento registado.");
   await prod.goto(`${BASE}/documentos?estado=em_falta`); assert(await linha.count() === 0, "continua em falta");
   assert(await prod.locator("tr:has-text('Sub Fluxo Lda')").count() > 0, "subempreiteiro em falta não aparece");

@@ -8,12 +8,14 @@ import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalha
 import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormDocumento, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
 import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { orcamentoDaObra } from "@/lib/dados/comercial";
-import { localProposto } from "@/lib/dados/sharepoint";
+import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { EscolherPasta } from "@/components/EscolherPasta";
 import { FormAcao } from "@/components/FormAcao";
 import { criarPastaObra } from "../../fluxo-acoes";
@@ -53,6 +55,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
   const margemPrevista = o.valor_adjudicado != null && o.margem_prevista_pct != null ? o.valor_adjudicado * o.margem_prevista_pct / 100 : null;
   const meses = [...new Set(mo.map((x) => x.mes))];
+
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -167,7 +171,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Documentos da obra</h2>
         <TabelaDocumentos docs={docs} apagar={editar} />
-        {editar && <FormDocumento tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: o.codigo }]} />}
+        {editar && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: `${o.codigo} · ${o.nome}` }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (

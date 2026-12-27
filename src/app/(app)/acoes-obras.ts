@@ -9,8 +9,12 @@ import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
-import { atualizarEmpresa, criarEmpresa } from "@/lib/dados/empresas";
+import { atualizarEmpresa, criarEmpresa, obterEmpresa } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
+import { guardarFicheiroDocumento, sharepointConfigurado, type DestinoDocumento } from "@/lib/dados/sharepoint";
+import { obterColaborador } from "@/lib/dados/colaboradores";
+import { tipoFicheiroQas } from "@/lib/leitura-ficheiro";
+import { MAX_BYTES_QAS } from "@/lib/qas";
 import { apagarRegisto, criarRegisto, criarRegistosObra, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
 import { pastaOpc } from "@/lib/sharepoint";
@@ -211,6 +215,23 @@ async function podeDocumento(s: Awaited<ReturnType<typeof exigir>>, ent: Entidad
   return false;
 }
 
+async function destinoDe(ent: Entidade, id: string): Promise<DestinoDocumento> {
+  if (ent === "obra") {
+    const o = await obterObra(id);
+    if (!o) throw new ErroApp("Obra não encontrada.");
+    return { entidade: ent, codigo: o.codigo, pasta: o.pasta_sharepoint };
+  }
+  if (ent === "subempreiteiro") {
+    const e = await obterEmpresa(id);
+    if (!e) throw new ErroApp("Empresa não encontrada.");
+    if (e.e_propria) throw new ErroApp("Ainda não há uma pasta definida para os documentos da própria H2P. Registe-o com o link do ficheiro.");
+    return { entidade: ent, empresa: e.nome };
+  }
+  const c = await obterColaborador(id);
+  if (!c) throw new ErroApp("Trabalhador não encontrado.");
+  return { entidade: ent, nome: c.nome, numero: c.num_mecanografico ?? null, empresa: c.empresa, propria: c.empresa_propria };
+}
+
 export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("qas", "criar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
@@ -218,11 +239,23 @@ export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resu
   const v = lerForm(esquemaDocumento, fd);
   if (!v.ok) return { erro: v.erro };
   const d = { ...v.dados, entidade: v.dados.entidade as Entidade };
+  // Com ficheiro, guarda-o primeiro no SharePoint: se falhar, nada fica registado e pode tentar-se outra vez.
+  const f = fd.get("ficheiro");
+  const ficheiro = f instanceof File && f.size ? f : null;
+  if (ficheiro && ficheiro.size > MAX_BYTES_QAS) return { erro: "O ficheiro tem mais de 4 MB." };
   try {
     if (!(await podeDocumento(s, d.entidade, d.entidade_id, "criar"))) throw new ErroApp("Sem permissão para juntar documentos aqui.");
     const tipo = (await tiposDocumento()).find((t) => t.codigo === d.tipo_codigo);
     if (!tipo || tipo.aplica_a !== d.entidade) throw new ErroApp("Esse tipo de documento não se aplica aqui.");
     if (tipo.tem_validade && !d.data_validade) throw new ErroApp("Este documento tem validade: indique a data.");
+    if (ficheiro) {
+      if (!(await sharepointConfigurado())) throw new ErroApp("A ligação ao SharePoint não está configurada: o ficheiro não pode ser guardado.");
+      const dados = Buffer.from(await ficheiro.arrayBuffer());
+      const t = tipoFicheiroQas(dados, ficheiro.name);
+      if ("erro" in t) throw new ErroApp(t.erro);
+      const g = await guardarFicheiroDocumento(await destinoDe(d.entidade, d.entidade_id), { nome: ficheiro.name, mime: t.mime, dados });
+      d.link = g.link; d.nome_ficheiro = g.nome.slice(0, 255);
+    }
     await criarDocumento(d, s.colaborador.id);
   } catch (e) {
     return { erro: mensagemErro(e) };

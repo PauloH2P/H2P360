@@ -24,6 +24,21 @@ A app usa uma aplicação própria do Microsoft Entra, só com acesso de escrita
 
 Referências: [permissões por site](https://learn.microsoft.com/graph/permissions-selected-overview), [cópia de pastas](https://learn.microsoft.com/graph/api/driveitem-copy).
 
+## Documentos de obras, empresas e trabalhadores
+
+Em **QAS › Documentação e Registos** (e nas fichas) os ficheiros largados são enviados para o site GESTAO e o documento fica com o link:
+
+| De quem | Pasta |
+|---|---|
+| Obra | pasta da obra, subpasta `07.QAS/71_DOCUMENTAÇÃO` |
+| Empresa | `3_QAS/3.4_SUBEMPREITEIROS/<empresa>/Empresa` |
+| Trabalhador de um subempreiteiro | `3_QAS/3.4_SUBEMPREITEIROS/<empresa>/Trabalhadores/<nome>` |
+| Trabalhador da H2P | a pasta dele em `3_QAS/3.2_RH/322_TRABALHADORES` |
+
+Usa a pasta que já existir com esse nome (sem ligar a acentos, `_`, número à frente ou "Lda"); se não encontrar uma única, cria-a.
+Nunca substitui nem apaga ficheiros. As duas pastas de base mudam-se em **BACKOFFICE › Configurações**. Cada ficheiro pode ter até 4 MB (limite do Vercel).
+
 ## Quem vê o quê
 
 A aplicação vê o site GESTAO todo. Por isso a app só deixa navegar e criar dentro da pasta de topo do local proposto (`2_PRODUCAO`), a quem pode criar ou editar obras.
+Nos documentos, só se escreve nas pastas da tabela acima. Para abrir o ficheiro, cada pessoa precisa de ter acesso a ele no SharePoint.

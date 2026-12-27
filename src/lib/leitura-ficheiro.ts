@@ -33,3 +33,17 @@ export function tipoFicheiro(buf: Buffer): { tipo: "pdf" | "imagem"; mime: strin
   if (buf.length > 5 * 1024 * 1024) return { erro: "A fotografia tem mais de 5 MB. Tire-a com menos resolução." };
   return { tipo: "imagem", mime };
 }
+
+/** Ficheiros aceites nos documentos de obras, empresas e trabalhadores: PDF, imagem, Word ou Excel. */
+export function tipoFicheiroQas(buf: Buffer, nome: string): { mime: string; legivel: "pdf" | "imagem" | null } | { erro: string } {
+  const office = nome.toLowerCase().match(/\.(docx|xlsx)$/)?.[1];
+  if (office && buf.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+    return { mime: `application/vnd.openxmlformats-officedocument.${office === "docx" ? "wordprocessingml.document" : "spreadsheetml.sheet"}`, legivel: null };
+  }
+  const t = tipoFicheiro(buf);
+  if ("erro" in t) return { erro: "Formato não suportado. Use PDF, JPG, PNG, WEBP, Word (.docx) ou Excel (.xlsx)." };
+  // A extensão tem de dizer o mesmo que o conteúdo, para o ficheiro abrir bem no SharePoint.
+  const ext = { "application/pdf": /\.pdf$/i, "image/jpeg": /\.jpe?g$/i, "image/png": /\.png$/i, "image/webp": /\.webp$/i }[t.mime];
+  if (!ext?.test(nome)) return { erro: "A extensão do ficheiro não corresponde ao conteúdo." };
+  return { mime: t.mime, legivel: t.tipo };
+}

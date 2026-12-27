@@ -5,7 +5,10 @@ import { podeTodos } from "@/lib/permissoes";
 import { obrasDaEmpresa, obterEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
-import { FormDocumento, FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 
 export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]">) {
@@ -28,6 +31,8 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
     ...trabalhadores.filter((t) => t.ativo).map((t) => ({ entidade: "trabalhador" as const, id: t.id, nome: t.nome })),
   ];
   const voltar = e.e_subempreiteiro || e.e_propria ? ["/empresas", "Empresas"] : ["/clientes", "Clientes e donos de obra"];
+
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -91,7 +96,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
           </p>
         )}
         <TabelaDocumentos docs={docs} comDono apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={donos} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={donos} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (
