@@ -15,6 +15,8 @@ import { lerTiposFornecedor } from "@/lib/compras";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
 import { caminhoNaBiblioteca } from "@/lib/sharepoint";
 import { existePasta, sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { enderecoTOConline } from "@/lib/toconline";
+import { env } from "@/lib/env";
 import { guardarEmailPadraoBD } from "@/lib/dados/emails";
 import { eCodigoEmail } from "@/lib/emails";
 import type { Resultado } from "./acoes";
@@ -267,6 +269,9 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
     // Se o SharePoint não responder, guarda-se na mesma.
     const existe = await sharepointConfigurado().then((l) => (l ? existePasta(caminho) : true)).catch(() => true);
     if (!existe) return { erro: `A pasta «${caminho}» não existe no site GESTAO.` };
+  }
+  if ((chave === "toconline_oauth_url" || chave === "toconline_api_url") && bruto && !enderecoTOConline(bruto, env().TOCONLINE_URL_TESTE)) {
+    return { erro: "O endereço tem de começar por https:// e ser de toconline.pt." };
   }
   try {
     await guardarConfiguracaoBD(chave, limpar ? null : bruto || null, s.colaborador.id);

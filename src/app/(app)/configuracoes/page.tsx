@@ -2,6 +2,7 @@ import { exigir } from "@/lib/auth";
 import { lerConfiguracoesEcra } from "@/lib/dados/tabelas";
 import { dataPt } from "@/lib/tipos";
 import { FormConfiguracao } from "@/components/FormsCompras";
+import { TestarTOConline } from "@/components/TestarTOConline";
 
 /** BACKOFFICE > Configurações: definições gerais da app. Os segredos nunca são mostrados depois de guardados. */
 export default async function ConfiguracoesPage() {
@@ -20,6 +21,7 @@ export default async function ConfiguracoesPage() {
               {c.atualizado_em && <p className="text-xs text-muted">Alterada a {dataPt(c.atualizado_em)}{c.autor && ` por ${c.autor}`}</p>}
             </div>
           ))}
+          {sec.endsWith("TOConline") && <TestarTOConline />}
         </section>
       ))}
     </div>
