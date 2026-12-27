@@ -14,6 +14,9 @@ const ERRO_LINK = "O link tem de começar por https:// (ou ser o caminho da past
 
 const urlDoSite = (caminho: string) => `https://${HOST}${caminho.split("/").map(encodeURIComponent).join("/")}`;
 
+/** Endereço que abre uma pasta da biblioteca do GESTAO (ex.: 2_PRODUCAO/2.1_IE). */
+export const linkDaPasta = (caminho: string) => urlDoSite(`${BIBLIOTECAS[0].caminho}/${caminho}`);
+
 /** C:\Users\...\GESTAO - Documentos\1_COMERCIAL\... → link do site. Null se não for de uma biblioteca conhecida. */
 function caminhoSincronizado(caminho: string): string | null {
   const partes = caminho.split(/[\\/]+/).filter(Boolean);

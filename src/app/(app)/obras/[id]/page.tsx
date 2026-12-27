@@ -48,6 +48,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
   // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
   const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
+  const pasta = guardaFicheiros ? `/pasta/obras/${id}` : o.pasta_sharepoint;
   const localPasta = editar && semPasta ? await localProposto() : null;
   const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
@@ -55,8 +57,6 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
   const margemPrevista = o.valor_adjudicado != null && o.margem_prevista_pct != null ? o.valor_adjudicado * o.margem_prevista_pct / 100 : null;
   const meses = [...new Set(mo.map((x) => x.mes))];
-
-  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -69,7 +69,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           </p>
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}
-            {o.pasta_sharepoint && <> · <a href={o.pasta_sharepoint} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {pasta && <> · <a href={pasta} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {guardaFicheiros && <> · <a href={`/pasta/qas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta QAS</a></>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -47,6 +47,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         <p className="text-muted">
           {c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}
           {c.categoria && <> · {c.categoria}</>}{!c.ativo && " · inativo"}
+          {guardaFicheiros && <> · <a href={`/pasta/trabalhadores/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         </p>
         <p className="text-sm text-muted">
           NIF {c.nif ?? "—"} · NISS {c.niss ?? "—"}

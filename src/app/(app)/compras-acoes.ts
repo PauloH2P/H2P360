@@ -14,6 +14,7 @@ import {
 import { lerTiposFornecedor } from "@/lib/compras";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
 import { caminhoNaBiblioteca } from "@/lib/sharepoint";
+import { existePasta, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { enderecoTOConline } from "@/lib/toconline";
 import { env } from "@/lib/env";
 import { guardarEmailPadraoBD } from "@/lib/dados/emails";
@@ -262,8 +263,12 @@ export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<R
   if (bruto.length > 500) return { erro: "Valor demasiado longo." };
   // Apanha o engano de colar o nome do campo ou uma frase em vez da chave.
   if (CONFIGURACOES[chave].segredo && /\s/.test(bruto)) return { erro: "Isto não parece uma chave: tem espaços. Copie só a chave e cole outra vez." };
-  if (chave.startsWith("pasta_") && bruto && !caminhoNaBiblioteca(bruto)) {
-    return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+  if (chave.startsWith("pasta_") && bruto) {
+    const caminho = caminhoNaBiblioteca(bruto);
+    if (!caminho) return { erro: "Indique uma pasta do site GESTAO: o link, o caminho C:\\… ou, por exemplo, 2_PRODUCAO/2.1_IE." };
+    // Se o SharePoint não responder, guarda-se na mesma.
+    const existe = await sharepointConfigurado().then((l) => (l ? existePasta(caminho) : true)).catch(() => true);
+    if (!existe) return { erro: `A pasta «${caminho}» não existe no site GESTAO.` };
   }
   if ((chave === "toconline_oauth_url" || chave === "toconline_api_url") && bruto && !enderecoTOConline(bruto, env().TOCONLINE_URL_TESTE)) {
     return { erro: "O endereço tem de começar por https:// e ser de toconline.pt." };
