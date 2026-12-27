@@ -44,10 +44,9 @@ DATABASE_URL=... APP_URL=https://... node scripts/link-password.mjs email@h2p.pt
 
 ## Acessos
 
-Só entra quem estiver registado em **Colaboradores** com email:
-
-1. O colaborador carrega em **Primeiro acesso** (ou **Esqueci-me da password**) e recebe um link por email (precisa de SMTP).
-2. O administrador, em **Utilizadores › Gerir**, gera um link de uso único (válido 24 h) e envia-o à pessoa.
+Só entra quem estiver registado em **Colaboradores** com email. A página de login não permite criar conta nem recuperar a password:
+um utilizador com perfil **ADMIN**, em **Utilizadores › Gerir**, gera um link de uso único (válido 24 h) e envia-o à pessoa,
+tanto no primeiro acesso como para redefinir a password. Com SMTP configurado, a app também envia o link por email.
 
 O administrador nunca escolhe nem vê passwords. Em **Segurança** vê entradas, falhas, bloqueios e sessões ativas.
 

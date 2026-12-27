@@ -58,6 +58,7 @@ export default async function UtilizadoresPage() {
                   <td className="min-w-64">
                     <GerirUtilizador
                       comEmail={comEmail}
+                      podeLink={sessao.colaborador.perfil === "ADMIN"}
                       u={{
                         id: c.id, nome: c.nome, email: c.email, perfil: c.perfil, ativo: c.ativo, temConta: c.tem_conta,
                         bloqueada: c.bloqueada, sessoes: c.sessoes_ativas, proprio: c.id === sessao.colaborador.id,

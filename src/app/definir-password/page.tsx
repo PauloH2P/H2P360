@@ -15,10 +15,7 @@ export default async function DefinirPassword({ searchParams }: PageProps<"/defi
       <div className="cartao w-full max-w-sm">
         <h1 className="mb-1 text-2xl font-bold text-ink">Definir password</h1>
         {!info ? (
-          <>
-            <p className="mb-4 mt-4 rounded-md bg-warning-tint p-3 text-sm text-warning">Este link já foi usado ou expirou.</p>
-            <Link href="/recuperar" className="btn w-full">Pedir um novo link</Link>
-          </>
+          <p className="mt-4 rounded-md bg-warning-tint p-3 text-sm text-warning">Este link já foi usado ou expirou. Peça um novo ao administrador.</p>
         ) : (
           <>
             <p className="mb-6 text-sm text-muted">Olá {info.nome}. Escolha a sua password para entrar na H2P360.</p>

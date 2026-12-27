@@ -4,7 +4,6 @@ import { gerarToken, hashToken, tokenValido } from "@/lib/seguranca/tokens";
 
 export const MAX_FALHAS = 5;
 export const BLOQUEIO_MIN = 15;
-export const VALIDADE_REDEFINIR_MIN = 60; // link pedido pelo próprio, por email
 export const VALIDADE_LINK_ADMIN_H = 24; // link gerado pelo administrador
 
 export type ContaLogin = {
