@@ -44,17 +44,17 @@ export const linhasMapa = (id: string) => sql<LinhaMapa[]>`
     from mapa_linhas where mapa_id = ${id} order by ordem`;
 
 export type PropostaMapa = {
-  id: string; fornecedor: string; data_pedido: string; data_rececao: string | null; link: string | null; notas: string | null; valor: number | null;
+  id: string; fornecedor: string; fornecedor_email: string | null; fornecedor_nif: string | null; data_pedido: string; data_rececao: string | null; link: string | null; notas: string | null; valor: number | null;
   total: number | null; n_precos: number; precos: Record<string, number>;
 };
 export const propostasMapa = (id: string) => sql<PropostaMapa[]>`
-  select p.id, f.nome as fornecedor, p.data_pedido, p.data_rececao, p.link, p.notas, p.valor::float8 as valor, t.total::float8 as total, t.n_precos,
+  select p.id, f.nome as fornecedor, f.email as fornecedor_email, f.nif as fornecedor_nif, p.data_pedido, p.data_rececao, p.link, p.notas, p.valor::float8 as valor, t.total::float8 as total, t.n_precos,
          coalesce((select jsonb_object_agg(x.linha_id, x.preco_unitario) from proposta_precos x where x.proposta_id = p.id), '{}'::jsonb) as precos
     from propostas_fornecedor p join fornecedores f on f.id = p.fornecedor_id join propostas_totais t on t.proposta_id = p.id
    where p.mapa_id = ${id} order by p.criado_em`;
 
-export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: string; nome: string; da_familia: boolean }[]>`
-  select f.id, f.nome, exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = f.id and ff.familia_codigo = ${familia}) as da_familia
+export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: string; nome: string; email: string | null; da_familia: boolean }[]>`
+  select f.id, f.nome, f.email, exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = f.id and ff.familia_codigo = ${familia}) as da_familia
     from fornecedores f where f.ativo and not exists (select 1 from propostas_fornecedor p where p.mapa_id = ${id} and p.fornecedor_id = f.id)
    order by 3 desc, f.nome`;
 
@@ -102,9 +102,9 @@ export async function apagarMapaBD(id: string) {
 }
 
 export async function pedirPropostasBD(mapaId: string, fornecedores: string[], data: string, por: string) {
-  await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     await exigirMapa(tx, mapaId);
-    await tx`insert into propostas_fornecedor ${tx(fornecedores.map((fornecedor_id) => ({ fornecedor_id, mapa_id: mapaId, data_pedido: data, criado_por: por })))}`;
+    return tx<{ id: string }[]>`insert into propostas_fornecedor ${tx(fornecedores.map((fornecedor_id) => ({ fornecedor_id, mapa_id: mapaId, data_pedido: data, criado_por: por })))} returning id`;
   });
 }
 

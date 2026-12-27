@@ -30,6 +30,7 @@ export const PAGINAS = {
   familias: { href: "/familias", nome: "Famílias", modulo: "encomendas", soTodos: "ver" },
   utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", soTodos: "gerir" },
   "conf-documentos": { href: "/conf-documentos", nome: "Conf. Documentos", modulo: "encomendas", soTodos: "gerir" },
+  "emails-padrao": { href: "/emails-padrao", nome: "Emails Padrão", modulo: "encomendas", soTodos: "gerir" },
   series: { href: "/series", nome: "Séries", modulo: "encomendas", soTodos: "gerir" },
   "tipos-documento": { href: "/tipos-documento", nome: "Tipos de Documentos", modulo: "qas", soTodos: "gerir" },
   "unidades-medida": { href: "/unidades-medida", nome: "Unidades de Medida", modulo: "encomendas", soTodos: "editar" },
@@ -62,7 +63,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
     ["producao", ["clientes", "fornecedores", "obras", "mapas", "documentos-emitidos", "horas", "bobines", "moradas"]],
     ["qas", ["empresas", "documentos", "viaturas", "ferramentas"]],
     ["financeiro", ["compras", "faturacao", "analise"]],
-    ["backoffice", ["artigos", "familias", "utilizadores", "conf-documentos", "series", "tipos-documento", "unidades-medida", "fatores-horas", "menus", "niveis", "seguranca", "configuracoes"]],
+    ["backoffice", ["artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida", "fatores-horas", "menus", "niveis", "seguranca", "configuracoes"]],
   ];
   const itens = paginas.flatMap(([area, ps]) => ps.map((p): [string, string, string | null, string] => [area, PAGINAS[p].nome, p, PAGINAS[p].modulo]));
   return {
