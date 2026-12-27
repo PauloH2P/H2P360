@@ -5,6 +5,7 @@ import { podeTodos } from "@/lib/permissoes";
 import { listarFamilias, obterFornecedor } from "@/lib/dados/compras";
 import { listarDocs } from "@/lib/dados/docs";
 import { ListaDocs } from "@/components/ListaDocs";
+import { nomesTiposFornecedor } from "@/lib/compras";
 import { FormFornecedor } from "@/components/FormsCompras";
 
 export default async function FornecedorPage({ params }: PageProps<"/fornecedores/[id]">) {
@@ -28,7 +29,7 @@ export default async function FornecedorPage({ params }: PageProps<"/fornecedore
           <dl className="grid grid-cols-2 gap-3 text-sm">
             {([["Email", f.email], ["Telemóvel", f.telemovel], ["Telefone", f.telefone], ["Contacto", f.contacto],
                ["Morada", [f.morada, f.codigo_postal, f.localidade].filter(Boolean).join(", ")], ["Condições de pagamento", f.condicoes_pagamento],
-               ["Famílias", f.familias.map((c) => `${c} ${nomes.get(c) ?? ""}`).join(", ")], ["Notas", f.notas]] as [string, string | null][]).map(([k, v]) => (
+               ["Tipo", nomesTiposFornecedor(f.tipos)], ["Famílias", f.familias.map((c) => `${c} ${nomes.get(c) ?? ""}`).join(", ")], ["Notas", f.notas]] as [string, string | null][]).map(([k, v]) => (
               <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{v || "—"}</dd></div>
             ))}
           </dl>

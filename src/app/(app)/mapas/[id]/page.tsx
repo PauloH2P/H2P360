@@ -7,8 +7,11 @@ import { TIPOS_MAPA, diferenca } from "@/lib/fluxo";
 import { euro } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { Cabecalho, Campo, Escolha, Pilula, hojePt } from "@/components/Campos";
+import { leituraConfigurada } from "@/lib/leitura-ia";
 import { FormAcao } from "@/components/FormAcao";
-import { adjudicarMapa, anularAdjudicacao, apagarMapa, encomendarMapa, guardarMapa, guardarPrecos, pedirPropostasMapa, retirarProposta } from "../../fluxo-acoes";
+import { PedirPropostas } from "@/components/PedirPropostas";
+import { PropostaMapa } from "@/components/PropostaMapa";
+import { adjudicarMapa, anularAdjudicacao, apagarMapa, encomendarMapa, guardarMapa, retirarProposta } from "../../fluxo-acoes";
 
 const num = (v: number, c = 2) => v.toLocaleString("pt-PT", { minimumFractionDigits: c, maximumFractionDigits: 4 });
 
@@ -20,7 +23,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
   const aberto = !m.proposta_id;
   const editar = podeTodos(s, "mapas", "editar");
   const aprovar = podeTodos(s, "mapas", "aprovar");
-  const [linhas, propostas, fornecedores, sp] = await Promise.all([linhasMapa(id), propostasMapa(id), editar && aberto ? fornecedoresParaMapa(id, m.familia) : [], searchParams]);
+  const [linhas, propostas, fornecedores, sp, leituraAtiva] = await Promise.all([linhasMapa(id), propostasMapa(id), editar && aberto ? fornecedoresParaMapa(id, m.familia) : [], searchParams, leituraConfigurada()]);
   const aPreencher = editar && aberto ? propostas.find((p) => p.id === sp.precos) : undefined;
   const comPreco = propostas.filter((p) => p.total);
   // Só as propostas completas concorrem ao total mais baixo.
@@ -44,53 +47,10 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
         ))}
       </div>
 
-      {editar && aberto && (
-        <details className="cartao" open={!propostas.length}>
-          <summary className="cursor-pointer font-semibold">Pedir propostas a fornecedores</summary>
-          <div className="mt-3">
-            <FormAcao acao={pedirPropostasMapa} botao="Registar pedidos" limpar className="grid gap-3 sm:grid-cols-3">
-              <input type="hidden" name="mapa_id" value={id} />
-              <div className="sm:col-span-2">
-                <label className="rotulo" htmlFor="fornecedores">Fornecedores (Ctrl para escolher vários)</label>
-                <select id="fornecedores" name="fornecedores" multiple size={8} required className="campo h-auto">
-                  {[true, false].map((f) => {
-                    const g = fornecedores.filter((x) => x.da_familia === f);
-                    return g.length > 0 && <optgroup key={String(f)} label={f ? "Desta família" : "Outros"}>{g.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</optgroup>;
-                  })}
-                </select>
-              </div>
-              <Campo nome="data_pedido" rotulo="Data do pedido *" type="date" valor={hojePt()} required />
-            </FormAcao>
-          </div>
-        </details>
-      )}
+      {editar && aberto && <PedirPropostas mapaId={id} fornecedores={[...fornecedores]} hoje={hojePt()} aberto={!propostas.length} />}
 
-      {aPreencher && (
-        <section className="cartao space-y-3" id="precos">
-          <h2 className="font-semibold">Proposta de {aPreencher.fornecedor}</h2>
-          <p className="text-sm text-muted">Preencha o preço unitário por artigo. Se o fornecedor só deu um preço global, preencha só o valor global.</p>
-          <FormAcao key={aPreencher.id} acao={guardarPrecos} botao="Guardar proposta" className="grid gap-3 sm:grid-cols-4">
-            <input type="hidden" name="mapa_id" value={id} /><input type="hidden" name="proposta_id" value={aPreencher.id} />
-            <Campo nome="data_rececao" rotulo="Data de receção *" type="date" valor={aPreencher.data_rececao ?? hojePt()} required />
-            <Campo nome="valor" rotulo="Valor global (€)" valor={aPreencher.valor} inputMode="decimal" />
-            <Campo nome="link" rotulo="Link da proposta" type="url" valor={aPreencher.link} />
-            <Campo nome="notas" rotulo="Notas" valor={aPreencher.notas} maxLength={2000} />
-            <div className="col-span-full max-h-[60vh] overflow-auto rounded-md border border-line">
-              <table className="tabela">
-                <thead><tr><th>Artigo</th><th>Descrição</th><th className="text-right">Qt.</th><th className="text-right">Seco un.</th><th>Preço un. (€)</th></tr></thead>
-                <tbody>
-                  {linhas.map((l) => (
-                    <tr key={l.id}>
-                      <td className="font-mono text-xs">{l.artigo ?? "—"}</td><td className="text-xs">{l.descricao}</td>
-                      <td className="whitespace-nowrap text-right text-xs tabular-nums">{num(l.quantidade, 0)} {l.unidade}</td><td className="text-right text-xs tabular-nums">{num(l.seco_unit)}</td>
-                      <td><input name={`p_${l.id}`} defaultValue={aPreencher.precos[l.id] === undefined ? "" : String(aPreencher.precos[l.id]).replace(".", ",")} inputMode="decimal" aria-label={`Preço de ${l.descricao}`} className="campo w-28 text-right" /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </FormAcao>
-        </section>
+      {editar && aberto && propostas.length > 0 && (
+        <PropostaMapa key={aPreencher?.id ?? ""} mapaId={id} linhas={[...linhas]} propostas={[...propostas]} inicial={aPreencher?.id} hoje={hojePt()} leituraAtiva={leituraAtiva} />
       )}
 
       <section className="cartao overflow-x-auto p-0">
@@ -103,6 +63,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
                   <div>{p.fornecedor}</div>
                   <div className="font-normal normal-case text-white/70">{p.data_rececao ? `recebida ${dataPt(p.data_rececao)}` : `pedida ${dataPt(p.data_pedido)}`}</div>
                   {editar && aberto && <Link href={`/mapas/${id}?precos=${p.id}#precos`} className="font-normal normal-case text-white underline">{p.data_rececao ? "Alterar preços" : "Preencher preços"}</Link>}
+                  {editar && aberto && <a href={`/mapas/${id}/pedido/${p.id}`} download className="ml-2 font-normal normal-case text-white underline">Email</a>}
                 </th>
               ))}
             </tr>

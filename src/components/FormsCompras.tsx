@@ -3,9 +3,9 @@
 import { useActionState, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
-  apagarUnidade, guardarArtigo, guardarConfiguracao, guardarFamilia, guardarFornecedor, guardarMorada, guardarUnidade,
+  apagarUnidade, guardarArtigo, guardarConfiguracao, guardarFamilia, guardarFornecedor, guardarMorada, guardarUnidade, marcarTiposFornecedores,
 } from "@/app/(app)/compras-acoes";
-import { UNIDADES } from "@/lib/compras";
+import { TIPOS_FORNECEDOR, UNIDADES, type TipoFornecedor } from "@/lib/compras";
 import { semReiniciar } from "@/lib/formulario";
 import { BotaoNif } from "@/components/BotaoNif";
 
@@ -82,8 +82,42 @@ export function FormFamilia({ f }: { f?: { codigo: string; nome: string; ativa: 
 type FornecedorForm = {
   id: string; codigo_erp: string | null; nome: string; nif: string | null; email: string | null; telemovel: string | null; telefone: string | null;
   contacto: string | null; morada: string | null; codigo_postal: string | null; localidade: string | null; condicoes_pagamento: string | null;
-  ativo: boolean; notas: string | null; familias: string[];
+  ativo: boolean; notas: string | null; tipos: TipoFornecedor[]; familias: string[];
 };
+
+function CaixasTipos({ tipos }: { tipos?: TipoFornecedor[] }) {
+  return Object.entries(TIPOS_FORNECEDOR).map(([v, r]) => (
+    <label key={v} className="inline-flex items-center gap-1 rounded-full border border-line-strong px-3 py-1 text-sm">
+      <input type="checkbox" name="tipos" value={v} defaultChecked={tipos?.includes(v as TipoFornecedor)} /> {r}
+    </label>
+  ));
+}
+
+const FORM_TIPOS = "marcar-tipos";
+
+/** Barra para dar ou retirar tipos aos fornecedores marcados na lista (as caixas usam form="marcar-tipos"). */
+export function FormTiposFornecedores() {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(marcarTiposFornecedores, {});
+  return (
+    <form id={FORM_TIPOS} action={acao} className="cartao flex flex-wrap items-center gap-2">
+      <span className="text-sm">Tipo dos fornecedores marcados:</span>
+      <CaixasTipos />
+      <button name="modo" value="acrescentar" className="btn-sec" disabled={pendente}>Acrescentar</button>
+      <button name="modo" value="retirar" className="btn-sec" disabled={pendente}>Retirar</button>
+      <Msg e={estado} />
+    </form>
+  );
+}
+
+/** Caixa do cabeçalho: marca ou desmarca todos os fornecedores da lista. */
+export function MarcarTodos() {
+  return (
+    <input type="checkbox" aria-label="Marcar todos" onChange={(e) => {
+      const marcar = e.currentTarget.checked;
+      document.querySelectorAll<HTMLInputElement>(`input[name=ids][form=${FORM_TIPOS}]`).forEach((c) => { c.checked = marcar; });
+    }} />
+  );
+}
 
 export function FormFornecedor({ f, familias }: { f?: FornecedorForm; familias: { codigo: string; nome: string }[] }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarFornecedor, {});
@@ -107,6 +141,10 @@ export function FormFornecedor({ f, familias }: { f?: FornecedorForm; familias: 
           <option value="sim">Ativo</option><option value="nao">Inativo</option>
         </select>
       </Campo>
+      <fieldset className="sm:col-span-2">
+        <legend className="rotulo">Tipo de fornecedor (pode escolher vários)</legend>
+        <div className="flex flex-wrap gap-2"><CaixasTipos tipos={f?.tipos} /></div>
+      </fieldset>
       <fieldset className="sm:col-span-2">
         <legend className="rotulo">Famílias que fornece (para os pedidos de cotação)</legend>
         {familias.length === 0 && <p className="text-sm text-muted">Ainda não há famílias. Crie-as em Artigos.</p>}

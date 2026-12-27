@@ -210,7 +210,10 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
         <p className="text-sm text-muted">
           {leituraAtiva ? "PDF, fotografia ou Excel. O formulário fica preenchido para rever; nada é gravado sem carregar em Guardar." : "Excel com colunas Designação e Quantidade. Para PDF e fotografias falta configurar a chave da API do Claude em BACKOFFICE → Configurações."}
         </p>
-        <button type="button" className="btn-sec mt-2" disabled={lendo} onClick={() => entrada.current?.click()}>{lendo ? "A ler…" : "Escolher ficheiro ou tirar foto"}</button>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <button type="button" className="btn-sec" disabled={lendo} onClick={() => entrada.current?.click()}>{lendo ? "A ler…" : "Escolher ficheiro ou tirar foto"}</button>
+          <a href="/documentos-emitidos/modelo" download className="btn-sec">Descarregar modelo Excel</a>
+        </div>
         <input ref={entrada} type="file" className="hidden" accept={`${EXTENSOES_LEITURA},image/*`} aria-label="Ficheiro a ler"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) ler(f); }} />
         {erroLeitura && <p className="mt-2 text-sm text-negative" role="alert">{erroLeitura}</p>}

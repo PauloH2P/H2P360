@@ -7,7 +7,11 @@ http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
     if (req.url === "/ultimo") { res.end(JSON.stringify(ultimo)); return; }
     ultimo = { url: req.url, headers: req.headers, body: JSON.parse(b || "{}") };
-    const leitura = {
+    const mapa = b.includes("Linhas do mapa (n | artigo");
+    const leitura = mapa ? {
+      fornecedor_nome: "CABOS SUL", fornecedor_nif: null, numero_documento: "S-12", total_sem_iva: 370, observacoes: "Entrega 5 dias",
+      linhas: [{ n: 1, preco_unitario: 1.3 }, { n: 2, preco_unitario: 4.8 }, { n: 99, preco_unitario: 1 }], sem_correspondencia: ["Portes"], avisos: ["Confirmar marca."],
+    } : {
       tipo_documento: "proposta", entidade_nome: "FORNECEDOR TESTE, LDA", entidade_nif: null, numero_documento: "PROP 2026/77", data: "2026-12-18",
       obra: "Obra IE117", observacoes: "Prazo de entrega: 5 dias úteis", total_sem_iva: 290, total_com_iva: 356.7,
       linhas: [

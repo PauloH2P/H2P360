@@ -10,7 +10,7 @@ import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, guardarVersaoBD, novaVersaoBD, obterOrcamento, receberPropostaBD } from "@/lib/dados/comercial";
 import {
-  adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, pedirPropostasBD, retirarPropostaBD,
+  adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, linhasMapa, pedirPropostasBD, propostasMapa, retirarPropostaBD,
 } from "@/lib/dados/mapas";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
 import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
@@ -20,8 +20,11 @@ import { identificarBD } from "@/lib/dados/qr";
 import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCodigoQr, lerLinhasMapa } from "@/lib/fluxo";
 import { lerComprasHistorico } from "@/lib/compras-historico";
 import { importarHistoricoBD } from "@/lib/dados/compras-historico";
-import { MAX_BYTES_XLS } from "@/lib/documentos";
 import { pastaOpc } from "@/lib/sharepoint";
+import { MAX_BYTES_XLS, encontrarEntidade, lerLinhasXls } from "@/lib/documentos";
+import { folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
+import { leituraConfigurada, lerPropostaIA } from "@/lib/leitura-ia";
+import { casarPrecos } from "@/lib/propostas";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
@@ -242,12 +245,74 @@ export async function eliminarMapaLista(_: Resultado, fd: FormData): Promise<Res
   return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { await apagarMapaBD(d.id); return "Mapa eliminado."; }, "/mapas", "/compras");
 }
 
-export async function pedirPropostasMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+export type ResultadoPedidos = Resultado & { pedidos?: string[] };
+
+export async function pedirPropostasMapa(_: ResultadoPedidos, fd: FormData): Promise<ResultadoPedidos> {
   const s = await exigir("mapas", "editar");
   const ids = z.array(z.guid()).min(1).max(30).safeParse(fd.getAll("fornecedores"));
   if (!ids.success) return { erro: "Escolha entre 1 e 30 fornecedores." };
-  return correr(s.colaborador.id, z.object({ mapa_id: uuid, data_pedido: data }), fd,
-    async (d) => { await pedirPropostasBD(d.mapa_id, [...new Set(ids.data)], d.data_pedido, s.colaborador.id); return "Pedidos registados."; }, "/mapas", "/propostas");
+  let pedidos: string[] = [];
+  const r = await correr(s.colaborador.id, z.object({ mapa_id: uuid, data_pedido: data }), fd,
+    async (d) => { pedidos = (await pedirPropostasBD(d.mapa_id, [...new Set(ids.data)], d.data_pedido, s.colaborador.id)).map((p) => p.id); return "Pedidos registados."; }, "/mapas", "/propostas");
+  return r.ok ? { ...r, pedidos } : r;
+}
+
+export type ResultadoProposta = { erro: string } | {
+  origem: "excel" | "claude"; proposta_id: string | null; fornecedor_lido: string | null; precos: Record<string, number>;
+  total_sem_iva: number | null; notas: string | null; extras: string[]; avisos: string[];
+};
+
+/** Lê a proposta largada no mapa e devolve os preços por linha para rever. Não grava nada. */
+export async function lerPropostaMapa(fd: FormData): Promise<ResultadoProposta> {
+  const s = await exigir("mapas", "editar");
+  const id = uuid.safeParse(fd.get("mapa_id"));
+  const f = fd.get("ficheiro");
+  if (!id.success) return { erro: "Mapa inválido." };
+  if (!(f instanceof File) || !f.size) return { erro: "Largue ou escolha um ficheiro." };
+  if (f.size > MAX_BYTES_XLS) return { erro: "O ficheiro tem mais de 5 MB." };
+  const [linhas, propostas] = await Promise.all([linhasMapa(id.data), propostasMapa(id.data)]);
+  if (!linhas.length) return { erro: "Mapa não encontrado." };
+
+  // Excel: tenta primeiro casar aqui (rápido e sem custo); o Claude só entra no que ficar por casar.
+  let texto: string | null = null;
+  let excel: Extract<ResultadoProposta, { origem: string }> | null = null;
+  if (/\.(xlsx|xlsm|csv)$/i.test(f.name)) {
+    const r = await lerFolha(f);
+    if ("erro" in r) return r;
+    const lidas = lerLinhasXls(r.folha).linhas;
+    const c = casarPrecos(linhas, lidas);
+    const n = Object.keys(c.precos).length;
+    if (n) excel = { origem: "excel", proposta_id: null, fornecedor_lido: null, ...c, total_sem_iva: null, notas: null };
+    if (excel && (n === linhas.length || !c.extras.length)) return excel;
+    texto = folhaTexto(r.folha);
+  }
+  const buf = texto === null ? Buffer.from(await f.arrayBuffer()) : null;
+  const t = buf ? tipoFicheiro(buf) : { tipo: "texto" as const, mime: "text/plain" };
+  if ("erro" in t) return t;
+  if (!(await leituraConfigurada())) {
+    return excel ?? { erro: texto !== null
+      ? "Não consegui casar as linhas do Excel com o mapa (preciso de Artigo ou Descrição, Quantidade e Preço unitário) e a leitura automática ainda não está configurada."
+      : "A leitura de PDF e fotos ainda não está configurada: falta a chave da API do Claude em BACKOFFICE → Configurações." };
+  }
+  if (!(await dentroDoLimite(`leitura-ia:${s.colaborador.id}`, 30, 3600))) return excel ?? { erro: "Já leu muitos ficheiros na última hora. Tente mais tarde." };
+  let l;
+  try {
+    l = await lerPropostaIA({ ...t, dados: buf ?? texto!, nome: f.name.slice(0, 120) }, linhas);
+  } catch (e) {
+    return excel ?? { erro: mensagemErro(e) };
+  }
+  await registarEvento("leitura_documento", "info", { colaboradorId: s.colaborador.id, detalhe: { tipo: t.tipo, bytes: f.size, linhas: l.linhas.length } }).catch(() => {});
+  const precos: Record<string, number> = {};
+  for (const x of l.linhas) {
+    const m = linhas[x.n - 1];
+    const p = Math.round(x.preco_unitario * 10000) / 10000;
+    if (m && p > 0 && p <= 10_000_000 && precos[m.id] === undefined) precos[m.id] = p;
+  }
+  const forn = encontrarEntidade(propostas.map((p) => ({ id: p.id, nome: p.fornecedor, nif: p.fornecedor_nif })), l.fornecedor_nome, l.fornecedor_nif);
+  return {
+    origem: "claude", proposta_id: forn?.id ?? null, fornecedor_lido: l.fornecedor_nome, precos, total_sem_iva: l.total_sem_iva,
+    notas: [l.numero_documento && `Proposta ${l.numero_documento}`, l.observacoes].filter(Boolean).join(" · ").slice(0, 2000) || null, extras: l.sem_correspondencia, avisos: l.avisos,
+  };
 }
 
 const precoLinha = decimalOpc(0, 10_000_000, 4, "Preço");

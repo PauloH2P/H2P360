@@ -7,12 +7,15 @@ import { exigir } from "@/lib/auth";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
-import { guardarArtigoBD, guardarFamiliaBD, guardarFornecedorBD } from "@/lib/dados/compras";
+import { guardarArtigoBD, guardarFamiliaBD, guardarFornecedorBD, marcarTiposFornecedoresBD } from "@/lib/dados/compras";
 import {
   CONFIGURACOES, apagarUnidadeBD, eChaveConfig, guardarConfiguracaoBD, guardarMoradaBD, guardarUnidadeBD,
 } from "@/lib/dados/tabelas";
+import { lerTiposFornecedor } from "@/lib/compras";
 import { decimalOpc, emailOpc, lerForm, nifOpc, textoObrig, textoOpc, uuidOpc } from "@/lib/validacao";
 import { caminhoNaBiblioteca } from "@/lib/sharepoint";
+import { guardarEmailPadraoBD } from "@/lib/dados/emails";
+import { eCodigoEmail } from "@/lib/emails";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -86,13 +89,33 @@ export async function guardarFornecedor(_: Resultado, fd: FormData): Promise<Res
   const { id, ...dados } = v.dados;
   let novo: string;
   try {
-    novo = await guardarFornecedorBD(id, { ...dados, familias });
+    novo = await guardarFornecedorBD(id, { ...dados, tipos: lerTiposFornecedor(fd.getAll("tipos")), familias });
   } catch (e) {
     return { erro: mensagemErro(e).replace("registo com esse valor", "fornecedor com esse NIF ou código") };
   }
   revalidatePath("/fornecedores");
   if (id) return { ok: "Fornecedor atualizado." };
   redirect(`/fornecedores/${novo}`);
+}
+
+/** Lista de fornecedores: acrescenta ou retira tipos aos marcados. */
+export async function marcarTiposFornecedores(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", "editar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const ids = z.array(z.uuid()).max(1000).safeParse([...new Set(fd.getAll("ids"))]);
+  if (!ids.success) return { erro: "Seleção inválida." };
+  if (!ids.data.length) return { erro: "Marque pelo menos um fornecedor na lista." };
+  const tipos = lerTiposFornecedor(fd.getAll("tipos"));
+  if (!tipos.length) return { erro: "Escolha pelo menos um tipo." };
+  let n: number;
+  try {
+    n = await marcarTiposFornecedoresBD(ids.data, tipos, fd.get("modo") === "retirar");
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/fornecedores");
+  return { ok: `${n} ${n === 1 ? "fornecedor atualizado" : "fornecedores atualizados"}.` };
 }
 
 // ---------- Artigos ----------
@@ -201,6 +224,25 @@ export async function guardarMorada(_: Resultado, fd: FormData): Promise<Resulta
   revalidatePath("/moradas");
   if (id) return { ok: "Morada guardada." };
   redirect(`/moradas/${novo}`);
+}
+
+// ---------- Emails padrão ----------
+
+export async function guardarEmailPadrao(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("encomendas", "gerir");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const codigo = fd.get("codigo");
+  if (!eCodigoEmail(codigo)) return { erro: "Email desconhecido." };
+  const v = lerForm(z.object({ assunto: textoObrig(200, "O assunto é obrigatório."), corpo: textoObrig(5000, "O texto é obrigatório.") }), fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarEmailPadraoBD({ codigo, ...v.dados }, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  revalidatePath("/emails-padrao");
+  return { ok: "Email guardado." };
 }
 
 // ---------- Configurações ----------
