@@ -130,6 +130,19 @@ await teste("Importar o Excel cria um mapa por família e aparece em Compras", a
   await prod.goto(`${BASE}/compras`); assert(await prod.locator("tbody tr:has-text('por adjudicar')").count() === 2, "não aparecem em Compras");
 });
 
+await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro", async () => {
+  const [x] = await db`insert into mapas (obra_id, familia_codigo, tipo) values (${obra}, 'CAB', 'mao_obra') returning id`;
+  await prod.goto(`${BASE}/mapas?obra=${obra}&q=cab`);
+  const linha = prod.locator("tbody tr:has-text('Mão de obra')");
+  await linha.locator("button:text-is('Eliminar')").click();
+  assert((await db`select 1 from mapas where id = ${x.id}`).length === 1, "apagou sem confirmar");
+  await linha.locator("button:has-text('Sim, eliminar')").click(); await linha.waitFor({ state: "detached" });
+  assert(!(await db`select 1 from mapas where id = ${x.id}`).length, "não apagou");
+  assert(new URL(prod.url()).searchParams.get("q") === "cab", "perdeu o filtro");
+  await foto(prod, "mapas-lista");
+  await prod.goto(`${BASE}/compras`); assert(!(await prod.locator("button:text-is('Eliminar')").count()), "eliminar em Compras");
+});
+
 await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
   await prod.goto(`${BASE}/mapas/${mapa}`);
   await prod.selectOption("#fornecedores", [f1.id, f2.id]); await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
@@ -142,6 +155,8 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   assert((await prod.locator("#proposta_id option:checked").textContent()).includes("Cabos Norte"), "não sugere a mais barata");
   await foto(prod, "mapa");
   await prod.click("button:text-is('Adjudicar')"); await prod.waitForSelector("text=Adjudicado a Cabos Norte");
+  await prod.goto(`${BASE}/mapas?obra=${obra}`);
+  assert(!(await prod.locator("tr:has-text('Cabos Norte') button:text-is('Eliminar')").count()), "deixa eliminar um mapa adjudicado");
   await prod.goto(`${BASE}/compras`);
   const t = (await prod.locator("tr:has-text('Cabos Norte')").textContent()).replace(/\s/g, " ");
   assert(t.includes("365,00") && t.includes("35,00") && t.includes("-5,00"), t);
