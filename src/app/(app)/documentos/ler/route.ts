@@ -5,13 +5,17 @@ import { encontrarEntidade } from "@/lib/documentos";
 import { tipoFicheiroQas } from "@/lib/leitura-ficheiro";
 import { leituraConfigurada, lerDocumentoQasIA } from "@/lib/leitura-ia";
 import { pode, podeTodos } from "@/lib/permissoes";
-import { MAX_BYTES_QAS, acharPorNome } from "@/lib/qas";
+import { MAX_BYTES_QAS, acharPorNome, type DadoFicha } from "@/lib/qas";
+import { compararFicha } from "@/lib/ficha-lida";
+import { obterColaborador, podeAlterarFicha } from "@/lib/dados/colaboradores";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { registarEvento } from "@/lib/seguranca/registo";
 
 export type RespostaLeitura = { erro: string } | {
   entidade: Entidade | null; entidade_id: string | null; tipo_codigo: string | null; lido_de: string | null;
   descricao: string | null; data_emissao: string | null; data_validade: string | null; avisos: string[];
+  /** Dados para a ficha do trabalhador reconhecido, só para quem a pode alterar. */
+  ficha: DadoFicha[];
 };
 
 const dataIso = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
@@ -55,10 +59,16 @@ export async function POST(req: Request) {
         achado = (n && lista.find((p) => p.nif === n)) || acharPorNome(lista, l.trabalhador_nome);
       } else achado = encontrarEntidade(lista, l.empresa_nome, l.empresa_nif);
     }
+    let ficha: DadoFicha[] = [];
+    if (ent === "trabalhador" && achado && l.ficha.length) {
+      const c = await obterColaborador(achado.id);
+      const pode = c && podeAlterarFicha(s, c);
+      if (pode) ficha = compararFicha(l.ficha.filter((x) => x.campo !== "iban" || pode === "tudo"), c);
+    }
     return Response.json({
       entidade: ent, entidade_id: achado?.id ?? null, tipo_codigo: tipo?.codigo ?? null, lido_de: lido?.slice(0, 200) ?? null,
       descricao: l.descricao?.trim().slice(0, 300) || null, data_emissao: dataIso(l.data_emissao), data_validade: dataIso(l.data_validade),
-      avisos: l.avisos.slice(0, 5).map((a) => a.slice(0, 300)),
+      avisos: l.avisos.slice(0, 5).map((a) => a.slice(0, 300)), ficha,
     } satisfies RespostaLeitura);
   } catch (e) {
     return falha(mensagemErro(e, "A leitura automática falhou. Preencha à mão ou tente outra vez."));

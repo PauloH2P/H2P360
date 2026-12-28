@@ -1,6 +1,7 @@
 import { NOMES_ESTADO_DOC, estadoDocumento, type EstadoDoc } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoApagarDocumento } from "@/components/FormsObras";
+import { Pilula } from "@/components/Campos";
+import { BotaoApagarDocumento, CaixaDocumentoAtivo } from "@/components/FormsObras";
 
 const COR: Record<EstadoDoc, string> = {
   expirado: "bg-negative-tint text-negative",
@@ -16,7 +17,7 @@ export function EstadoDocumento({ validade, dias }: { validade: string | null; d
 
 type Doc = {
   id: string; tipo: string; descricao: string | null; link: string | null; nome_ficheiro: string | null;
-  data_validade: string | null; entidade_nome: string; dias_aviso?: number; origem?: string;
+  data_validade: string | null; entidade_nome: string; dias_aviso?: number; origem?: string; ativo: boolean;
 };
 
 /** Tabela de documentos de uma obra, empresa ou pessoa. */
@@ -25,19 +26,21 @@ export function TabelaDocumentos({ docs, comDono = false, apagar = false }: { do
   return (
     <div className="overflow-x-auto">
       <table className="tabela">
-        <thead><tr>{comDono && <th>De quem</th>}<th>Documento</th><th>Válido até</th><th>Estado</th><th>Ficheiro</th>{apagar && <th />}</tr></thead>
+        <thead><tr>{comDono && <th>De quem</th>}<th>Documento</th><th>Válido até</th><th>Estado</th><th>Ficheiro</th>{apagar && <><th>Ativo</th><th /></>}</tr></thead>
         <tbody>
           {docs.map((d) => (
-            <tr key={d.id}>
+            <tr key={d.id} className={d.ativo ? "" : "text-muted"}>
               {comDono && <td className="text-xs">{d.entidade_nome}</td>}
               <td>{d.tipo}{d.descricao && <div className="text-xs text-muted">{d.descricao}</div>}</td>
               <td className="whitespace-nowrap text-xs tabular-nums">{dataPt(d.data_validade)}</td>
-              <td><EstadoDocumento validade={d.data_validade} dias={d.dias_aviso} /></td>
+              <td>{d.ativo ? <EstadoDocumento validade={d.data_validade} dias={d.dias_aviso} /> : <Pilula cor="neutro">Inativo</Pilula>}</td>
               <td className="text-xs">
                 {d.link ? <a href={d.link} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{d.nome_ficheiro ?? "Abrir"}</a>
                   : (d.nome_ficheiro ?? "—")}
               </td>
-              {apagar && <td>{d.origem === "ficha" ? <span className="text-xs text-muted">da ficha</span> : <BotaoApagarDocumento id={d.id} />}</td>}
+              {apagar && (d.origem === "ficha"
+                ? <td colSpan={2} className="text-xs text-muted">da ficha</td>
+                : <><td><CaixaDocumentoAtivo id={d.id} ativo={d.ativo} nome={`${d.tipo} de ${d.entidade_nome}`} /></td><td><BotaoApagarDocumento id={d.id} /></td></>)}
             </tr>
           ))}
         </tbody>

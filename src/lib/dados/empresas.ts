@@ -18,11 +18,11 @@ export async function listarEmpresas(tipo: Tipo, f: { texto?: string; inativas?:
              + (select count(*)::int from obra_empresas oe where oe.empresa_id = e.id) as n_obras,
            (select count(*)::int from colaboradores w where w.empresa_id = e.id and w.ativo) as n_trabalhadores,
            (select count(*)::int from documentos_todos d left join colaboradores w on d.entidade = 'trabalhador' and w.id = d.entidade_id
-             where ((d.entidade = 'subempreiteiro' and d.entidade_id = e.id) or w.empresa_id = e.id) and d.data_validade < current_date) as docs_expirados,
+             where ((d.entidade = 'subempreiteiro' and d.entidade_id = e.id) or w.empresa_id = e.id) and d.ativo and d.data_validade < current_date) as docs_expirados,
            (select count(*)::int from documentos_todos d join tipos_documento td on td.codigo = d.tipo_codigo
               left join colaboradores w on d.entidade = 'trabalhador' and w.id = d.entidade_id
              where ((d.entidade = 'subempreiteiro' and d.entidade_id = e.id) or w.empresa_id = e.id)
-               and d.data_validade between current_date and current_date + td.dias_aviso) as docs_a_expirar
+               and d.ativo and d.data_validade between current_date and current_date + td.dias_aviso) as docs_a_expirar
       from empresas e
      where ${tipo === "cliente" ? sql`(e.e_cliente or e.e_dono_obra)` : sql`(e.e_subempreiteiro or e.e_propria)`}
        ${f.inativas ? sql`` : sql`and e.ativa`}
@@ -70,12 +70,11 @@ export const empresasParaEscolher = (tipo: "cliente" | "dono" | "sub") => sql<{ 
    where ativa and ${tipo === "cliente" ? sql`e_cliente` : tipo === "dono" ? sql`(e_dono_obra or e_cliente)` : sql`e_subempreiteiro`}
    order by nome`;
 
+/** Obras em que a empresa é cliente ou dono de obra. Aquelas em que trabalha estão em obrasAfetas. */
 export const obrasDaEmpresa = (id: string) => sql<{ id: string; codigo: string; nome: string; estado: string; papel: string }[]>`
-  select o.id, o.codigo, o.nome, o.estado,
-         case when o.cliente_id = ${id} then 'Cliente' when o.dono_obra_id = ${id} then 'Dono de obra' else 'Subempreiteiro' end as papel
+  select o.id, o.codigo, o.nome, o.estado, case when o.cliente_id = ${id} then 'Cliente' else 'Dono de obra' end as papel
     from obras o
    where o.cliente_id = ${id} or o.dono_obra_id = ${id}
-      or exists (select 1 from obra_empresas oe where oe.obra_id = o.id and oe.empresa_id = ${id})
    order by o.codigo desc`;
 
 // ---------- Trabalhadores (colaboradores de uma empresa) ----------
@@ -99,5 +98,5 @@ export const trabalhadoresDasEmpresas = (ids: string[]) => sql<TrabalhadorResumo
   select c.id, c.empresa_id, c.nome, c.categoria, c.perfil_codigo as perfil, exists (select 1 from contas ct where ct.colaborador_id = c.id) as tem_conta,
          array(select v.matricula from viaturas v where v.colaborador_id = c.id order by v.matricula) as viaturas,
          (select count(*)::int from ferramentas f where f.colaborador_id = c.id) as n_ferramentas,
-         (select count(*)::int from documentos_todos d where d.entidade = 'trabalhador' and d.entidade_id = c.id and d.data_validade < current_date) as docs_expirados
+         (select count(*)::int from documentos_todos d where d.entidade = 'trabalhador' and d.entidade_id = c.id and d.ativo and d.data_validade < current_date) as docs_expirados
     from colaboradores c where c.ativo and c.empresa_id = any(${ids}) order by c.nome`;

@@ -21,6 +21,8 @@ export const PAGINAS = {
   empresas: { href: "/empresas", nome: "Empresas", modulo: "empresas", soTodos: "ver" },
   colaboradores: { href: "/colaboradores", nome: "Trabalhadores", modulo: "utilizadores", soTodos: "ver" },
   documentos: { href: "/documentos", nome: "Documentação e Registos", modulo: "qas", rotuloProprio: "Os meus documentos" },
+  ferias: { href: "/ferias", nome: "Férias", modulo: "qas", soTodos: "ver" },
+  formacoes: { href: "/formacoes", nome: "Formações", modulo: "qas", soTodos: "ver" },
   viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", rotuloProprio: "A minha viatura" },
   ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", rotuloProprio: "As minhas ferramentas" },
   compras: { href: "/compras", nome: "Compras", modulo: "mapas", soTodos: "ver" },
@@ -62,7 +64,7 @@ export const MENU_PADRAO: DadosMenu = (() => {
   const paginas: [string, Pagina[]][] = [
     ["comercial", ["orcamentos", "propostas"]],
     ["producao", ["clientes", "fornecedores", "obras", "distribuicao", "mapas", "documentos-emitidos", "horas", "bobines", "moradas"]],
-    ["qas", ["empresas", "documentos", "viaturas", "ferramentas"]],
+    ["qas", ["empresas", "documentos", "viaturas", "ferramentas", "ferias", "formacoes"]],
     ["financeiro", ["compras", "faturacao", "analise"]],
     ["backoffice", ["artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida", "fatores-horas", "menus", "niveis", "seguranca", "configuracoes"]],
   ];

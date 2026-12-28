@@ -50,7 +50,7 @@ async function juntarAObra(tx: TransactionSql, eu: Quem, obra: Obra, colaborador
     select e.nome as empresa, (e.e_propria or exists (select 1 from obra_empresas oe where oe.obra_id = ${obra.id} and oe.empresa_id = e.id)) as pode
       from colaboradores c join empresas e on e.id = c.empresa_id where c.id = ${colaboradorId} and c.ativo and (e.e_propria or e.ativa)`;
   if (!c) throw new ErroApp("Funcionário inválido ou inativo.");
-  if (!c.pode) throw new ErroApp(`A empresa ${c.empresa} não está atribuída à obra ${obra.codigo}. Arraste primeiro a empresa para a obra, ou junte-a na ficha da obra.`);
+  if (!c.pode) throw new ErroApp(`A empresa ${c.empresa} não está atribuída à obra ${obra.codigo}. Arraste primeiro a empresa para a obra, ou atribua-a em QAS, Empresas.`);
   await tx`insert into obra_trabalhadores (obra_id, colaborador_id, criado_por) values (${obra.id}, ${colaboradorId}, ${eu.colaborador.id}) on conflict do nothing`;
 }
 

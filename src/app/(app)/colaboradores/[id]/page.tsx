@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigir, getSessao } from "@/lib/auth";
-import { podeTodos } from "@/lib/permissoes";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { obrasDoTrabalhador } from "@/lib/dados/obras";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
@@ -18,8 +18,9 @@ import { FormColaborador } from "@/components/FormColaborador";
 import { FormMovimento } from "@/components/FormMovimento";
 
 /** Ficha do trabalhador. Quem gere utilizadores vê todos; quem vê empresas vê os dos subempreiteiros. */
-export default async function ColaboradorPage({ params }: PageProps<"/colaboradores/[id]">) {
+export default async function ColaboradorPage({ params, searchParams }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
+  const { de } = await searchParams;
   const s0 = await getSessao();
   // Sem nenhuma das duas permissões: regista o acesso negado e volta ao início.
   const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
@@ -35,7 +36,8 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
     documentosDe("trabalhador", id), obrigatoriosEmFalta("trabalhador", id), docsQas ? tiposDocumento() : [],
     editar ? empresasDeTrabalhadores() : [],
   ]);
-  const voltar = podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
+  // Volta ao sítio de onde se veio: a lista de Trabalhadores ou a ficha da empresa.
+  const voltar = !(de === "lista" && verTodos) && podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
 
   const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
@@ -59,7 +61,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
 
       <div id="obras" className="cartao scroll-mt-4 space-y-2">
         <h2 className="font-semibold">Obras ({obras.length})</h2>
-        {obras.length === 0 ? <p className="text-sm text-muted">Não está atribuído a nenhuma obra. Atribua-o na ficha da obra.</p> : (
+        {obras.length === 0 ? <p className="text-sm text-muted">Não está atribuído a nenhuma obra.</p> : (
           <ul className="space-y-1 text-sm">
             {obras.map((o) => (
               <li key={o.id}>
@@ -69,6 +71,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
             ))}
           </ul>
         )}
+        {podeTodos(s, "empresas", "ver") && <Link href={`/empresas/${c.empresa_id}#obras`} className="text-sm text-brand-ink hover:underline">{pode(s, "obras", "editar") ? "Atribuir a obras" : "Ver obras da empresa"}</Link>}
       </div>
 
       {!!viaturas?.length && (

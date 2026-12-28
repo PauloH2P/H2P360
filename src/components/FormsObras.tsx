@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useOptimistic, useState, useTransition } from "react";
 import { guardarColaborador, type Resultado } from "@/app/(app)/acoes";
 import {
   apagarDocumentoAcao, apagarHoras, atribuirTrabalhadorAcao, guardarDocumento, guardarEmpresa, guardarObra, guardarTipoDocumento,
-  juntarSubempreiteiroAcao, guardarFatores, lancarFolhaObra, lancarHoras, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
+  juntarSubempreiteiroAcao, guardarFatores, lancarFolhaObra, lancarHoras, mudarDocumentoAtivo, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
 } from "@/app/(app)/acoes-obras";
 import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
@@ -98,15 +98,16 @@ export function FormObra({ o = {}, clientes, donos, colaboradores }: {
   );
 }
 
-export function FormSubempreiteiro({ obraId, empresas }: { obraId: string; empresas: Opcao[] }) {
+/** Atribuir uma empresa a uma obra. */
+export function FormEmpresaObra({ empresaId, obras, verValor }: { empresaId: string; obras: Opcao[]; verValor: boolean }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(juntarSubempreiteiroAcao, {});
   return (
     <form action={acao} className="grid gap-3 sm:grid-cols-4">
-      <input type="hidden" name="obra_id" value={obraId} />
-      <Escolha nome="empresa_id" rotulo="Subempreiteiro" opcoes={empresas} vazio="Escolha…" required />
+      <input type="hidden" name="empresa_id" value={empresaId} />
+      <Escolha nome="obra_id" rotulo="Obra *" opcoes={obras} vazio="Escolha…" required />
       <Campo nome="trabalhos" rotulo="Trabalhos" placeholder="Ex.: AVAC" />
-      <Campo nome="valor_contratado" rotulo="Valor contratado (€)" inputMode="decimal" />
-      <div className="flex items-end gap-3"><button className="btn-sec" disabled={pendente}>Juntar</button></div>
+      {verValor && <Campo nome="valor_contratado" rotulo="Valor contratado (€)" inputMode="decimal" />}
+      <div className="flex items-end gap-3"><button className="btn" disabled={pendente}>{pendente ? "A guardar…" : "Atribuir empresa à obra"}</button></div>
       <div className="sm:col-span-4"><Msg e={estado} /></div>
     </form>
   );
@@ -126,29 +127,26 @@ export function BotaoRetirarSub({ obraId, empresaId }: { obraId: string; empresa
 
 // ---------- Trabalhadores na obra ----------
 
-export function FormObraTrabalhador({ obraId, pessoas }: { obraId: string; pessoas: { id: string; nome: string; grupo: string }[] }) {
+/** Atribuir um trabalhador a uma obra: a obra já escolhida (`obraId`) ou a escolher (`obras`). */
+export function FormObraTrabalhador({ obraId, obras, pessoas }: { obraId?: string; obras?: Opcao[]; pessoas: Opcao[] }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(atribuirTrabalhadorAcao, {});
-  const grupos = [...new Set(pessoas.map((p) => p.grupo))];
-  if (!pessoas.length) return <p className="text-xs text-muted">Todos os trabalhadores disponíveis já estão na obra. Para juntar trabalhadores de um subempreiteiro, atribua primeiro o subempreiteiro.</p>;
+  const id = `ot-${obraId ?? "nova"}`;
   return (
-    <form action={acao} className="grid gap-3 sm:grid-cols-4">
-      <input type="hidden" name="obra_id" value={obraId} />
-      <div className="sm:col-span-2">
-        <label className="rotulo" htmlFor="ot-pessoa">Trabalhador *</label>
-        <select id="ot-pessoa" name="colaborador_id" required defaultValue="" className="campo">
+    <form action={acao} className="flex flex-wrap items-end gap-3">
+      {obraId ? <input type="hidden" name="obra_id" value={obraId} /> : <div className="w-full sm:w-64"><Escolha nome="obra_id" rotulo="Obra *" opcoes={obras ?? []} vazio="Escolha…" required /></div>}
+      <div className="w-full sm:w-64">
+        <label className="rotulo" htmlFor={id}>Trabalhador *</label>
+        <select id={id} name="colaborador_id" required defaultValue="" className="campo">
           <option value="" disabled>Escolha…</option>
-          {grupos.map((g) => (
-            <optgroup key={g} label={g}>
-              {pessoas.filter((p) => p.grupo === g).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-            </optgroup>
-          ))}
+          {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
         </select>
       </div>
-      <Campo nome="funcao" rotulo="Função na obra" placeholder="Ex.: chefe de equipa" />
-      <div className="flex items-end gap-3">
-        <button className="btn-sec" disabled={pendente}>{pendente ? "A guardar…" : "Atribuir à obra"}</button>
+      <div className="w-full sm:w-52">
+        <label className="rotulo" htmlFor={`${id}-funcao`}>Função na obra</label>
+        <input id={`${id}-funcao`} name="funcao" className="campo" placeholder="Ex.: chefe de equipa" />
       </div>
-      <div className="sm:col-span-4"><Msg e={estado} /></div>
+      <button className={obraId ? "btn-sec" : "btn"} disabled={pendente}>{pendente ? "A guardar…" : "Atribuir trabalhador"}</button>
+      <Msg e={estado} />
     </form>
   );
 }
@@ -285,11 +283,28 @@ export function FormDocumento({ tipos, donos }: { tipos: TipoDoc[]; donos: Dono[
       <Campo nome="data_validade" rotulo={t?.tem_validade ? "Válido até *" : "Válido até"} type="date" required={Boolean(t?.tem_validade)} />
       <Campo nome="link" rotulo="Link do ficheiro (SharePoint)" type="url" placeholder="https://…" />
       <Campo nome="nome_ficheiro" rotulo="Nome do ficheiro" placeholder="Ex.: Seguro AT 2027.pdf" />
+      <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="substituir" defaultChecked /> Se já houver um deste tipo, o antigo passa a Inativo</label>
       <div className="flex items-center gap-3 sm:col-span-3">
         <button className="btn-sec" disabled={pendente || !dono}>{pendente ? "A guardar…" : "Registar documento"}</button>
         <Msg e={estado} />
       </div>
     </form>
+  );
+}
+
+/** Caixa "Ativo" de cada registo da lista. */
+export function CaixaDocumentoAtivo({ id, ativo, nome }: { id: string; ativo: boolean; nome: string }) {
+  const [pendente, iniciar] = useTransition();
+  const [valor, mudarValor] = useOptimistic(ativo);
+  const [erro, setErro] = useState("");
+  return (
+    <>
+      <input type="checkbox" aria-label={`Ativo: ${nome}`} checked={valor} disabled={pendente} onChange={(e) => {
+        const novo = e.target.checked;
+        iniciar(async () => { mudarValor(novo); setErro((await mudarDocumentoAtivo(id, novo)).erro ?? ""); });
+      }} />
+      {erro && <span className="ml-2 text-xs text-negative">{erro}</span>}
+    </>
   );
 }
 

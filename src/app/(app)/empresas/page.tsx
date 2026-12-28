@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { exigir } from "@/lib/auth";
-import { PERFIS, podeTodos, type Perfil } from "@/lib/permissoes";
+import { PERFIS, pode, podeTodos, type Perfil } from "@/lib/permissoes";
 import { listarEmpresas, trabalhadoresDasEmpresas } from "@/lib/dados/empresas";
 import { Cabecalho, Pilula, lerTexto } from "@/components/Campos";
 
@@ -13,6 +13,7 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
   const verH2P = podeTodos(s, "utilizadores", "ver");
   const verFrota = podeTodos(s, "frota", "ver");
   const verFerramentas = podeTodos(s, "equipamentos", "ver");
+  const podeAfetar = pode(s, "obras", "editar");
   const juntarDocs = podeTodos(s, "qas", "criar");
   // A pesquisa procura empresas e trabalhadores, por isso filtra-se depois de juntar os dois.
   const todas = await listarEmpresas("subempreiteiro", { inativas });
@@ -49,6 +50,7 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
           </summary>
           <div className="mt-3 space-y-3">
             <Link href={`/empresas/${e.id}`} className="text-sm text-brand-ink hover:underline">Abrir ficha da empresa, documentos e novo trabalhador</Link>
+            <Link href={`/empresas/${e.id}#obras`} className="ml-4 text-sm text-brand-ink hover:underline">{podeAfetar ? "Atribuir a obras" : "Ver obras"}</Link>
             {juntarDocs && !e.e_propria && <Link href={`/documentos?para=subempreiteiro:${e.id}`} className="ml-4 text-sm text-brand-ink hover:underline">Juntar documentos da empresa</Link>}
             {seus.length > 0 && (
               <div className="overflow-x-auto">
