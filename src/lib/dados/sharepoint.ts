@@ -73,6 +73,7 @@ async function graph(caminho: string, corpo?: unknown, ficheiro?: { dados: Buffe
   if (r.ok) return r;
   if (r.status === 404) return null;
   console.error("[sharepoint] Graph:", r.status, ((await r.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code);
+  if (r.status === 423) throw new ErroApp("O ficheiro está aberto por outra pessoa no SharePoint. Peça para o fechar e tente outra vez.");
   if (r.status === 401 || r.status === 403) throw new ErroApp("A app não tem autorização para escrever no site GESTAO.");
   if (r.status === 429 || r.status === 503) throw new ErroApp("O SharePoint está ocupado. Tente daqui a um minuto.");
   throw new ErroApp("O SharePoint recusou o pedido.");
@@ -196,17 +197,23 @@ export async function pastasExistentes(d: Exclude<DestinoDocumento, { entidade: 
   return p ? [`${local}/${p}`] : [];
 }
 
+export type ObraPasta = { codigo: string; pasta: string | null };
+
+/** Pasta de uma obra que já existe no SharePoint. */
+async function pastaDaObra(drive: string, o: ObraPasta): Promise<string> {
+  const local = await pastaConfigurada("pasta_obras");
+  // O link da obra pode ainda ser o da pasta comercial do orçamento: só serve se estiver na pasta de topo das obras.
+  const obra = o.pasta && caminhoNaBiblioteca(o.pasta);
+  if (obra && obra.split("/")[0] === local.split("/")[0]) return obra;
+  const nome = (await subpastas(drive, local)).find((n) => ePastaDaObra(n, o.codigo));
+  if (!nome) throw new ErroApp(`Não encontrei a pasta da obra ${o.codigo} no SharePoint. Indique o link da pasta na ficha da obra.`);
+  return `${local}/${nome}`;
+}
+
 /** Pasta onde fica um documento. Usa as pastas que já existem; a que faltar é criada pelo SharePoint ao enviar o ficheiro. */
 async function pastaDoDocumento(drive: string, d: DestinoDocumento): Promise<string> {
   if (d.entidade === "obra") {
-    const local = await pastaConfigurada("pasta_obras");
-    // O link da obra pode ainda ser o da pasta comercial do orçamento: só serve se estiver na pasta de topo das obras.
-    let obra = d.pasta && caminhoNaBiblioteca(d.pasta);
-    if (!obra || obra.split("/")[0] !== local.split("/")[0]) {
-      const nome = (await subpastas(drive, local)).find((n) => ePastaDaObra(n, d.codigo));
-      if (!nome) throw new ErroApp(`Não encontrei a pasta da obra ${d.codigo} no SharePoint. Indique o link da pasta na ficha da obra.`);
-      obra = `${local}/${nome}`;
-    }
+    const obra = await pastaDaObra(drive, d);
     const qas = (await subpastas(drive, obra)).find((n) => /^[\d._ -]*QAS$/i.test(n));
     if (!qas) return `${obra}/07.QAS/71_DOCUMENTAÇÃO`;
     const docs = (await subpastas(drive, `${obra}/${qas}`)).find((n) => /DOCUMENTA/i.test(n));
@@ -223,12 +230,77 @@ async function pastaDoDocumento(drive: string, d: DestinoDocumento): Promise<str
   return `${empresa}/Trabalhadores/${acharPasta(await subpastas(drive, `${empresa}/Trabalhadores`, []), d.nome) ?? nomeSeguro(d.nome)}`;
 }
 
-/** Envia o ficheiro para a pasta certa. Nunca substitui: se o nome já existir, o SharePoint acrescenta um número. */
-export async function guardarFicheiroDocumento(d: DestinoDocumento, f: { nome: string; mime: string; dados: Buffer }): Promise<{ link: string; nome: string }> {
-  const drive = await biblioteca();
-  const caminho = caminhoValido(`${await pastaDoDocumento(drive, d)}/${nomeSeguro(f.nome)}`);
+/** Guarda um ficheiro novo numa pasta. Nunca substitui: se o nome já existir, o SharePoint acrescenta um número. */
+async function enviarNovo(drive: string, pastaDestino: string, f: { nome: string; mime: string; dados: Buffer }): Promise<Item> {
+  const caminho = caminhoValido(`${pastaDestino}/${nomeSeguro(f.nome)}`);
   if (!caminho) throw new ErroApp("O caminho da pasta é demasiado comprido ou tem caracteres que o SharePoint não aceita.");
   const i = await json<Item>(await graph(`${enderecoDe(drive, caminho)}:/content?@microsoft.graph.conflictBehavior=rename`, undefined, { dados: f.dados, mime: f.mime }));
   if (!i?.webUrl) throw new ErroApp("O SharePoint não guardou o ficheiro.");
+  return i;
+}
+
+export async function guardarFicheiroDocumento(d: DestinoDocumento, f: { nome: string; mime: string; dados: Buffer }): Promise<{ link: string; nome: string }> {
+  const drive = await biblioteca();
+  const i = await enviarNovo(drive, await pastaDoDocumento(drive, d), f);
   return { link: i.webUrl, nome: i.name };
+}
+
+// ---------- Mapas comparativos e autos de subempreiteiros, dentro da pasta da obra ----------
+
+/** Segue as pastas que já existem (reconhecidas pelo padrão); a partir da primeira que faltar, usa os nomes da pasta-modelo. */
+async function descer(drive: string, inicio: string, passos: readonly { padrao: RegExp; nome: string }[]): Promise<string> {
+  let c = inicio;
+  for (const p of passos) c = `${c}/${(await subpastas(drive, c, [])).find((n) => p.padrao.test(n)) ?? p.nome}`;
+  return c;
+}
+
+/** Pasta de cada família em 04_COMPRAS/41_MAPAS COMPARATIVOS. Devolve a função que diz a pasta de uma família. */
+export async function pastasDosMapas(o: ObraPasta): Promise<(familia: string) => string> {
+  const drive = await biblioteca();
+  const base = await descer(drive, await pastaDaObra(drive, o), [
+    { padrao: /^0?4[\d._ -]*COMPRAS$/i, nome: "04_COMPRAS" }, { padrao: /MAPAS? COMPARATIVOS?/i, nome: "41_MAPAS COMPARATIVOS" },
+  ]);
+  const existentes = await subpastas(drive, base, []);
+  return (familia) => `${base}/${existentes.find((n) => n.trim().toUpperCase() === familia.toUpperCase()) ?? familia}`;
+}
+
+/** Pasta de um auto: 03_AUTOS_MEDIÇÃO/32_SUBEMPREITEIROS/<mês>/<subempreiteiro>. */
+export async function pastaDoAuto(o: ObraPasta, mes: string, empresa: string): Promise<string> {
+  const drive = await biblioteca();
+  const base = await descer(drive, await pastaDaObra(drive, o), [
+    { padrao: /^0?3[\d._ -]*AUTOS/i, nome: "03_AUTOS_MEDIÇÃO" }, { padrao: /SUBEMPREITEIRO/i, nome: "32_SUBEMPREITEIROS" },
+  ]);
+  return `${base}/${nomeSeguro(mes)}/${nomeSeguro(empresa)}`;
+}
+
+export async function arquivarFicheiro(pastaDestino: string, f: { nome: string; mime: string; dados: Buffer }): Promise<{ link: string; nome: string }> {
+  const i = await enviarNovo(await biblioteca(), pastaDestino, f);
+  return { link: i.webUrl, nome: i.name };
+}
+
+const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+type ItemFicheiro = Item & { file?: object; lastModifiedBy?: { user?: { email?: string } } };
+
+/**
+ * Cria ou substitui um Excel feito pela app. Se alguém o alterou à mão, só substitui com `forcar`.
+ * Sem `id` (ainda não se sabe qual é o ficheiro), `adotar` aproveita um com o mesmo nome feito pela app;
+ * um ficheiro posto lá por uma pessoa nunca é substituído (o novo fica com um número no fim).
+ */
+export async function guardarExcel(e: { id: string | null; pasta: string; nome: string; dados: Buffer; forcar?: boolean; adotar?: boolean }): Promise<{ id: string; link: string }> {
+  const drive = await biblioteca();
+  const campos = "$select=id,name,webUrl,file,lastModifiedBy";
+  const ficheiro = { dados: e.dados, mime: MIME_XLSX };
+  const caminho = caminhoValido(`${e.pasta}/${nomeSeguro(e.nome)}`);
+  if (!caminho) throw new ErroApp("O caminho da pasta é demasiado comprido ou tem caracteres que o SharePoint não aceita.");
+  const dela = e.id ? await json<ItemFicheiro>(await graph(`/drives/${drive}/items/${encodeURIComponent(e.id)}?${campos}`)) : null;
+  const atual = dela ?? (e.adotar ? await json<ItemFicheiro>(await graph(`${enderecoDe(drive, caminho)}?${campos}`)) : null);
+  // As alterações feitas pela app não têm o email de uma pessoa.
+  const alterado = !!atual?.lastModifiedBy?.user?.email;
+  if (dela && alterado && !e.forcar) throw new ErroApp("O Excel foi alterado à mão no SharePoint, por isso não o substituí.");
+  if (atual?.file && (dela || !alterado)) {
+    const i = await json<Item>(await graph(`/drives/${drive}/items/${encodeURIComponent(atual.id)}/content`, undefined, ficheiro));
+    if (i?.webUrl) return { id: i.id, link: i.webUrl };
+  }
+  const i = await enviarNovo(drive, e.pasta, { ...ficheiro, nome: e.nome });
+  return { id: i.id, link: i.webUrl };
 }

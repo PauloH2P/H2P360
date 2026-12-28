@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Simula o login da Microsoft e a parte da Graph usada para criar pastas (porta 4011). Uso: M365_URL_TESTE=http://localhost:4011
-// GET /estado mostra as pastas e as cópias; POST /modo {"modo":"falha"|"lento"|""} muda o resultado da próxima cópia.
+// POST /editar {"caminho"} finge que uma pessoa alterou esse ficheiro (ou o pôs lá, se não existir).
+// GET /estado mostra as pastas, as cópias e os ficheiros (conteúdo em base64); POST /modo {"modo":"falha"|"lento"|""} muda o resultado da próxima cópia.
 import http from "node:http";
 const SITE = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados";
 const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO",
@@ -8,6 +9,7 @@ const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE
   "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250/H2P120 - H - ORÇ - Antigo",
   "3_QAS/3.5_OBRAS", "3_QAS/3.5_OBRAS/1_Fechadas", "3_QAS/3.5_OBRAS/1_Fechadas/IE40_Loja", "3_QAS/3.7_VIATURAS", "3_QAS/3.7_VIATURAS/01 - KANGOO_AA-00-BB", "3_QAS/3.8_EQUIPAMENTOS",
   "2_PRODUCAO/2.1_IE/IE040 - LOJA",
+  "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS/41_MAPAS COMPARATIVOS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS/41_MAPAS COMPARATIVOS/ca",
   "2_PRODUCAO/2.1_IE/IE117 - SPARK/07.QAS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/07.QAS/71_DOCUMENTAÇÃO",
   "3_QAS", "3_QAS/3.4_SUBEMPREITEIROS", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores/Lucas_Metzner",
   "3_QAS/3.2_RH", "3_QAS/3.2_RH/322_TRABALHADORES", "3_QAS/3.2_RH/322_TRABALHADORES/H2P", "3_QAS/3.2_RH/322_TRABALHADORES/H2P/026_Colab_Teste"]);
@@ -16,11 +18,19 @@ const copias = [];
 let modo = "";
 const id = (c) => Buffer.from(c).toString("base64url");
 const item = (c) => ({ id: id(c), name: c.split("/").pop(), folder: {}, webUrl: `${SITE}/${c.split("/").map(encodeURIComponent).join("/")}` });
+const itemFicheiro = (f) => ({ id: id(f.caminho), name: f.caminho.split("/").pop(), file: {}, webUrl: `${SITE}/${f.caminho.split("/").map(encodeURIComponent).join("/")}`,
+  lastModifiedBy: { user: f.pessoa ? { email: "pessoa@h2p.pt", displayName: "Pessoa" } : { displayName: "SharePoint App" } } });
 http.createServer((req, res) => {
-  let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+  const partesB = []; req.on("data", (c) => partesB.push(c)); req.on("end", () => {
+    const bruto = Buffer.concat(partesB), b = bruto.toString();
     const u = new URL(req.url, "http://localhost:4011"), p = decodeURIComponent(u.pathname);
     const r = (s, d, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(d)); };
     if (p === "/estado") return r(200, { pastas: [...pastas], copias, ficheiros });
+    if (p === "/editar") {
+      const { caminho } = JSON.parse(b), f = ficheiros.find((x) => x.caminho === caminho);
+      if (f) f.pessoa = true; else ficheiros.push({ caminho, tipo: "", bytes: 0, conteudo: "", versoes: 1, pessoa: true });
+      return r(200, {});
+    }
     if (p === "/modo") { modo = JSON.parse(b).modo; return r(200, {}); }
     if (p.endsWith("/oauth2/v2.0/token")) {
       const f = new URLSearchParams(b);
@@ -42,11 +52,23 @@ http.createServer((req, res) => {
       let c = env[1];
       if (ficheiros.some((x) => x.caminho === c)) { if (u.searchParams.get("@microsoft.graph.conflictBehavior") !== "rename") return r(409, {}); c = c.replace(/(\.\w+)$/, " 1$1"); }
       const partes = c.split("/"); for (let i = 1; i < partes.length; i++) pastas.add(partes.slice(0, i).join("/"));
-      ficheiros.push({ caminho: c, tipo: req.headers["content-type"], bytes: b.length });
-      return r(201, { id: id(c), name: partes.at(-1), file: {}, webUrl: `${SITE}/${c.split("/").map(encodeURIComponent).join("/")}` });
+      const novo = { caminho: c, tipo: req.headers["content-type"], bytes: bruto.length, conteudo: bruto.toString("base64"), versoes: 1, pessoa: false };
+      ficheiros.push(novo);
+      return r(201, itemFicheiro(novo));
+    }
+    const porId = p.match(/^\/v1\.0\/drives\/drv\/items\/([^/]+)(\/content)?$/);
+    if (porId) {
+      const f = ficheiros.find((x) => id(x.caminho) === porId[1]);
+      if (!f) return r(404, { error: { code: "itemNotFound" } });
+      if (req.method === "GET") return r(200, itemFicheiro(f));
+      if (modo === "recusa") { modo = ""; return r(403, { error: { code: "accessDenied" } }); }
+      Object.assign(f, { bytes: bruto.length, conteudo: bruto.toString("base64"), versoes: f.versoes + 1, pessoa: false });
+      return r(200, itemFicheiro(f));
     }
     const f = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+?)(:\/children)?$/);
     if (f) {
+      const x = !f[2] && ficheiros.find((y) => y.caminho === f[1]);
+      if (x) return r(200, itemFicheiro(x));
       if (!pastas.has(f[1])) return r(404, { error: { code: "itemNotFound" } });
       if (!f[2]) return r(200, item(f[1]));
       const filhos = [...pastas].filter((x) => x.startsWith(`${f[1]}/`) && !x.slice(f[1].length + 1).includes("/")).map(item);

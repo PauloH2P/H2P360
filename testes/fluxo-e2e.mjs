@@ -205,6 +205,7 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   await foto(prod, "mapa");
   await prod.click("button:text-is('Adjudicar')"); await prod.waitForSelector("text=Adjudicado a Cabos Norte");
   await prod.goto(`${BASE}/mapas?obra=${obra}`);
+  assert((await prod.locator("tbody tr:has-text('Cabos Norte')").textContent()).includes("365,00"), "listagem sem o valor adjudicado"); await foto(prod, "mapas-lista");
   assert(!(await prod.locator("tr:has-text('Cabos Norte') button:text-is('Eliminar')").count()), "deixa eliminar um mapa adjudicado");
   await prod.goto(`${BASE}/compras`);
   const t = (await prod.locator("tr:has-text('Cabos Norte')").textContent()).replace(/\s/g, " ");
@@ -214,7 +215,7 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
 
 await teste("Criar a encomenda a partir do mapa; depois não se anula a adjudicação", async () => {
   await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Criar encomenda')");
-  await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/); await ok(prod, "ENC 2026/0001");
+  await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/); await ok(prod, "ENC IE200/0001");
   assert(await prod.locator("td:has-text('Cabo XG 5G6')").count(), "sem linhas");
   await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Anular adjudicação')"); await prod.click("button:has-text('Sim, anular')"); await ok(prod, "anule-a primeiro");
 });
@@ -309,7 +310,7 @@ await teste("QR code: a câmara lê a etiqueta", async () => {
 
 await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
-  assert(await admin.locator("tr:has(input[name=itens])").count() === 31, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 32, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
   await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");

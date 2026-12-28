@@ -8,6 +8,9 @@ export const ESTADOS_OBRA: Record<string, string> = {
   fechada: "Fechada",
 };
 
+/** Trabalhos a mais: só os aprovados contam no valor da obra. */
+export const ESTADOS_TM = { por_aprovar: "Por aprovar", aprovado: "Aprovado", recusado: "Recusado" } as const;
+
 export const TIPOS_REGISTO: Record<string, string> = {
   obra: "Obra",
   ferias: "Férias",
@@ -42,6 +45,17 @@ export const FATORES_PADRAO: Fatores = {
 };
 
 export const totalHoras = (h: Partial<Horas>) => CAMPOS_HORAS.reduce((t, c) => t + (Number(h[c.campo]) || 0), 0);
+
+/** Normais, extra e noturnas de um ou mais registos, juntando dia útil, sábado e domingo. */
+export const horasPorTipo = (regs: Partial<Horas>[]) =>
+  (["Normais", "Extra", "Noturnas"] as const).map((t) => regs.reduce((s, h) => s + CAMPOS_HORAS.reduce((x, c) => x + (c.tipo === t ? Number(h[c.campo]) || 0 : 0), 0), 0));
+
+/** "8 + 2 + 1": normais + extra + noturnas, sem os zeros do fim ("8", "8 + 2", "0 + 0 + 4"). */
+export function horasSeparadas(regs: Partial<Horas>[]): string {
+  const p = horasPorTipo(regs);
+  while (p.length > 1 && !p.at(-1)) p.pop();
+  return p.map(horasPt).join(" + ");
+}
 
 export function custoHoras(h: Partial<Horas>, custoHora: number | null, fatores: Fatores = FATORES_PADRAO): number | null {
   if (custoHora == null) return null;

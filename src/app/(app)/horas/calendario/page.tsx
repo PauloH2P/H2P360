@@ -4,7 +4,7 @@ import { pode, podeTodos } from "@/lib/permissoes";
 import { listarRegistos, pessoasParaHoras } from "@/lib/dados/horas";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { obrasParaEscolher } from "@/lib/dados/obras";
-import { TIPOS_REGISTO, euro, horasPt, mesValido, semanasDoMes, totalHoras } from "@/lib/obras";
+import { TIPOS_REGISTO, euro, horasPt, horasSeparadas, mesValido, semanasDoMes, totalHoras } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { BotaoApagarHoras, FormHoras } from "@/components/FormsObras";
 import { AbasHoras } from "@/components/AbasHoras";
@@ -87,7 +87,7 @@ export default async function CalendarioHorasPage({ searchParams }: PageProps<"/
                       className={`flex min-h-16 flex-col rounded-md border p-1 text-left text-xs hover:bg-brand-tint/40
                         ${d === dia ? "border-brand ring-2 ring-brand" : "border-line"} ${fds ? "bg-surface-100" : ""} ${d > hoje ? "opacity-50" : ""}`}>
                   <span className={`font-semibold ${d === hoje ? "text-brand-ink" : ""}`}>{Number(d.slice(8))}</span>
-                  {h > 0 && <span className="font-bold tabular-nums">{horasPt(h)} h</span>}
+                  {h > 0 && <span className="font-bold tabular-nums" title={`Normais + extra + noturnas: ${horasPt(h)} h`}>{horasSeparadas(regs)}</span>}
                   {ausencia && <span className="text-warning">{SIGLA[ausencia.tipo]}</span>}
                   <span className="hidden truncate text-muted sm:block">{[...new Set(regs.map((r) => r.obra).filter(Boolean))].join(" · ")}</span>
                 </Link>
@@ -102,12 +102,12 @@ export default async function CalendarioHorasPage({ searchParams }: PageProps<"/
           <h2 className="font-semibold">{nomePessoa} · {dataPt(dia)}</h2>
           {doDia.length === 0 ? <p className="text-sm text-muted">Sem registos neste dia.</p> : (
             <table className="tabela">
-              <thead><tr><th>Tipo / obra</th><th className="text-right">Horas</th><th>Obs.</th>{verCustos && <th className="text-right">Custo</th>}<th /></tr></thead>
+              <thead><tr><th>Tipo / obra</th><th className="text-right">Normais + extra + noturnas</th><th>Obs.</th>{verCustos && <th className="text-right">Custo</th>}<th /></tr></thead>
               <tbody>
                 {doDia.map((r) => (
                   <tr key={r.id}>
                     <td className="text-sm">{r.tipo === "obra" ? r.obra : TIPOS_REGISTO[r.tipo]}{r.estadia && " · estadia"}</td>
-                    <td className="text-right tabular-nums">{horasPt(totalHoras(r))}</td>
+                    <td className="text-right tabular-nums">{horasSeparadas([r])}</td>
                     <td className="text-xs">{r.obs ?? ""}</td>
                     {verCustos && <td className="text-right tabular-nums">{r.custo == null ? "" : euro(r.custo)}</td>}
                     <td>{pode(s, "horas", "editar", r.criado_por) && <BotaoApagarHoras id={r.id} />}</td>
@@ -117,7 +117,7 @@ export default async function CalendarioHorasPage({ searchParams }: PageProps<"/
             </table>
           )}
           {podeLancarPessoa && dia <= hoje && (
-            <FormHoras key={`${pessoa}-${dia}`} pessoas={paraLancar.filter((p) => p.valor === pessoa)} obras={obras}
+            <FormHoras key={`${pessoa}-${dia}`} registos={doDia.filter((r) => pode(s, "horas", "editar", r.criado_por))} pessoas={paraLancar.filter((p) => p.valor === pessoa)} obras={obras}
                        dataPadrao={dia} pessoaPadrao={pessoa}
                        obraPadrao={obras.find((o) => paraLancar.find((p) => p.valor === pessoa)?.obras.includes(o.id))?.id} />
           )}

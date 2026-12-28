@@ -10,8 +10,9 @@ import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, guardarVersaoBD, novaVersaoBD, obterOrcamento, receberPropostaBD } from "@/lib/dados/comercial";
 import {
-  adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, linhasMapa, pedirPropostasBD, propostasMapa, retirarPropostaBD,
+  adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarLinkPropostaBD, guardarPrecosBD, linhasMapa, pedirPropostasBD, propostasMapa, retirarPropostaBD,
 } from "@/lib/dados/mapas";
+import { arquivarProposta, atualizarExcelMapas } from "@/lib/dados/excel-obra";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
 import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
 import { guardarPastaObraBD, obterObra, podeNaObra } from "@/lib/dados/obras";
@@ -22,7 +23,7 @@ import { lerComprasHistorico } from "@/lib/compras-historico";
 import { importarHistoricoBD } from "@/lib/dados/compras-historico";
 import { pastaOpc } from "@/lib/sharepoint";
 import { MAX_BYTES_XLS, encontrarEntidade, lerLinhasXls } from "@/lib/documentos";
-import { folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
+import { ficheiroDeLeitura, folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
 import { leituraConfigurada, lerPropostaIA } from "@/lib/leitura-ia";
 import { casarPrecos } from "@/lib/propostas";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
@@ -167,6 +168,22 @@ export async function receberProposta(_: Resultado, fd: FormData): Promise<Resul
 
 // ---------- Mapas comparativos ----------
 
+/** Mensagem de sucesso com o que falhou no SharePoint: a alteração já está gravada na app. */
+async function comExcel(ok: string, ids: string[]): Promise<string> {
+  const erro = await atualizarExcelMapas(ids);
+  return erro ? `${ok} O Excel no SharePoint não foi atualizado: ${erro}` : ok;
+}
+
+/** Botão da ficha do mapa: cria ou volta a gravar o Excel, mesmo que alguém o tenha alterado à mão. */
+export async function atualizarExcelMapa(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("mapas", "editar");
+  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => {
+    const erro = await atualizarExcelMapas([d.id], true);
+    if (erro) throw new ErroApp(erro);
+    return "Excel atualizado no SharePoint.";
+  }, "/mapas");
+}
+
 const objetivo = decimalOpc(0, 100, 2, "Objetivo").refine((v) => v !== null, "Indique a percentagem do objetivo.").transform((v) => v!);
 
 export async function importarMapas(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -176,7 +193,8 @@ export async function importarMapas(_: Resultado, fd: FormData): Promise<Resulta
     obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")), tipo: enumDe(Object.keys(TIPOS_MAPA) as (keyof typeof TIPOS_MAPA)[]), objetivo_pct: objetivo, ficheiro: z.unknown(),
   }), fd, async (d) => {
     const linhas = await linhasDoOrcamento(d.ficheiro, d.tipo);
-    await criarMapasBD(d.obra_id, d.tipo, d.objetivo_pct, linhas, s.colaborador.id);
+    // Se o SharePoint falhar, os mapas ficam criados e cada um mostra o motivo na sua página.
+    await atualizarExcelMapas(await criarMapasBD(d.obra_id, d.tipo, d.objetivo_pct, linhas, s.colaborador.id));
     obra = d.obra_id;
     return "Mapas criados.";
   }, "/mapas", "/compras");
@@ -228,7 +246,7 @@ async function linhasDoOrcamento(f: unknown, tipo: keyof typeof TIPOS_MAPA) {
 export async function guardarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("mapas", "editar");
   return correr(s.colaborador.id, z.object({ id: uuid, objetivo_pct: objetivo, observacoes: textoOpc(2000) }), fd,
-    async ({ id, ...d }) => { await atualizarMapaBD(id, d); return "Mapa guardado."; }, "/mapas", "/compras");
+    async ({ id, ...d }) => { await atualizarMapaBD(id, d); return comExcel("Mapa guardado.", [id]); }, "/mapas", "/compras");
 }
 
 export async function apagarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -253,7 +271,7 @@ export async function pedirPropostasMapa(_: ResultadoPedidos, fd: FormData): Pro
   if (!ids.success) return { erro: "Escolha entre 1 e 30 fornecedores." };
   let pedidos: string[] = [];
   const r = await correr(s.colaborador.id, z.object({ mapa_id: uuid, data_pedido: data }), fd,
-    async (d) => { pedidos = (await pedirPropostasBD(d.mapa_id, [...new Set(ids.data)], d.data_pedido, s.colaborador.id)).map((p) => p.id); return "Pedidos registados."; }, "/mapas", "/propostas");
+    async (d) => { pedidos = (await pedirPropostasBD(d.mapa_id, [...new Set(ids.data)], d.data_pedido, s.colaborador.id)).map((p) => p.id); return comExcel("Pedidos registados.", [d.mapa_id]); }, "/mapas", "/propostas");
   return r.ok ? { ...r, pedidos } : r;
 }
 
@@ -317,7 +335,8 @@ export async function lerPropostaMapa(fd: FormData): Promise<ResultadoProposta> 
 
 const precoLinha = decimalOpc(0, 10_000_000, 4, "Preço");
 
-export async function guardarPrecos(_: Resultado, fd: FormData): Promise<Resultado> {
+/** Guarda os preços; o ficheiro largado (se houver) fica arquivado na pasta da família e o Excel do mapa é atualizado. */
+export async function guardarPrecos(_: Resultado, fd: FormData): Promise<Resultado & { arquivado?: string }> {
   const s = await exigir("mapas", "editar");
   const precos = new Map<string, number>();
   for (const [k, v] of fd.entries()) {
@@ -326,26 +345,45 @@ export async function guardarPrecos(_: Resultado, fd: FormData): Promise<Resulta
     if (!p.success) return { erro: p.error.issues[0]?.message ?? "Preço inválido." };
     if (p.data !== null) precos.set(k.slice(2), p.data);
   }
-  return correr(s.colaborador.id, z.object({ mapa_id: uuid, proposta_id: uuid, data_rececao: data, valor, link, notas: textoOpc(2000) }), fd,
-    async ({ mapa_id, proposta_id, ...d }) => { await guardarPrecosBD(mapa_id, proposta_id, d, precos); return "Proposta guardada."; }, "/mapas", "/propostas");
+  const f = await ficheiroDeLeitura(fd.get("ficheiro"));
+  if (f && "erro" in f) return f;
+  let arquivado: string | undefined;
+  const r = await correr(s.colaborador.id, z.object({ mapa_id: uuid, proposta_id: uuid, data_rececao: data, valor, link, notas: textoOpc(2000) }), fd,
+    async ({ mapa_id, proposta_id, ...d }) => {
+      await guardarPrecosBD(mapa_id, proposta_id, d, precos);
+      let ok = "Proposta guardada.";
+      const fornecedor = f && (await propostasMapa(mapa_id)).find((p) => p.id === proposta_id)?.fornecedor;
+      if (f && fornecedor) {
+        try {
+          const a = await arquivarProposta(mapa_id, fornecedor, f);
+          await guardarLinkPropostaBD(proposta_id, a.link);
+          arquivado = a.link;
+          ok = `Proposta guardada e arquivada como «${a.nome}».`;
+        } catch (e) {
+          ok = `Proposta guardada, mas o ficheiro não foi arquivado: ${mensagemErro(e)}`;
+        }
+      }
+      return comExcel(ok, [mapa_id]);
+    }, "/mapas", "/propostas");
+  return { ...r, arquivado };
 }
 
 const mapaEProposta = z.object({ mapa_id: uuid, proposta_id: uuid });
 
 export async function retirarProposta(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("mapas", "editar");
-  return correr(s.colaborador.id, mapaEProposta, fd, async (d) => { await retirarPropostaBD(d.mapa_id, d.proposta_id); return "Fornecedor retirado."; }, "/mapas", "/propostas");
+  return correr(s.colaborador.id, mapaEProposta, fd, async (d) => { await retirarPropostaBD(d.mapa_id, d.proposta_id); return comExcel("Fornecedor retirado.", [d.mapa_id]); }, "/mapas", "/propostas");
 }
 
 export async function adjudicarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("mapas", "aprovar");
   return correr(s.colaborador.id, z.object({ mapa_id: uuid, proposta_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), data }), fd,
-    async (d) => { await adjudicarMapaBD(d.mapa_id, d.proposta_id, d.data); return "Mapa adjudicado."; }, "/mapas", "/compras", "/propostas", "/analise");
+    async (d) => { await adjudicarMapaBD(d.mapa_id, d.proposta_id, d.data); return comExcel("Mapa adjudicado.", [d.mapa_id]); }, "/mapas", "/compras", "/propostas", "/analise");
 }
 
 export async function anularAdjudicacao(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("mapas", "aprovar");
-  return correr(s.colaborador.id, z.object({ mapa_id: uuid }), fd, async (d) => { await anularAdjudicacaoBD(d.mapa_id); return "Adjudicação anulada."; }, "/mapas", "/compras", "/propostas", "/analise");
+  return correr(s.colaborador.id, z.object({ mapa_id: uuid }), fd, async (d) => { await anularAdjudicacaoBD(d.mapa_id); return comExcel("Adjudicação anulada.", [d.mapa_id]); }, "/mapas", "/compras", "/propostas", "/analise");
 }
 
 export async function encomendarMapa(_: Resultado, fd: FormData): Promise<Resultado> {
