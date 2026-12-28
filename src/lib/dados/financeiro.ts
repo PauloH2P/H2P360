@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import { valorComTM } from "./trabalhos-mais";
 
 export type Auto = {
   id: string; obra_id: string; obra: string; obra_nome: string; numero: number; mes: string; valor_enviado: number; data_envio: string | null;
@@ -25,7 +26,7 @@ export const apagarAutoBD = (id: string) => sql`delete from autos where id = ${i
 
 /** Aprovado por obra e o que falta face ao valor adjudicado. */
 export const faturadoPorObra = () => sql<{ id: string; codigo: string; nome: string; adjudicado: number | null; enviado: number; aprovado: number }[]>`
-  select o.id, o.codigo, o.nome, o.valor_adjudicado::float8 as adjudicado, sum(a.valor_enviado)::float8 as enviado, coalesce(sum(a.valor_aprovado), 0)::float8 as aprovado
+  select o.id, o.codigo, o.nome, ${valorComTM()}::float8 as adjudicado, sum(a.valor_enviado)::float8 as enviado, coalesce(sum(a.valor_aprovado), 0)::float8 as aprovado
     from obras o join autos a on a.obra_id = o.id group by o.id order by o.codigo desc`;
 
 export type LinhaAnalise = {

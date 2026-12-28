@@ -4,7 +4,7 @@ import { useActionState, useMemo, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import {
   adicionarLinha, duplicarDocumento, editarLinha, guardarDocumento, guardarSerie, guardarTipoDocumentoEmitido, importarLinhas, importarXls,
-  mudarEstadoDocumento, registarCodigoAt, removerLinha,
+  mudarEstadoDocumento, registarCodigoAt, removerLinha, transformarDocumento,
 } from "@/app/(app)/docs-acoes";
 import { NATUREZAS, TIPOS_ENTIDADE, seriePara } from "@/lib/documentos";
 import { qtd } from "@/lib/compras";
@@ -52,6 +52,26 @@ export function BotaoDoc({ acao, campos, texto, sec, confirmar }: {
           {confirmar && <button type="button" className="text-sm text-muted underline" onClick={() => setAConfirmar(false)}>Cancelar</button>}
         </span>
       )}
+      <Msg e={estado} />
+    </form>
+  );
+}
+
+/** Requisição → encomenda, encomenda → fatura de compra. A requisição não tem fornecedor: escolhe-se aqui. */
+export function FormTransformar({ documentoId, para, fornecedores }: { documentoId: string; para: string; fornecedores?: Opcao[] }) {
+  const [estado, acao, pendente] = useActionState<Resultado, FormData>(transformarDocumento, {});
+  return (
+    <form onSubmit={semReiniciar(acao)} className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="documento_id" value={documentoId} />
+      {fornecedores && (
+        <Campo id="tr-fornecedor" rotulo="Fornecedor *">
+          <select id="tr-fornecedor" name="fornecedor_id" required defaultValue="" className="campo">
+            <option value="" disabled>Escolha…</option>
+            {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+          </select>
+        </Campo>
+      )}
+      <button className="btn" disabled={pendente}>{pendente ? "A criar…" : `Transformar em ${para.toLowerCase()}`}</button>
       <Msg e={estado} />
     </form>
   );
@@ -323,7 +343,7 @@ export function FormImportarXls({ documentoId }: { documentoId: string }) {
 
 export function FormTipoDocumentoEmitido({ t, series }: {
   t?: { id: string; codigo: string | null; nome: string; tipo_entidade: string; natureza: string; movimenta_stock: boolean; permite_template: boolean;
-    obriga_morada_descarga: boolean; ativo: boolean; ordem: number; series: string[] };
+    obriga_morada_descarga: boolean; numero_com_obra: boolean; ativo: boolean; ordem: number; series: string[] };
   series: { id: string; nome: string }[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(guardarTipoDocumentoEmitido, {});
@@ -350,7 +370,7 @@ export function FormTipoDocumentoEmitido({ t, series }: {
         </select>
       </Campo>
       <div className="flex flex-col justify-end gap-1 text-sm">
-        {([["movimenta_stock", "Movimenta stock"], ["permite_template", "Permite template"], ["obriga_morada_descarga", "Obriga a morada de descarga"]] as const).map(([n, r]) => (
+        {([["movimenta_stock", "Movimenta stock"], ["permite_template", "Permite template"], ["obriga_morada_descarga", "Obriga a morada de descarga"], ["numero_com_obra", "Obra no número (ENC IT120/0005)"]] as const).map(([n, r]) => (
           <label key={n} className="flex items-center gap-2"><input type="checkbox" name={n} value="sim" defaultChecked={!!t?.[n]} /> {r}</label>
         ))}
       </div>

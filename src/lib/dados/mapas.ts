@@ -56,7 +56,7 @@ export const propostasMapa = (id: string) => sql<PropostaMapa[]>`
 export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: string; nome: string; email: string | null; da_familia: boolean }[]>`
   select f.id, f.nome, f.email, exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = f.id and ff.familia_codigo = ${familia}) as da_familia
     from fornecedores f where f.ativo and not exists (select 1 from propostas_fornecedor p where p.mapa_id = ${id} and p.fornecedor_id = f.id)
-   order by 3 desc, f.nome`;
+   order by 4 desc, f.nome`;
 
 /** Um mapa por família, com as linhas do orçamento. Não mexe nos mapas que já existem na obra. */
 export async function criarMapasBD(obraId: string, tipo: TipoMapa, objetivo: number, linhas: LinhaMapaXls[], por: string) {
