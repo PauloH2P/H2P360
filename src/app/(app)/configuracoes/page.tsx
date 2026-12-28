@@ -6,7 +6,7 @@ import { TestarTOConline } from "@/components/TestarTOConline";
 
 /** BACKOFFICE > Configurações: definições gerais da app. Os segredos nunca são mostrados depois de guardados. */
 export default async function ConfiguracoesPage() {
-  await exigir("utilizadores", "gerir");
+  await exigir("configuracoes", "gerir");
   const cfg = await lerConfiguracoesEcra();
   const seccoes = [...new Set(cfg.map((c) => c.seccao))];
   return (

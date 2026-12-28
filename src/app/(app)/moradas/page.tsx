@@ -7,7 +7,7 @@ import { Chip } from "@/components/Compras";
 
 /** PRODUÇÃO > Moradas de descarga: onde os fornecedores entregam (estaleiros, armazém, obras). */
 export default async function MoradasPage({ searchParams }: PageProps<"/moradas">) {
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("moradas", "ver");
   const sp = await searchParams;
   const estado = lerEstado(sp.estado);
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
@@ -17,7 +17,7 @@ export default async function MoradasPage({ searchParams }: PageProps<"/moradas"
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Moradas de carga e descarga</h1>
-        {podeTodos(s, "encomendas", "criar") && <Link href="/moradas/nova" className="btn">+ Nova morada</Link>}
+        {podeTodos(s, "moradas", "criar") && <Link href="/moradas/nova" className="btn">+ Nova morada</Link>}
       </div>
       <form method="get" className="flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Pesquisar por descrição, morada, localidade, contacto ou obra" className="campo max-w-md" aria-label="Pesquisar" />

@@ -4,7 +4,7 @@ import { FormSerie } from "@/components/FormsDocs";
 
 /** BACKOFFICE > Séries: a numeração dos documentos recomeça em cada série (ex.: uma por ano). */
 export default async function SeriesPage() {
-  await exigir("encomendas", "gerir");
+  await exigir("series", "gerir");
   const series = await listarSeries();
   return (
     <div className="space-y-4">

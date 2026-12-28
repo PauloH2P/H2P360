@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { exigir, getSessao } from "@/lib/auth";
-import { ACOES, CODIGOS_PERFIL, MODULOS, PERFIS, ePerfil, podeTodos, type Acao, type Modulo } from "@/lib/permissoes";
-import { guardarPermissoesBD } from "@/lib/dados/permissoes";
+import { ACOES_DOC, CODIGOS_PERFIL, NOMES_ACAO, PERFIS, ePerfil, podeTodos, type Acao, type Ambito, type Modulo } from "@/lib/permissoes";
+import { guardarNiveisBD, type PermissaoDoc } from "@/lib/dados/permissoes";
+import { listarTipos } from "@/lib/dados/docs";
 import { terminarSessaoAtual } from "@/lib/seguranca/sessao";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
@@ -15,8 +16,8 @@ import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { atualizarFerramenta, criarFerramenta, movimentarFerramentaBD } from "@/lib/dados/ferramentas";
 import { atualizarViatura, criarViatura, registarEventoBD, trocarViaturaBD } from "@/lib/dados/viaturas";
 import { ESTADOS } from "@/lib/tipos";
-import { PAGINAS, eModulo, ePagina, type Pagina } from "@/lib/menu";
-import { guardarAreaBD, guardarItemBD, guardarPaginasPerfilBD } from "@/lib/dados/menus";
+import { PAGINAS, defPagina, eModulo, ePagina, moduloDaPagina, type Pagina } from "@/lib/menu";
+import { guardarAreaBD, guardarItemBD } from "@/lib/dados/menus";
 import { guardarEscolhaBD } from "@/lib/dados/dashboard";
 import { eIndicador, indicadoresPermitidos } from "@/lib/indicadores";
 import { ESTADOS_VIATURA, TIPOS_EVENTO } from "@/lib/frota";
@@ -134,12 +135,12 @@ const esquemaColaborador = z.object({
 }).refine((c) => !c.data_admissao || !c.data_saida || c.data_saida >= c.data_admissao, { message: "A data de saída é anterior à admissão." });
 
 /**
- * Quem gere utilizadores altera tudo. Quem edita empresas gere os trabalhadores dos subempreiteiros,
- * mas não lhes muda o perfil nem o email (o login).
+ * Quem gere trabalhadores altera todos; quem edita empresas, só os dos subempreiteiros.
+ * O perfil, o email (o login) e o IBAN só mudam com Utilizadores > gerir.
  */
 export async function guardarColaborador(_: Resultado, formData: FormData): Promise<Resultado> {
-  const gerirUtilizadores = podeTodos(await getSessao(), "utilizadores", "gerir");
-  const s = await exigir(gerirUtilizadores ? "utilizadores" : "empresas", gerirUtilizadores ? "gerir" : "editar");
+  const gerirTodos = podeTodos(await getSessao(), "trabalhadores", "gerir");
+  const s = await exigir(gerirTodos ? "trabalhadores" : "empresas", gerirTodos ? "gerir" : "editar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaColaborador, formData);
@@ -147,21 +148,18 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
   const { id, ...resto } = v.dados;
   // Ativo enquanto não houver data de saída (ou ela ainda não chegou).
   const dados = { ...resto, ativo: !resto.data_saida || resto.data_saida > new Date().toISOString().slice(0, 10) };
-  const gerir = gerirUtilizadores;
+  const gerirContas = podeTodos(s, "utilizadores", "gerir");
   const atual = id ? await obterColaborador(id) : null;
   if (id && !atual) return { erro: "Trabalhador não encontrado." };
   if (!id && !dados.nif) return { erro: "O NIF é obrigatório." };
   const destino = (await empresasDeTrabalhadores()).find((e) => e.id === dados.empresa_id);
   if (!destino) return { erro: "Escolha a empresa (a H2P ou um subempreiteiro ativo)." };
-  if (!gerir) {
-    if (!podeTodos(s, "empresas", "editar") || destino.e_propria || atual?.empresa_propria) {
-      return { erro: "Só quem gere utilizadores altera os colaboradores da H2P." };
-    }
+  if (!gerirTodos && (destino.e_propria || atual?.empresa_propria)) return { erro: "Só quem gere trabalhadores altera os colaboradores da H2P." };
+  if (!gerirContas) {
     dados.perfil = atual?.perfil ?? "COLABORADOR";
     dados.email = atual?.email ?? null;
+    dados.iban = atual?.iban ?? null;
   }
-  // O IBAN só se vê e muda com Utilizadores > gerir.
-  if (!gerir) dados.iban = atual?.iban ?? null;
   if (id === s.colaborador.id && (dados.perfil !== s.colaborador.perfil || !dados.ativo)) {
     return { erro: "Não pode alterar o seu próprio perfil nem desativar-se." };
   }
@@ -181,7 +179,7 @@ export async function guardarColaborador(_: Resultado, formData: FormData): Prom
 
 /** Mudar vários trabalhadores de empresa de uma vez (lista de Trabalhadores). */
 export async function mudarEmpresaVarios(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("trabalhadores", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(z.object({ empresa_id: uuid }), formData);
@@ -327,7 +325,7 @@ const esquemaItem = z.object({
 });
 
 export async function guardarArea(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("menus", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaArea, formData);
@@ -344,14 +342,14 @@ export async function guardarArea(_: Resultado, formData: FormData): Promise<Res
 }
 
 export async function guardarItem(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("menus", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaItem, formData);
   if (!v.ok) return { erro: v.erro };
   const { id, ...i } = v.dados;
   // Um item com página usa a permissão da página.
-  const modulo = i.pagina ? PAGINAS[i.pagina as Pagina].modulo : i.modulo;
+  const modulo = i.pagina ? moduloDaPagina(i.pagina as Pagina) : i.modulo;
   const perfis = CODIGOS_PERFIL.filter((p) => formData.getAll("perfis").includes(p));
   if (i.pagina === "menus" && (!i.visivel || !perfis.includes("ADMIN"))) return { erro: "O submenu Menus tem de ficar visível para o ADMIN." };
   try {
@@ -380,48 +378,57 @@ export async function guardarIndicadores(_: Resultado, formData: FormData): Prom
   return { ok: "Indicadores guardados." };
 }
 
-/** Níveis de acesso: que páginas aparecem no menu de um perfil. */
-export async function guardarPaginasPerfil(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
-  const lim = await limiteEscrita(s.colaborador.id);
-  if (lim) return lim;
-  const perfil = formData.get("perfil");
-  if (!ePerfil(perfil) || perfil === "ADMIN") return { erro: "As páginas do ADMIN não se alteram aqui." };
-  const ids = z.array(z.guid()).max(200).safeParse(formData.getAll("itens"));
-  if (!ids.success) return { erro: "Página inválida." };
-  try {
-    await guardarPaginasPerfilBD(perfil, ids.data);
-  } catch (e) {
-    return { erro: mensagemErro(e) };
-  }
-  await registarEvento("menu_alterado", "info", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, paginas: ids.data.length } });
-  revalidatePath("/", "layout");
-  return { ok: `Páginas de ${PERFIS[perfil]} guardadas.` };
-}
+const AMBITOS_FORM: readonly unknown[] = ["", "proprio", "todos"];
 
-const AMBITOS_FORM = ["", "proprio", "todos"] as const;
-
+/** Níveis de acesso de um perfil: páginas no menu, permissões por página e por tipo de documento. */
 export async function guardarNiveis(_: Resultado, formData: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("niveis", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const perfil = formData.get("perfil");
   if (!ePerfil(perfil)) return { erro: "Perfil inválido." };
   if (perfil === "ADMIN") return { erro: "O perfil ADMIN tem sempre acesso a tudo e não se altera aqui." };
-  const linhas: { modulo: Modulo; acao: Acao; ambito: "proprio" | "todos" }[] = [];
-  for (const modulo of MODULOS) {
-    for (const acao of ACOES) {
-      const v = formData.get(`${modulo}.${acao}`) ?? "";
-      if (!(AMBITOS_FORM as readonly unknown[]).includes(v)) return { erro: "Valor inválido." };
-      if (v) linhas.push({ modulo, acao, ambito: v as "proprio" | "todos" });
+  const ids = z.array(z.guid()).max(200).safeParse(formData.getAll("itens"));
+  if (!ids.success) return { erro: "Página inválida." };
+
+  // Um campo em falta é uma página aberta antes de uma atualização: não se grava, para não apagar permissões.
+  const desatualizado = { erro: "A página está desatualizada. Atualize-a e volte a guardar." };
+  const linhas: { modulo: Modulo; acao: Acao; ambito: Ambito }[] = [];
+  for (const p of Object.keys(PAGINAS) as Pagina[]) {
+    const { modulo, nome, acoes, proprio } = defPagina(p);
+    if (!modulo) continue;
+    const desta: typeof linhas = [];
+    for (const acao of acoes) {
+      const v = formData.get(`${modulo}.${acao}`);
+      if (v === null) return desatualizado;
+      if (!AMBITOS_FORM.includes(v) || (v === "proprio" && !proprio?.includes(acao))) return { erro: `Valor inválido em «${nome}».` };
+      if (v) desta.push({ modulo, acao, ambito: v as Ambito });
     }
+    if (desta.length && desta[0].acao !== acoes[0]) return { erro: `«${nome}» tem permissões sem «${NOMES_ACAO[acoes[0]]}»: sem ela a página não abre.` };
+    linhas.push(...desta);
+  }
+
+  const ativos = formData.getAll("tipos");
+  const docs: PermissaoDoc[] = [];
+  for (const t of await listarTipos(true)) {
+    const d: PermissaoDoc = { conf_documento_id: t.id, ativo: ativos.includes(t.id), ver: null, criar: null, editar: null, anular: null, exportar: null };
+    for (const acao of ACOES_DOC) {
+      const v = formData.get(`doc:${t.id}.${acao}`);
+      if (v === null) return desatualizado;
+      if (!AMBITOS_FORM.includes(v)) return { erro: `Valor inválido em «${t.nome}».` };
+      d[acao] = (v || null) as Ambito | null;
+    }
+    if (d.ativo && !d.ver) return { erro: `«${t.nome}» está ativo mas sem «Ver». Escolha «Ver» ou desative-o.` };
+    docs.push(d);
   }
   try {
-    await guardarPermissoesBD(perfil, linhas);
+    await guardarNiveisBD(perfil, ids.data, linhas, docs);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
-  await registarEvento("permissoes_alteradas", "aviso", { colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, n: linhas.length } });
+  await registarEvento("permissoes_alteradas", "aviso", {
+    colaboradorId: s.colaborador.id, email: s.colaborador.email, detalhe: { perfil, n: linhas.length, paginas: ids.data.length, documentos: docs.filter((d) => d.ativo).length },
+  });
   revalidatePath("/", "layout");
-  return { ok: `Permissões de ${PERFIS[perfil]} guardadas. Valem já no próximo pedido de cada pessoa.` };
+  return { ok: `Acessos de ${PERFIS[perfil]} guardados. Valem já no próximo pedido de cada pessoa.` };
 }

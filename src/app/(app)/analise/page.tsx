@@ -14,7 +14,7 @@ const nomeMes = (m: number) => new Date(Date.UTC(2000, m - 1, 15)).toLocaleDateS
 
 /** FINANCEIRO > Análise: faturação, encomendas, faturas de compra e mapas comparativos, por mês ou por ano. */
 export default async function AnalisePage({ searchParams }: PageProps<"/analise">) {
-  await exigir("custos", "ver");
+  await exigir("analise", "ver");
   const sp = await searchParams;
   const porAno = sp.vista === "anual";
   const ano = typeof sp.ano === "string" && /^20\d{2}$/.test(sp.ano) ? Number(sp.ano) : Number(hojePt().slice(0, 4));

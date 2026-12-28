@@ -4,7 +4,7 @@ import { BotaoAcao, FormUnidade } from "@/components/FormsCompras";
 
 /** BACKOFFICE > Unidades de medida: as unidades que se podem escolher nos artigos e nas linhas dos documentos. */
 export default async function UnidadesPage() {
-  await exigir("encomendas", "editar");
+  await exigir("unidades_medida", "gerir");
   const unidades = await listarUnidades();
   return (
     <div className="space-y-4">

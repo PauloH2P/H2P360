@@ -1,6 +1,5 @@
 // Vocabulário e regras do motor de documentos (requisições, cotações, encomendas, guias, faturas).
 // Sem acesso à BD: serve páginas, ações e testes.
-import type { Modulo } from "@/lib/permissoes";
 
 export const NATUREZAS = {
   requisicao: "Requisição",
@@ -19,9 +18,6 @@ export type TipoEntidade = keyof typeof TIPOS_ENTIDADE;
 
 export const ESTADOS_DOC = { aberto: "Aberto", fechado: "Fechado", anulado: "Anulado" } as const;
 export type EstadoDoc = keyof typeof ESTADOS_DOC;
-
-/** Requisições usam as permissões de Requisições (o colaborador cria as suas); o resto usa Encomendas. */
-export const moduloDe = (natureza: string): Modulo => (natureza === "requisicao" ? "requisicoes" : "encomendas");
 
 /** De que documentos se podem importar linhas, por natureza do documento de destino (o circuito de compras). */
 export const ORIGENS: Record<Natureza, Natureza[]> = {

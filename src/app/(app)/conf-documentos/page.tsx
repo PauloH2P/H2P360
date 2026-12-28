@@ -5,7 +5,7 @@ import { FormTipoDocumentoEmitido } from "@/components/FormsDocs";
 
 /** BACKOFFICE > Conf. Documentos: tipos de documento do módulo Documentos. */
 export default async function ConfDocumentosPage() {
-  await exigir("encomendas", "gerir");
+  await exigir("conf_documentos", "gerir");
   const [tipos, series] = await Promise.all([listarTipos(), listarSeries()]);
   return (
     <div className="space-y-4">

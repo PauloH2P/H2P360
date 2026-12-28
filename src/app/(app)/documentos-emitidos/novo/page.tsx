@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth";
-import { ambito, pode } from "@/lib/permissoes";
+import { ambito, podeTipoDoc } from "@/lib/permissoes";
 import { listaObras, listarArtigos } from "@/lib/dados/compras";
 import { obrasParaEscolher } from "@/lib/dados/obras";
 import { codigosUnidades } from "@/lib/dados/tabelas";
 import { listaClientes, listaFornecedoresAtivos, listaMoradasAtivas, listaResponsaveis, listarSeries, listarTipos } from "@/lib/dados/docs";
-import { moduloDe } from "@/lib/documentos";
 import { listaMatriculas } from "@/lib/dados/viaturas";
 import { leituraConfigurada } from "@/lib/leitura-ia";
 import { NovoDocumento as Form } from "@/components/NovoDocumento";
@@ -14,7 +13,7 @@ import { NovoDocumento as Form } from "@/components/NovoDocumento";
 export default async function NovoDocumento({ searchParams }: PageProps<"/documentos-emitidos/novo">) {
   const s = await getSessao();
   const sp = await searchParams;
-  const tipos = (await listarTipos(true)).filter((t) => pode(s, moduloDe(t.natureza), "criar"));
+  const tipos = (await listarTipos(true)).filter((t) => podeTipoDoc(s, t.id, "criar"));
   if (!tipos.length) redirect("/documentos-emitidos");
   const natureza = typeof sp.natureza === "string" ? sp.natureza : undefined;
   const tipoInicial = (typeof sp.tipo === "string" && tipos.find((t) => t.id === sp.tipo)?.id) || tipos.find((t) => t.natureza === natureza)?.id;

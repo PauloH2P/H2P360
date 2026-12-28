@@ -14,7 +14,7 @@ export type RespostaNif = { dados?: DadosNif; erro?: string };
 /** Procura um NIF no NIF.PT (com cache). Só para quem pode criar ou editar empresas ou fornecedores. */
 export async function procurarNif(nifBruto: string): Promise<RespostaNif> {
   const s = await getSessao();
-  const permitido = (["criar", "editar"] as const).some((a) => pode(s, "empresas", a) || pode(s, "encomendas", a));
+  const permitido = (["criar", "editar"] as const).some((a) => (["clientes", "empresas", "fornecedores"] as const).some((m) => pode(s, m, a)));
   if (!permitido) return { erro: "Sem permissão para pesquisar NIF." };
 
   const nif = String(nifBruto ?? "").replace(/\s/g, "").replace(/^PT/i, "");

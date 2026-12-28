@@ -11,8 +11,8 @@ const COR = { expirado: "text-negative", a_expirar: "text-warning", ok: "", sem_
 
 /** Lista única de trabalhadores (H2P e subempreiteiros), em cartões, com pesquisa por nome, NIF ou categoria. */
 export default async function TrabalhadoresPage({ searchParams }: PageProps<"/colaboradores">) {
-  const s = await exigir("utilizadores", "ver");
-  const gerir = podeTodos(s, "utilizadores", "gerir");
+  const s = await exigir("trabalhadores", "ver");
+  const gerir = podeTodos(s, "trabalhadores", "gerir");
   const sp = await searchParams;
   const empresas = await empresasDeTrabalhadores();
   const filtro = typeof sp.empresa === "string" && empresas.some((e) => e.id === sp.empresa) ? sp.empresa : undefined;

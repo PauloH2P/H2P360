@@ -39,9 +39,9 @@ describe("obras, documentos e horas", () => {
     const m = menuPara({ colaborador: { id: "x" }, permissoes: p }).find((a) => a.id === "producao");
     expect(m?.itens.filter((i) => i.href).map((i) => i.rotulo)).toEqual(["As minhas obras", "Registo de Horas"]);
   });
-  it("clientes e empresas exigem empresas.ver a todos", () => {
+  it("clientes e empresas têm cada um a sua permissão", () => {
     const m = menuPara({ colaborador: { id: "x" }, permissoes: { "empresas.ver": "todos" } });
-    expect(m.flatMap((a) => a.itens.map((i) => i.href))).toEqual(["/clientes", "/empresas"]);
+    expect(m.flatMap((a) => a.itens.map((i) => i.href))).toEqual(["/empresas"]);
   });
 
   it("calendário: semanas de segunda a domingo e campos do dia", () => {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigir } from "@/lib/auth";
-import { pode } from "@/lib/permissoes";
+import { pode, podeAlgumDoc } from "@/lib/permissoes";
 import { custosObraPorFornecedor, custosPorObra, listarDocs } from "@/lib/dados/docs";
 import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { eUuid } from "@/lib/dados/colaboradores";
@@ -32,7 +32,7 @@ export default async function CustosObraPage({ params }: PageProps<"/custos/[id]
         </div>
         <div className="flex gap-2">
           {pode(s, "obras", "ver") && <Link href={`/obras/${o.id}`} className="btn-sec">Ficha da obra</Link>}
-          {pode(s, "encomendas", "criar") && <Link href={`/documentos-emitidos/novo?obra=${o.id}`} className="btn">+ Documento</Link>}
+          {podeAlgumDoc(s, "criar") && <Link href={`/documentos-emitidos/novo?obra=${o.id}`} className="btn">+ Documento</Link>}
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">

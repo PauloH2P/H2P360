@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessao } from "@/lib/auth";
-import { pode } from "@/lib/permissoes";
+import { podeAlgumDoc, podeTipoDoc } from "@/lib/permissoes";
 import { listaObras } from "@/lib/dados/compras";
 import { listarDocs, listarTipos } from "@/lib/dados/docs";
 import { ESTADOS_DOC, NATUREZAS, eNatureza, numeroDoc } from "@/lib/documentos";
@@ -15,22 +15,21 @@ const uid = (v: unknown) => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) 
 /** PRODUÇÃO > Documentos: os tipos ativos em Conf. Documentos (requisições, encomendas e faturas de compra), por obra. */
 export default async function DocumentosEmitidosPage({ searchParams }: PageProps<"/documentos-emitidos">) {
   const s = await getSessao();
-  const verReq = pode(s, "requisicoes", "ver");
-  const verEnc = pode(s, "encomendas", "ver");
-  if (!verReq && !verEnc) redirect("/");
+  if (!podeAlgumDoc(s, "ver")) redirect("/");
   const sp = await searchParams;
   const natureza = eNatureza(sp.natureza) ? sp.natureza : undefined;
   const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_DOC || sp.estado === "todos") ? sp.estado : "todos";
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const f = { natureza, estado, q, tipoId: uid(sp.tipo), obraId: uid(sp.obra), de: data(sp.de), ate: data(sp.ate) };
-  const [lista, tipos, obras] = await Promise.all([listarDocs(s, { ...f, soTiposAtivos: true }), listarTipos(true), listaObras()]);
+  const [lista, tiposAtivos, obras] = await Promise.all([listarDocs(s, { ...f, soTiposAtivos: true }), listarTipos(true), listaObras()]);
+  const tipos = tiposAtivos.filter((t) => podeTipoDoc(s, t.id, "ver"));
   const qs = (m: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ natureza, estado: estado === "todos" ? undefined : estado, q: q || undefined, tipo: f.tipoId, obra: f.obraId, de: f.de, ate: f.ate, ...m })) if (v) p.set(k, v);
     return p.toString();
   };
-  const naturezas = (Object.keys(NATUREZAS) as (keyof typeof NATUREZAS)[]).filter((n) => (n === "requisicao" ? verReq : verEnc) && tipos.some((t) => t.natureza === n));
-  const podeCriar = pode(s, "encomendas", "criar") || pode(s, "requisicoes", "criar");
+  const naturezas = (Object.keys(NATUREZAS) as (keyof typeof NATUREZAS)[]).filter((n) => tipos.some((t) => t.natureza === n));
+  const podeCriar = tiposAtivos.some((t) => podeTipoDoc(s, t.id, "criar"));
   const total = lista.filter((d) => d.estado !== "anulado").reduce((t, d) => t + d.total_liquido, 0);
 
   return (
@@ -39,7 +38,7 @@ export default async function DocumentosEmitidosPage({ searchParams }: PageProps
         <h1 className="text-2xl font-bold">{natureza === "requisicao" ? "Requisições" : "Documentos"}</h1>
         <div className="flex gap-2">
           <Link href={`/documentos-emitidos?${qs({})}`} className="btn-sec">Atualizar</Link>
-          {pode(s, "encomendas", "exportar") && <a href={`/documentos-emitidos/exportar?${qs({})}`} className="btn-sec">Exportar Excel</a>}
+          {podeAlgumDoc(s, "exportar") && <a href={`/documentos-emitidos/exportar?${qs({})}`} className="btn-sec">Exportar Excel</a>}
           {podeCriar && <Link href={`/documentos-emitidos/novo${natureza ? `?natureza=${natureza}` : ""}${f.obraId ? `${natureza ? "&" : "?"}obra=${f.obraId}` : ""}`} className="btn">+ Novo documento</Link>}
         </div>
       </div>
