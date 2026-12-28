@@ -8,7 +8,7 @@ import { GrelhaDistribuicao } from "@/components/GrelhaDistribuicao";
 
 /** PRODUÇÃO > Funcionários por Obra: quem está previsto em cada obra, dia a dia, por semana. */
 export default async function DistribuicaoPage({ searchParams }: PageProps<"/distribuicao">) {
-  const s = await exigir("obras", "ver");
+  const s = await exigir("distribuicao", "ver");
   const sp = await searchParams;
   const hoje = hojePt();
   const pedida = typeof sp.de === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(sp.de) && !Number.isNaN(Date.parse(sp.de)) ? sp.de : hoje;
@@ -40,7 +40,7 @@ export default async function DistribuicaoPage({ searchParams }: PageProps<"/dis
         </div>
       </div>
       <GrelhaDistribuicao key={`${de}-${n}`} semanas={semanasDesde(de, n, fds)} hoje={hoje} alocacoes={[...alocacoes]} pessoas={[...pessoas]} empresas={[...empresas]}
-        obras={obras.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome, estado: o.estado, editavel: ["em_curso", "em_preparacao"].includes(o.estado) && podeNaObra(s, o, "editar") }))} />
+        obras={obras.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome, estado: o.estado, editavel: ["em_curso", "em_preparacao"].includes(o.estado) && podeNaObra(s, o, "editar", "distribuicao") }))} />
     </div>
   );
 }

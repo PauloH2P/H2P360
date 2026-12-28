@@ -9,8 +9,8 @@ import {
   obterDoc, obterGuia, podeDoc,
 } from "@/lib/dados/docs";
 import { listaMatriculas } from "@/lib/dados/viaturas";
-import { ambito, pode } from "@/lib/permissoes";
-import { NATUREZAS, SEGUINTE, TIPOS_ENTIDADE, moduloDe, dataHoraLocal, linhaMorada, numeroDoc, totaisDoc } from "@/lib/documentos";
+import { ambito, podeTipoDoc } from "@/lib/permissoes";
+import { NATUREZAS, SEGUINTE, TIPOS_ENTIDADE, dataHoraLocal, linhaMorada, numeroDoc, totaisDoc } from "@/lib/documentos";
 import { euro, pct, qtd } from "@/lib/compras";
 import { dataPt } from "@/lib/tipos";
 import { EstadoDoc } from "@/components/Compras";
@@ -32,7 +32,8 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
         d.natureza === "requisicao" ? obrasParaEscolher(s) : listaObras(), listaFornecedoresAtivos(), listaClientes(), listaMoradasAtivas(), listaResponsaveis()])
     : [[], [], [], [], [], [], [], [], [], []];
   const seguinte = SEGUINTE[d.natureza];
-  const transformar = seguinte && d.estado !== "anulado" && linhas.some((l) => l.qtd_pendente > 0) && pode(s, moduloDe(seguinte), "criar") ? seguinte : null;
+  const transformar = seguinte && d.estado !== "anulado" && linhas.some((l) => l.qtd_pendente > 0)
+    && (await listarTipos(true)).some((t) => t.natureza === seguinte && podeTipoDoc(s, t.id, "criar")) ? seguinte : null;
   const paraTransformar = transformar && d.estado === "fechado" && !d.fornecedor_id ? await listaFornecedoresAtivos() : undefined;
   const campos = { documento_id: d.id };
   const n = numeroDoc(d.tipo_codigo, d.serie, d.numero);

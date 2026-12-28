@@ -72,3 +72,10 @@ do $$ declare t text; begin
     end if;
   end loop;
 end $$;
+
+-- ---------- Importar os centros de custo em Análise: quem geria os custos e já vê a página (permissões por página da 0027) ----------
+insert into public.permissoes (perfil_codigo, modulo, acao, ambito)
+select c.perfil_codigo, 'analise', 'gerir', 'todos' from public.permissoes c
+  join public.permissoes a on a.perfil_codigo = c.perfil_codigo and a.modulo = 'analise' and a.acao = 'ver' and a.ambito = 'todos'
+ where c.modulo = 'custos' and c.acao = 'gerir' and c.ambito = 'todos'
+on conflict do nothing;

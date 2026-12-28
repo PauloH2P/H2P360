@@ -8,7 +8,7 @@ import type { Resultado } from "./acoes";
 
 /** BACKOFFICE > Configurações: confirma as credenciais guardadas. Só lê as séries, não emite nem comunica documentos. */
 export async function testarTOConline(): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("configuracoes", "gerir");
   if (!(await dentroDoLimite(`toconline:${s.colaborador.id}`, 10, 60))) return { erro: "Demasiados testes seguidos. Aguarde um minuto." };
   try {
     const guias = (await seriesTOConline()).filter((x) => x.tipo === "GT");

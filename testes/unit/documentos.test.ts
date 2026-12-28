@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dataHoraLocal, lerCsv, linhaMorada, lerLinhasXls, linhasAImportar, moduloDe, origensDe, pendente, seriePara } from "@/lib/documentos";
+import { dataHoraLocal, lerCsv, linhaMorada, lerLinhasXls, linhasAImportar, origensDe, pendente, seriePara } from "@/lib/documentos";
 
 describe("documentos", () => {
-  it("módulo de permissões por natureza", () => {
-    expect(moduloDe("requisicao")).toBe("requisicoes");
-    expect(moduloDe("encomenda")).toBe("encomendas");
-    expect(moduloDe("guia")).toBe("encomendas");
-  });
-
   it("circuito: de onde cada documento importa linhas", () => {
     expect(origensDe("guia")).toEqual(["encomenda"]);
     expect(origensDe("encomenda")).toContain("requisicao");
@@ -17,7 +11,6 @@ describe("documentos", () => {
 
   it("guia de transporte: só leva linhas da requisição, para não dar a encomenda como recebida", () => {
     expect(origensDe("transporte")).toEqual(["requisicao"]);
-    expect(moduloDe("transporte")).toBe("encomendas");
   });
 
   it("hora de Portugal e morada numa linha", () => {

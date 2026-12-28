@@ -49,9 +49,9 @@ async function obterRegisto(tipo: string, id: string): Promise<{ pessoa: string;
   if (tipo === "trabalhadores") {
     // As mesmas regras da ficha: utilizadores vê todos; empresas vê os dos subempreiteiros.
     const s0 = await getSessao();
-    const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
+    const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("trabalhadores", "ver");
     const c = await obterColaborador(id);
-    const pode = c && (podeTodos(s, "utilizadores", "ver") || (!c.empresa_propria && podeTodos(s, "empresas", "ver")));
+    const pode = c && (podeTodos(s, "trabalhadores", "ver") || (!c.empresa_propria && podeTodos(s, "empresas", "ver")));
     return { pessoa: s.colaborador.id, registo: pode ? { chave: c.empresa_propria ? "pasta_trabalhadores" : "pasta_empresas", codigo: c.nome, guardado: null, voltar: `/colaboradores/${id}`,
       procurar: () => pastasDaPessoa({ entidade: "trabalhador", nome: c.nome, numero: null, empresa: c.empresa, propria: c.empresa_propria }) } : null };
   }

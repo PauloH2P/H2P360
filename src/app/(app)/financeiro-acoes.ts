@@ -148,7 +148,7 @@ export async function mudarObraFatura(_: Resultado, fd: FormData): Promise<Resul
 }
 
 export async function importarContabilidade(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("custos", "gerir");
+  const s = await exigir("analise", "gerir");
   return correr(s.colaborador.id, z.object({ ficheiro: z.unknown() }), fd, async (d) => {
     const buf = await abrirExcel(d.ficheiro);
     const { readSheet } = await import("read-excel-file/node");

@@ -313,9 +313,48 @@ await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
   assert(await admin.locator("tr:has(input[name=itens])").count() === 32, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
-  await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
+  await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar acessos')"); await ok(admin, "Acessos de Encarregado guardados.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");
   const [outros] = await db`select perfis from menu_itens where pagina = 'bobines'`; assert(outros.perfis.includes("PRODUCAO") && !outros.perfis.includes("ENCARREGADO"), JSON.stringify(outros));
+});
+
+await teste("Níveis de Acesso: permissões por página, sem mexer nas outras do mesmo grupo", async () => {
+  const antes = await db`select modulo, acao, ambito from permissoes where perfil_codigo = 'PRODUCAO' and modulo not in ('encomendas', 'requisicoes') order by 1, 2`;
+  const guardar = async (msg) => { await admin.click("button:has-text('Guardar acessos')"); await ok(admin, msg); };
+  await admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`); await foto(admin, "niveis-producao");
+  await admin.selectOption("select[aria-label='Artigos: Ver']", ""); await guardar("«Artigos» tem permissões sem «Ver»");
+  for (const a of ["Criar", "Editar"]) await admin.selectOption(`select[aria-label='Artigos: ${a}']`, "");
+  await admin.selectOption("select[aria-label='Fornecedores: Criar']", ""); await guardar("Acessos de Produção guardados.");
+  await prod.goto(`${BASE}/artigos`); assert(!prod.url().endsWith("/artigos"), "ainda abre Artigos");
+  await prod.goto(`${BASE}/fornecedores`); assert(prod.url().endsWith("/fornecedores"), "perdeu Fornecedores");
+  await prod.goto(`${BASE}/fornecedores/novo`); assert(!prod.url().endsWith("/novo"), "ainda cria fornecedores");
+  await prod.goto(`${BASE}/familias`); assert(prod.url().endsWith("/familias"), "perdeu Famílias");
+  await admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`);
+  for (const a of ["Artigos: Ver", "Artigos: Criar", "Artigos: Editar", "Fornecedores: Criar"]) await admin.selectOption(`select[aria-label='${a}']`, "todos");
+  await guardar("Acessos de Produção guardados.");
+  const depois = await db`select modulo, acao, ambito from permissoes where perfil_codigo = 'PRODUCAO' and modulo not in ('encomendas', 'requisicoes') order by 1, 2`;
+  const usadas = (l) => JSON.stringify(l.filter((x) => depois.some((d) => d.modulo === x.modulo && d.acao === x.acao)));
+  assert(usadas(antes) === JSON.stringify(depois), `mudou outras permissões: ${JSON.stringify(depois)}`);
+});
+
+await teste("Níveis de Acesso: ligar, desligar e limitar um tipo de documento", async () => {
+  const [enco] = await db`select id from conf_documentos where codigo = 'ENC'`;
+  const [doc] = await db`select id from documentos where tipo_documento_id = ${enco.id} limit 1`;
+  assert(doc, "falta uma encomenda para o teste");
+  const abrir = () => admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`);
+  const guardar = async () => { await admin.click("button:has-text('Guardar acessos')"); await ok(admin, "Acessos de Produção guardados."); };
+  const opcoes = async () => { await prod.goto(`${BASE}/documentos-emitidos/novo`); return (await prod.locator("option").allTextContents()).join("|"); };
+  const linha = "tr[data-tipo='ENC']";
+  assert(/encomenda/i.test(await opcoes()), "a produção devia criar encomendas");
+  await abrir(); await admin.uncheck(`${linha} input[name=tipos]`); await guardar();
+  assert(!/nota de encomenda/i.test(await opcoes()), "ainda cria encomendas");
+  assert((await prod.goto(`${BASE}/documentos-emitidos/${doc.id}`)).status() === 404 || !prod.url().includes(doc.id), "ainda abre a encomenda");
+  await prod.goto(`${BASE}/documentos-emitidos`); const nums = await prod.locator("tbody td:first-child").allTextContents(); assert(nums.length && !nums.some((n) => n.startsWith("ENC ")), `lista: ${nums.join(", ")} | ${(await prod.locator("td").allTextContents()).filter((x) => /enc /i.test(x)).join(" / ")}`);
+  await abrir(); await admin.check(`${linha} input[name=tipos]`); await admin.selectOption(`${linha} select[name$='.criar']`, ""); await guardar();
+  assert(!/nota de encomenda/i.test(await opcoes()), "cria sem permissão");
+  await prod.goto(`${BASE}/documentos-emitidos/${doc.id}`); await prod.waitForSelector("text=ENC ");
+  await abrir(); await admin.selectOption(`${linha} select[name$='.criar']`, "todos"); await guardar();
+  assert(/encomenda/i.test(await opcoes()), "não voltou a criar");
 });
 
 await teste("Histórico do COMPRAS: importar, repetir sem duplicar, anulados fora dos totais e só o administrador importa", async () => {

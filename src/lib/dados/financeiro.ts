@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { arred2, numeroFatura, type Contabilidade, type ContratoXls, type FaturaLida, type LinhaAuto, type LinhaContratoXls, type TipoAuto, dataEnvio } from "@/lib/financeiro";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
+import { prefixo } from "./docs";
 import { valorComTM } from "./trabalhos-mais";
 
 type Tx = Parameters<Parameters<typeof sql.begin>[1]>[0];
@@ -288,7 +289,7 @@ export const comprasPorPeriodo = (p: Periodo, obraId?: string) => sql<LinhaCompr
 
 export type DocCompra = { id: string; tipo: string; serie: string; numero: number; natureza: string; data: string; obra: string; fornecedor: string | null; valor: number; por_faturar: number };
 export const listarDocsCompra = (p: Periodo, obraId?: string) => sql<DocCompra[]>`
-  select x.id, c.codigo as tipo, s.nome as serie, d.numero, x.natureza, x.data, o.codigo as obra, f.nome as fornecedor, x.valor::float8 as valor, x.por_faturar::float8 as por_faturar
+  select x.id, c.codigo as tipo, ${prefixo('d', 'c', 's')} as serie, d.numero, x.natureza, x.data, o.codigo as obra, f.nome as fornecedor, x.valor::float8 as valor, x.por_faturar::float8 as por_faturar
     from (select * from (${docsCompra()}) y where true ${noPeriodo(p)} ${daObra(obraId)}) x
     join documentos d on d.id = x.id join conf_documentos c on c.id = d.tipo_documento_id join series s on s.id = d.serie_id join obras o on o.id = x.obra_id
     left join fornecedores f on f.id = d.fornecedor_id

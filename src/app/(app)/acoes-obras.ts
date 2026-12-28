@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { exigir } from "@/lib/auth";
+import { exigir, getSessao } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
 import { apagarTrabalhoMaisBD, guardarTrabalhoMaisBD } from "@/lib/dados/trabalhos-mais";
-import { atualizarEmpresa, criarEmpresa, obterEmpresa } from "@/lib/dados/empresas";
+import { atualizarEmpresa, criarEmpresa, obterEmpresa, podeNaEmpresa } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { guardarFicheiroDocumento, sharepointConfigurado, type DestinoDocumento } from "@/lib/dados/sharepoint";
 import { obterColaborador } from "@/lib/dados/colaboradores";
@@ -182,12 +182,16 @@ const esquemaEmpresa = z.object({
   .refine((e) => !e.e_subempreiteiro || e.nif, { message: "O NIF é obrigatório nos subempreiteiros." });
 
 export async function guardarEmpresa(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("empresas", fd.get("id") ? "editar" : "criar");
+  const s = await getSessao();
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaEmpresa, fd);
   if (!v.ok) return { erro: v.erro };
   const { id, ...dados } = v.dados;
+  const atual = id ? await obterEmpresa(id) : null;
+  if (id && !atual) return { erro: "Empresa não encontrada." };
+  // Conta o que a empresa já é e o que passa a ser: ninguém a tira nem a põe numa página que não pode alterar.
+  if ((atual && !podeNaEmpresa(s, atual, "editar")) || !podeNaEmpresa(s, dados, id ? "editar" : "criar")) return { erro: "Sem permissão para este tipo de empresa." };
   let novo: string;
   try {
     if (id) {
@@ -340,7 +344,7 @@ const esquemaTipo = z.object({
 });
 
 export async function guardarTipoDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", "gerir");
+  const s = await exigir("tipos_documento", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaTipo, fd);
@@ -454,7 +458,7 @@ const fator = z.preprocess(numero, z.number({ error: "Fator inválido." }).min(0
 const esquemaFatores = z.object(Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, fator])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof fator>);
 
 export async function guardarFatores(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("custos", "gerir");
+  const s = await exigir("fatores_horas", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFatores, fd);

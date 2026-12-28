@@ -19,14 +19,14 @@ const VISTAS = { resumo: "Resumo por obra", ...VALORES, mapas: "Mapas comparativ
 
 /** FINANCEIRO > Compras: encomendas, faturas de compra e secos de cada obra, por mês e ano. O separador Mapas comparativos é o antigo ficheiro COMPRAS. */
 export default async function ComprasPage({ searchParams }: PageProps<"/compras">) {
-  const s = await exigir("mapas", "ver");
+  const s = await exigir("compras", "ver");
   const sp = await searchParams;
   const ver = typeof sp.ver === "string" && Object.hasOwn(VISTAS, sp.ver) ? (sp.ver as keyof typeof VISTAS) : "resumo";
   const obra = lerId(sp.obra), hoje = hojePt(), periodo = lerPeriodo(sp, hoje);
   const obras = await listaObras();
   return (
     <div className="space-y-4">
-      <Cabecalho titulo="Compras">{ver === "mapas" && pode(s, "utilizadores", "gerir") && <Link href="/compras/importar" className="btn-sec">Importar histórico</Link>}</Cabecalho>
+      <Cabecalho titulo="Compras">{ver === "mapas" && pode(s, "compras", "gerir") && <Link href="/compras/importar" className="btn-sec">Importar histórico</Link>}</Cabecalho>
       <Separadores rotulo="Vistas de compras" atual={ver} opcoes={Object.entries(VISTAS).map(([v, r]) => ({ v, r, href: ligacao("/compras", { ver: v === "resumo" ? null : v, ano: v === "mapas" ? null : periodo.ano ?? "todos", obra }) }))} />
       {ver === "mapas" ? <Mapas sp={sp} obra={obra} obras={obras} /> : (
         <>

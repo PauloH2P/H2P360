@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { exigir } from "@/lib/auth";
+import { getSessao } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
-import { obrasDaEmpresa, obterEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
+import { obrasDaEmpresa, obterEmpresa, podeNaEmpresa, podeVerEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
 import { FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
@@ -13,13 +13,13 @@ import { TabelaDocumentos } from "@/components/Documentos";
 
 export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]">) {
   const { id } = await params;
-  const s = await exigir("empresas", "ver");
+  const s = await getSessao();
   const e = await obterEmpresa(id);
-  if (!e) notFound();
+  if (!e || !podeVerEmpresa(s, e)) notFound();
   // Os trabalhadores da H2P só aparecem a quem pode ver utilizadores.
-  const comTrabalhadores = e.e_subempreiteiro || (!!e.e_propria && podeTodos(s, "utilizadores", "ver"));
-  const editar = podeTodos(s, "empresas", "editar");
-  const juntar = e.e_propria ? podeTodos(s, "utilizadores", "gerir") : editar;
+  const comTrabalhadores = e.e_subempreiteiro || (!!e.e_propria && podeTodos(s, "trabalhadores", "ver"));
+  const editar = podeNaEmpresa(s, e, "editar");
+  const juntar = e.e_propria ? podeTodos(s, "trabalhadores", "gerir") : podeTodos(s, "empresas", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
   const [obras, trabalhadores, docs, tipos, emFalta] = await Promise.all([

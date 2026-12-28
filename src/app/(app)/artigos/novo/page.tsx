@@ -5,7 +5,7 @@ import { codigosUnidades } from "@/lib/dados/tabelas";
 import { FormArtigo } from "@/components/FormsCompras";
 
 export default async function NovoArtigo() {
-  await exigir("encomendas", "criar");
+  await exigir("artigos", "criar");
   const [familias, unidades] = await Promise.all([listarFamilias("ativos"), codigosUnidades()]);
   return (
     <div className="space-y-4">

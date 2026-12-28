@@ -21,7 +21,7 @@ const Estrutura = ({ v, taxa }: { v: number; taxa: number | null }) => (taxa ===
 
 /** FINANCEIRO > Análise: o que falta faturar, o faturado e a parte da estrutura, por obra ou por mês e ano (disposição do ficheiro dos centros de custo). */
 export default async function AnalisePage({ searchParams }: PageProps<"/analise">) {
-  const s = await exigir("custos", "ver");
+  const s = await exigir("analise", "ver");
   const sp = await searchParams;
   const hoje = hojePt(), obra = lerId(sp.obra);
   // "anual" era a vista antiga: hoje é por período, sem ano.
@@ -62,7 +62,7 @@ export default async function AnalisePage({ searchParams }: PageProps<"/analise"
         Valores sem IVA; as notas de crédito descontam. Encomendas sem fatura: a parte das encomendas fechadas que ainda não tem fatura de compra. Autos: pelo mês do auto, com o valor aprovado.
         Estrutura de cada obra = faturas de venda × percentagem da estrutura. A percentagem é o custo de estrutura acumulado a dividir pela faturação acumulada, até ao fim do período ou ao último mês importado.
       </p>
-      {podeTodos(s, "custos", "gerir") && (
+      {podeTodos(s, "analise", "gerir") && (
         <details className="cartao"><summary className="cursor-pointer font-semibold">Importar centros de custo</summary>
           <p className="my-3 text-sm text-muted">
             Escolha o ficheiro mensal «centros custo_H2Plus» (.xlsx). Da folha Dados saem a estrutura de cada mês e a obra de cada fatura de venda. Só ficam guardados os totais por mês, sem o detalhe dos movimentos. Pode importar de novo todos os meses.

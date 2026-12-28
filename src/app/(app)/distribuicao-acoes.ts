@@ -22,7 +22,7 @@ export type MudancaDistribuicao = z.input<typeof esquema>;
 
 /** Uma mudança na grelha: pôr, mover ou tirar funcionários ou empresas. A permissão confirma-se obra a obra, dentro da transação. */
 export async function mudarDistribuicao(m: MudancaDistribuicao): Promise<Resultado> {
-  const s = await exigir("obras", "editar", "proprio");
+  const s = await exigir("distribuicao", "editar", "proprio");
   if (!(await dentroDoLimite(`distribuicao:${s.colaborador.id}`, 120, 60))) {
     await registarEvento("limite_excedido", "aviso", { colaboradorId: s.colaborador.id, detalhe: { acao: "distribuicao" } });
     return { erro: "Demasiados pedidos seguidos. Aguarde um minuto." };

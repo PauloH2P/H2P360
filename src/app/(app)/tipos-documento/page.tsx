@@ -4,7 +4,7 @@ import { FormTipoDocumento } from "@/components/FormsObras";
 
 /** BACKOFFICE > Tipos de documento: de quem é cada tipo, se tem validade, com quantos dias de aviso e se é obrigatório. */
 export default async function TiposDocumentoPage() {
-  await exigir("qas", "gerir");
+  await exigir("tipos_documento", "gerir");
   const tipos = await tiposDocumento(true);
   const grupos = Object.entries(NOMES_ENTIDADE);
   return (

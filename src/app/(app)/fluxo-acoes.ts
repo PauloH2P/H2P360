@@ -203,14 +203,14 @@ export async function adjudicarOrcamento(_: Resultado, fd: FormData): Promise<Re
 // ---------- Propostas de fornecedores ----------
 
 export async function pedirProposta(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("comercial", "criar");
+  const s = await exigir("propostas", "criar");
   return correr(s.colaborador.id, z.object({
     fornecedor_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), orcamento_id: z.preprocess(vazio, z.guid("Escolha o orçamento.")), familia_codigo: familiaOpc, data_pedido: data,
   }), fd, async (d) => { await criarPropostaBD(d, s.colaborador.id); return "Pedido registado."; }, "/propostas", "/orcamentos");
 }
 
 export async function receberProposta(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("comercial", "editar");
+  const s = await exigir("propostas", "editar");
   return correr(s.colaborador.id, z.object({ id: uuid, data_rececao: dataOpc, valor, link, notas: textoOpc(2000) }), fd,
     async ({ id, ...d }) => { await receberPropostaBD(id, d); return "Proposta guardada."; }, "/propostas", "/orcamentos");
 }
@@ -267,7 +267,7 @@ async function folhasExcel(f: unknown): Promise<unknown[][][]> {
 
 /** Histórico do ficheiro COMPRAS: substitui o que tinha sido importado antes. Só para quem gere utilizadores. */
 export async function importarHistorico(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("compras", "gerir");
   return correr(s.colaborador.id, z.object({ ficheiro: z.unknown() }), fd, async (d) => {
     const { ErroApp } = await import("@/lib/dados/erros");
     const l = (await folhasExcel(d.ficheiro)).map(lerComprasHistorico).find((x) => x !== null);

@@ -65,8 +65,8 @@ export async function guardarPastaObraBD(id: string, link: string) {
 }
 
 /** Com âmbito "próprio": a obra é sua se for o diretor de obra ou o encarregado. */
-export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao) =>
-  pode(q, "obras", acao, o.diretor_obra_id) || pode(q, "obras", acao, o.encarregado_id);
+export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao, modulo: "obras" | "distribuicao" = "obras") =>
+  pode(q, modulo, acao, o.diretor_obra_id) || pode(q, modulo, acao, o.encarregado_id);
 
 /** Obras abertas para escolher num formulário (horas). Com âmbito "próprio" em horas, só as suas. */
 export async function obrasParaEscolher(q: Quem) {

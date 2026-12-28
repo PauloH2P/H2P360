@@ -4,7 +4,7 @@ import { FormArea, FormItem } from "@/components/FormsMenu";
 import { COLUNAS_ITEM } from "@/components/menu/colunas";
 
 export default async function Menus() {
-  await exigir("utilizadores", "gerir");
+  await exigir("menus", "gerir");
   const { areas, itens, daBD } = await lerMenus();
   const ordenadas = [...areas].sort((a, b) => a.ordem - b.ordem);
   const opcoes = ordenadas.map((a) => ({ codigo: a.codigo, rotulo: a.rotulo }));
