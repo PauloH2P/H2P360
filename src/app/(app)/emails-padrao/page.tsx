@@ -8,7 +8,7 @@ import { guardarEmailPadrao } from "../compras-acoes";
 
 /** BACKOFFICE > Emails padrão: textos usados nos rascunhos de email que a app cria. */
 export default async function EmailsPadraoPage() {
-  await exigir("encomendas", "gerir");
+  await exigir("emails_padrao", "gerir");
   const emails = await listarEmailsPadrao();
   return (
     <div className="space-y-4">

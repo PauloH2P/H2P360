@@ -7,7 +7,7 @@ import { dataPt } from "@/lib/tipos";
 import { Chip } from "@/components/Compras";
 
 export default async function ArtigosPage({ searchParams }: PageProps<"/artigos">) {
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("artigos", "ver");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const familia = typeof sp.familia === "string" ? sp.familia : "";
@@ -20,7 +20,7 @@ export default async function ArtigosPage({ searchParams }: PageProps<"/artigos"
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Artigos</h1>
-        {podeTodos(s, "encomendas", "criar") && <Link href="/artigos/novo" className="btn">+ Novo artigo</Link>}
+        {podeTodos(s, "artigos", "criar") && <Link href="/artigos/novo" className="btn">+ Novo artigo</Link>}
       </div>
       <form method="get" className="flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Procurar por referência ou designação" className="campo max-w-md" aria-label="Procurar" />

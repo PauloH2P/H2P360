@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import { podeTodos, type Modulo, type Quem } from "@/lib/permissoes";
 import { eUuid } from "./colaboradores";
 
 export type Tipo = "cliente" | "subempreiteiro";
@@ -64,6 +65,9 @@ export async function atualizarEmpresa(id: string, d: DadosEmpresa) {
   await sql`update empresas set ${sql(d)} where id = ${id}`;
 }
 
+/** Clientes com NIF, para reconhecer quem enviou um pedido. */
+export const clientesParaReconhecer = () => sql<{ id: string; nome: string; nif: string | null }[]>`select id, nome, nif from empresas where ativa and e_cliente`;
+
 /** Para escolher num formulário. */
 export const empresasParaEscolher = (tipo: "cliente" | "dono" | "sub") => sql<{ id: string; nome: string }[]>`
   select id, nome from empresas
@@ -100,3 +104,15 @@ export const trabalhadoresDasEmpresas = (ids: string[]) => sql<TrabalhadorResumo
          (select count(*)::int from ferramentas f where f.colaborador_id = c.id) as n_ferramentas,
          (select count(*)::int from documentos_todos d where d.entidade = 'trabalhador' and d.entidade_id = c.id and d.ativo and d.data_validade < current_date) as docs_expirados
     from colaboradores c where c.ativo and c.empresa_id = any(${ids}) order by c.nome`;
+
+/** A ficha serve clientes (página Clientes) e subempreiteiros (página Empresas): conta a permissão da página de cada tipo que a empresa tem. */
+type TiposEmpresa = Pick<Empresa, "e_cliente" | "e_dono_obra" | "e_subempreiteiro"> & { e_propria?: boolean };
+const modulosDaEmpresa = (e: TiposEmpresa): Modulo[] => {
+  const m: Modulo[] = [];
+  if (e.e_subempreiteiro || e.e_propria) m.push("empresas");
+  if (e.e_cliente || e.e_dono_obra) m.push("clientes");
+  return m.length ? m : ["empresas"];
+};
+export const podeVerEmpresa = (q: Quem, e: TiposEmpresa) => modulosDaEmpresa(e).some((m) => podeTodos(q, m, "ver"));
+/** Alterar os dados comuns exige a permissão de todos os tipos que a empresa tem. */
+export const podeNaEmpresa = (q: Quem, e: TiposEmpresa, acao: "criar" | "editar") => modulosDaEmpresa(e).every((m) => podeTodos(q, m, acao));

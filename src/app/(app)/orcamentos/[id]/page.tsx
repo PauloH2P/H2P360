@@ -101,7 +101,7 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
       <section className="cartao space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">Propostas de fornecedores ({propostas.length})</h2>
-          {aberto && podeTodos(s, "comercial", "criar") && <Link href={`/propostas?orcamento=${id}`} className="btn-sec">Pedir proposta</Link>}
+          {aberto && podeTodos(s, "propostas", "criar") && <Link href={`/propostas?orcamento=${id}`} className="btn-sec">Pedir proposta</Link>}
         </div>
         <ul className="divide-y divide-line text-sm">
           {propostas.map((p) => (

@@ -12,13 +12,13 @@ import { pedirProposta, receberProposta } from "../fluxo-acoes";
 
 /** COMERCIAL > Propostas Fornecedores: a quem se pediu, quando, quando chegou e para que orçamento. */
 export default async function PropostasPage({ searchParams }: PageProps<"/propostas">) {
-  const s = await exigir("comercial", "ver");
+  const s = await exigir("propostas", "ver");
   const sp = await searchParams;
   const q = lerTexto(sp.q);
   const pendentes = sp.pendentes === "1";
   const orcamento = lerId(sp.orcamento);
-  const criar = podeTodos(s, "comercial", "criar");
-  const editar = podeTodos(s, "comercial", "editar");
+  const criar = podeTodos(s, "propostas", "criar");
+  const editar = podeTodos(s, "propostas", "editar");
   const verMapas = podeTodos(s, "mapas", "ver");
   const [lista, orcamentos, fornecedores, familias] = await Promise.all([
     listarPropostas({ q: q || undefined, pendentes, orcamentoId: orcamento }),

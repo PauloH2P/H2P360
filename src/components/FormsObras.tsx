@@ -6,7 +6,7 @@ import {
   apagarDocumentoAcao, apagarHoras, atribuirTrabalhadorAcao, guardarDocumento, guardarEmpresa, guardarObra, guardarTipoDocumento,
   juntarSubempreiteiroAcao, guardarFatores, lancarFolhaObra, lancarHoras, mudarDocumentoAtivo, retirarSubempreiteiroAcao, retirarTrabalhadorAcao,
 } from "@/app/(app)/acoes-obras";
-import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana } from "@/lib/obras";
+import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, diaSemana, type Horas } from "@/lib/obras";
 import { semReiniciar } from "@/lib/formulario";
 import { BotaoNif } from "@/components/BotaoNif";
 
@@ -321,13 +321,17 @@ export function BotaoApagarDocumento({ id }: { id: string }) {
 
 // ---------- Horas ----------
 
-export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao }: {
+/** `registos`: os que já existem na data e pessoa por omissão; ao escolher a mesma obra (ou ausência) o formulário abre com eles para alterar. */
+export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao, registos = [] }: {
   pessoas: { valor: string; nome: string; grupo: string; obras?: string[] }[]; obras: { id: string; codigo: string; nome: string }[];
-  obraPadrao?: string; dataPadrao?: string; pessoaPadrao?: string;
+  obraPadrao?: string; dataPadrao?: string; pessoaPadrao?: string; registos?: (Horas & { id: string; tipo: string; obra_id: string | null; estadia: boolean; obs: string | null })[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(lancarHoras, {});
   const [data, setData] = useState(dataPadrao ?? hoje());
-  const [tipo, setTipo] = useState("obra");
+  const [tipo, setTipo] = useState(registos[0]?.tipo ?? "obra");
+  const [obra, setObra] = useState(registos[0]?.obra_id ?? obraPadrao ?? "");
+  const [pessoa, setPessoa] = useState(pessoaPadrao ?? "");
+  const atual = data === dataPadrao && pessoa === pessoaPadrao ? registos.find((r) => (tipo === "obra" ? r.obra_id === obra : r.obra_id === null)) : undefined;
   const dia = diaSemana(data);
   const grupo = dia === 6 ? "Sábado" : dia === 0 ? "Domingo" : "Dia útil";
   const campos = CAMPOS_HORAS.filter((c) => c.dia === grupo);
@@ -341,7 +345,7 @@ export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao
       </div>
       <div>
         <label className="rotulo" htmlFor="h-pessoa">Pessoa *</label>
-        <select id="h-pessoa" name="colaborador_id" required defaultValue={pessoaPadrao ?? ""} className="campo">
+        <select id="h-pessoa" name="colaborador_id" required value={pessoa} onChange={(e) => setPessoa(e.target.value)} className="campo">
           <option value="" disabled>Escolha…</option>
           {grupos.map((g) => (
             <optgroup key={g} label={g}>
@@ -359,7 +363,7 @@ export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao
       {tipo === "obra" ? (
         <div>
           <label className="rotulo" htmlFor="h-obra">Obra *</label>
-          <select id="h-obra" name="obra_id" required defaultValue={obraPadrao ?? ""} className="campo">
+          <select id="h-obra" name="obra_id" required value={obra} onChange={(e) => setObra(e.target.value)} className="campo">
             <option value="" disabled>Escolha…</option>
             {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
           </select>
@@ -368,22 +372,22 @@ export function FormHoras({ pessoas, obras, obraPadrao, dataPadrao, pessoaPadrao
       {tipo === "obra" && (
         <div className="grid grid-cols-3 gap-3 sm:col-span-3">
           {campos.map((c) => (
-            <div key={c.campo}>
+            <div key={`${c.campo}-${atual?.id}`}>
               <label className="rotulo" htmlFor={`h-${c.campo}`}>{c.tipo}</label>
-              <input id={`h-${c.campo}`} name={c.campo} inputMode="decimal" placeholder="0" defaultValue={c.tipo === "Normais" && grupo === "Dia útil" ? "8" : ""} className="campo" />
+              <input id={`h-${c.campo}`} name={c.campo} inputMode="decimal" placeholder="0" defaultValue={atual ? String(atual[c.campo] || "").replace(".", ",") : c.tipo === "Normais" && grupo === "Dia útil" ? "8" : ""} className="campo" />
             </div>
           ))}
         </div>
       )}
       {tipo === "obra" && (
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" name="estadia" /> Estadia</label>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input key={atual?.id} type="checkbox" name="estadia" defaultChecked={atual?.estadia} /> Estadia</label>
       )}
       <div className="sm:col-span-4">
         <label className="rotulo" htmlFor="h-obs">Observações</label>
-        <input id="h-obs" name="obs" className="campo" />
+        <input key={atual?.id} id="h-obs" name="obs" defaultValue={atual?.obs ?? ""} className="campo" />
       </div>
       <div className="flex items-center gap-3 sm:col-span-4">
-        <button className="btn w-full sm:w-auto" disabled={pendente}>{pendente ? "A guardar…" : "Registar horas"}</button>
+        <button className="btn w-full sm:w-auto" disabled={pendente}>{pendente ? "A guardar…" : atual ? "Guardar alterações" : "Registar horas"}</button>
         <Msg e={estado} />
       </div>
     </form>
@@ -450,14 +454,16 @@ export function FormTipoDocumento({ t, aplica }: { t?: TipoDocForm; aplica: Reco
 // ---------- Folha diária da obra ----------
 
 export function FormFolhaObra({ obraId, data, pessoas, jaLancados }: {
-  obraId: string; data: string; pessoas: { id: string; nome: string; grupo: string }[]; jaLancados: Record<string, number>;
+  obraId: string; data: string; pessoas: { id: string; nome: string; grupo: string }[]; jaLancados: Record<string, { horas: number[]; estadia: boolean; editar: boolean }>;
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(lancarFolhaObra, {});
   const dia = diaSemana(data);
   const util = dia !== 0 && dia !== 6;
   const grupos = [...new Set(pessoas.map((p) => p.grupo))];
+  const h = (v: number | undefined) => (v ? String(v).replace(".", ",") : "");
+  const temHoras = Object.keys(jaLancados).length > 0;
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={semReiniciar(acao)} className="space-y-3">
       <input type="hidden" name="obra_id" value={obraId} />
       <input type="hidden" name="data" value={data} />
       <div className="overflow-x-auto">
@@ -469,14 +475,14 @@ export function FormFolhaObra({ obraId, data, pessoas, jaLancados }: {
               ...pessoas.filter((p) => p.grupo === g).map((p) => {
                 const ja = jaLancados[p.id];
                 return (
-                  <tr key={p.id} className={ja != null ? "text-muted" : ""}>
-                    <td className="whitespace-nowrap">{p.nome}{ja != null && <span className="ml-2 text-xs">já lançado ({ja.toLocaleString("pt-PT")} h)</span>}</td>
-                    {ja != null ? <td colSpan={4} /> : (
+                  <tr key={p.id} className={ja && !ja.editar ? "text-muted" : ""}>
+                    <td className="whitespace-nowrap">{p.nome}{ja && <span className="ml-2 text-xs text-muted">já lançado ({ja.horas.reduce((t, x) => t + x, 0).toLocaleString("pt-PT")} h)</span>}</td>
+                    {ja && !ja.editar ? <td colSpan={4} /> : (
                       <>
-                        <td><input name={`n_${p.id}`} inputMode="decimal" defaultValue={util ? "8" : ""} placeholder="0" aria-label={`${p.nome}, normais`} className="campo w-20 tabular-nums" /></td>
-                        <td><input name={`x_${p.id}`} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, extra`} className="campo w-20 tabular-nums" /></td>
-                        <td><input name={`t_${p.id}`} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, noturnas`} className="campo w-20 tabular-nums" /></td>
-                        <td className="text-center"><input type="checkbox" name={`e_${p.id}`} aria-label={`${p.nome}, estadia`} /></td>
+                        <td><input name={`n_${p.id}`} inputMode="decimal" defaultValue={ja ? h(ja.horas[0]) : util ? "8" : ""} placeholder="0" aria-label={`${p.nome}, normais`} className="campo w-20 tabular-nums" />{ja && <input type="hidden" name={`j_${p.id}`} value="1" />}</td>
+                        <td><input name={`x_${p.id}`} defaultValue={h(ja?.horas[1])} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, extra`} className="campo w-20 tabular-nums" /></td>
+                        <td><input name={`t_${p.id}`} defaultValue={h(ja?.horas[2])} inputMode="decimal" placeholder="0" aria-label={`${p.nome}, noturnas`} className="campo w-20 tabular-nums" /></td>
+                        <td className="text-center"><input type="checkbox" name={`e_${p.id}`} defaultChecked={ja?.estadia} aria-label={`${p.nome}, estadia`} /></td>
                       </>
                     )}
                   </tr>
@@ -490,9 +496,9 @@ export function FormFolhaObra({ obraId, data, pessoas, jaLancados }: {
         <label className="rotulo" htmlFor="fo-obs">Observações (para todos)</label>
         <input id="fo-obs" name="obs" className="campo" />
       </div>
-      <p className="text-xs text-muted">{util ? "Dia útil" : dia === 6 ? "Sábado" : "Domingo"}: as horas entram com o acréscimo desse dia. Deixe a 0 quem não trabalhou.</p>
+      <p className="text-xs text-muted">{util ? "Dia útil" : dia === 6 ? "Sábado" : "Domingo"}: as horas entram com o acréscimo desse dia. Deixe a 0 quem não trabalhou.{temHoras && " Quem já tinha horas fica com as novas; a 0, o registo é apagado."}</p>
       <div className="flex items-center gap-3">
-        <button className="btn w-full sm:w-auto" disabled={pendente}>{pendente ? "A guardar…" : "Registar horas da equipa"}</button>
+        <button className="btn w-full sm:w-auto" disabled={pendente}>{pendente ? "A guardar…" : temHoras ? "Guardar horas da equipa" : "Registar horas da equipa"}</button>
         <Msg e={estado} />
       </div>
     </form>

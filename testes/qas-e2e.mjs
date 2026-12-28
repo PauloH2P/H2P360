@@ -92,6 +92,15 @@ await teste("Trabalhadores: voltar à lista e às Empresas", async () => {
   await adm.click("a:text-is('← Trabalhadores')"); await adm.waitForURL(/\/colaboradores$/); await adm.click("a:text-is('← Empresas')"); await adm.waitForURL(/\/empresas$/);
 });
 
+await teste("Férias e Formações têm permissão própria: tirar Férias não fecha Formações", async () => {
+  const tirar = () => db`delete from permissoes where perfil_codigo = 'PRODUCAO' and modulo = 'ferias' returning *`;
+  const linhas = await tirar(); assert(linhas.length === 3 && linhas.every((l) => l.ambito === "todos"), JSON.stringify(linhas));
+  try {
+    await prod.goto(`${BASE}/ferias`); assert(!new URL(prod.url()).pathname.includes("ferias"), "abriu férias");
+    await prod.goto(`${BASE}/formacoes`); assert(new URL(prod.url()).pathname === "/formacoes", "não abriu formações");
+  } finally { await db`insert into permissoes ${db(linhas)}`; }
+});
+
 await teste("Colaborador não abre férias nem formações; no telemóvel nada transborda", async () => {
   const c = await sessao("colab@teste.pt");
   for (const u of ["ferias", "formacoes"]) { await c.goto(`${BASE}/${u}`); assert(!new URL(c.url()).pathname.includes(u), `abriu ${u}`); }

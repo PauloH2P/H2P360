@@ -17,18 +17,19 @@ import { dataPt } from "@/lib/tipos";
 import { FormColaborador } from "@/components/FormColaborador";
 import { FormMovimento } from "@/components/FormMovimento";
 
-/** Ficha do trabalhador. Quem gere utilizadores vê todos; quem vê empresas vê os dos subempreiteiros. */
+/** Ficha do trabalhador. Quem tem a página Trabalhadores vê todos; quem vê empresas vê os dos subempreiteiros. */
 export default async function ColaboradorPage({ params, searchParams }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
   const { de } = await searchParams;
   const s0 = await getSessao();
   // Sem nenhuma das duas permissões: regista o acesso negado e volta ao início.
-  const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
+  const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("trabalhadores", "ver");
   const c = await obterColaborador(id);
-  const verTodos = podeTodos(s, "utilizadores", "ver");
+  const verTodos = podeTodos(s, "trabalhadores", "ver");
   if (!c || !(verTodos || (!c.empresa_propria && podeTodos(s, "empresas", "ver")))) notFound();
+  // Perfil, email de login e IBAN: só com Utilizadores > gerir.
   const gerir = podeTodos(s, "utilizadores", "gerir");
-  const editar = gerir || (!c.empresa_propria && podeTodos(s, "empresas", "editar"));
+  const editar = podeTodos(s, "trabalhadores", "gerir") || (!c.empresa_propria && podeTodos(s, "empresas", "editar"));
   const moverFerramentas = podeTodos(s, "equipamentos", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const [ferramentas, colaboradores, viaturas, obras, docs, emFalta, tipos, empresas] = await Promise.all([

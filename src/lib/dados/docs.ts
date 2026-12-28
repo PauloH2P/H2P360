@@ -1,15 +1,25 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
-import { ambito, pode, type Acao, type Quem } from "@/lib/permissoes";
+import { ambitoTipoDoc, podeTipoDoc, tiposDocCom, type Acao, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
-import { linhasAImportar, moduloDe, origensDe, pendente, type LinhaXls } from "@/lib/documentos";
+import { NATUREZAS, SEGUINTE, linhasAImportar, origensDe, pendente, seriePara, type LinhaXls } from "@/lib/documentos";
 import { ErroApp } from "./erros";
+import { trabalhosMais, valorComTM } from "./trabalhos-mais";
 import { eUuid } from "./colaboradores";
 
 // Motor de documentos (migração 0018): séries, tipos, documentos, linhas e ligações origem → destino.
 
 type Tx = TransactionSql;
 const hoje = () => new Date().toISOString().slice(0, 10);
+
+// ---------- Número ----------
+
+/** O que vem antes da barra: a obra (REQ TS002/0002) ou a série (GT 2026/0001), conforme o tipo. Recebe os nomes das tabelas na consulta. */
+export const prefixo = (d: string, c: string, s: string) =>
+  sql`case when ${sql(`${c}.numero_com_obra`)} then (select ox.codigo from obras ox where ox.id = ${sql(`${d}.obra_id`)}) else ${sql(`${s}.nome`)} end`;
+/** O mesmo que numeroDoc, em SQL. */
+export const numeroSql = (d: string, c: string, s: string) =>
+  sql`(coalesce(${sql(`${c}.codigo`)}, 'DOC') || ' ' || ${prefixo(d, c, s)} || '/' || lpad(${sql(`${d}.numero`)}::text, 4, '0'))`;
 
 // ---------- Séries ----------
 
@@ -35,7 +45,7 @@ export async function guardarSerieBD(id: string | null, d: { nome: string; data_
 
 export type TipoDoc = {
   id: string; codigo: string | null; nome: string; tipo_entidade: string; natureza: string; movimenta_stock: boolean;
-  permite_template: boolean; obriga_morada_descarga: boolean; ativo: boolean; ordem: number; series: string[]; n_documentos: number;
+  permite_template: boolean; obriga_morada_descarga: boolean; numero_com_obra: boolean; ativo: boolean; ordem: number; series: string[]; n_documentos: number;
 };
 export const listarTipos = (soAtivos = false) => sql<TipoDoc[]>`
   select c.*, coalesce((select array_agg(cs.serie_id::text) from conf_documentos_series cs where cs.conf_documento_id = c.id), '{}') as series,
@@ -52,6 +62,13 @@ export async function guardarTipoBD(id: string | null, d: DadosTipo, series: str
       await tx`delete from conf_documentos_series where conf_documento_id = ${tid}`;
     } else {
       [{ id: tid }] = await tx<{ id: string }[]>`insert into conf_documentos ${tx(d)} returning id`;
+      // Um tipo novo herda, em cada perfil, as permissões de outro tipo da mesma natureza. Sem nenhum, fica desligado (liga-se em Níveis de Acesso).
+      await tx`
+        insert into permissoes_documentos (perfil_codigo, conf_documento_id, ativo, ver, criar, editar, anular, exportar)
+        select distinct on (p.perfil_codigo) p.perfil_codigo, ${tid}::uuid, p.ativo, p.ver, p.criar, p.editar, p.anular, p.exportar
+          from permissoes_documentos p join conf_documentos c on c.id = p.conf_documento_id
+         where c.natureza = ${d.natureza} and p.perfil_codigo <> 'ADMIN'
+         order by p.perfil_codigo, c.ativo desc, c.ordem`;
     }
     if (series.length) await tx`insert into conf_documentos_series ${tx(series.map((serie_id) => ({ conf_documento_id: tid!, serie_id })))}`;
   });
@@ -62,16 +79,17 @@ export async function guardarTipoBD(id: string | null, d: DadosTipo, series: str
 /** Dono do documento para o âmbito "próprio": quem o criou, ou o responsável. */
 const donoDe = (eu: Quem, d: { criado_por: string | null; responsavel_id: string | null }) =>
   d.responsavel_id === eu.colaborador.id ? eu.colaborador.id : d.criado_por;
-export const podeDoc = (eu: Quem, d: { natureza: string; criado_por: string | null; responsavel_id: string | null }, acao: Acao) =>
-  pode(eu, moduloDe(d.natureza), acao, donoDe(eu, d));
+export const podeDoc = (eu: Quem, d: { tipo_id: string; criado_por: string | null; responsavel_id: string | null }, acao: Acao) =>
+  podeTipoDoc(eu, d.tipo_id, acao, donoDe(eu, d));
 
-/** Condição SQL: documentos que a pessoa pode ver (requisições pelo módulo Requisições, o resto por Encomendas). */
-function visiveis(eu: Quem) {
+/** Condição SQL: documentos que a pessoa pode ver (ou ver e exportar), tipo a tipo. */
+function visiveis(eu: Quem, acao: "ver" | "exportar" = "ver") {
   const me = eu.colaborador.id;
-  const cond = (a: string | null) =>
-    a === "todos" ? sql`true` : a === "proprio" ? sql`(d.criado_por = ${me} or d.responsavel_id = ${me})` : sql`false`;
-  return sql`((c.natureza = 'requisicao' and ${cond(ambito(eu, "requisicoes", "ver"))})
-           or (c.natureza <> 'requisicao' and ${cond(ambito(eu, "encomendas", "ver"))}))`;
+  const tipos = tiposDocCom(eu, "ver").filter((t) => ambitoTipoDoc(eu, t, acao));
+  const todos = tipos.filter((t) => ambitoTipoDoc(eu, t, "ver") === "todos" && ambitoTipoDoc(eu, t, acao) === "todos");
+  const proprios = tipos.filter((t) => !todos.includes(t));
+  return sql`(d.tipo_documento_id = any(${todos}::uuid[])
+           or (d.tipo_documento_id = any(${proprios}::uuid[]) and (d.criado_por = ${me} or d.responsavel_id = ${me})))`;
 }
 
 // ---------- Documentos ----------
@@ -84,6 +102,8 @@ export type DocLista = {
 };
 
 export type FiltroDocs = {
+  /** "exportar": só os documentos que a pessoa pode ver e exportar. */
+  acao?: "ver" | "exportar";
   id?: string; natureza?: string; tipoId?: string; obraId?: string; fornecedorId?: string; estado?: string; q?: string; soTiposAtivos?: boolean;
   de?: string; ate?: string; limite?: number;
 };
@@ -91,7 +111,7 @@ export type FiltroDocs = {
 export function listarDocs(eu: Quem, f: FiltroDocs) {
   const q = f.q ? `%${f.q.replace(/[%_\\]/g, "\\$&")}%` : null;
   return sql<DocLista[]>`
-    select d.id, d.numero, d.data, d.estado, s.nome as serie, c.id as tipo_id, c.codigo as tipo_codigo, c.nome as tipo_nome, c.natureza,
+    select d.id, d.numero, d.data, d.estado, ${prefixo('d', 'c', 's')} as serie, c.id as tipo_id, c.codigo as tipo_codigo, c.nome as tipo_nome, c.natureza,
            o.id as obra_id, o.codigo as obra_codigo, o.nome as obra_nome, coalesce(p.nome, cl.nome) as entidade, d.fornecedor_id, d.cliente_id,
            t.total_liquido::float8 as total_liquido, t.total_iva::float8 as total_iva, t.n_linhas, d.criado_por, d.responsavel_id,
            a.nome as autor, r.nome as responsavel, gt.at_codigo,
@@ -107,7 +127,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
       left join colaboradores a on a.id = d.criado_por
       left join colaboradores r on r.id = d.responsavel_id
       left join guias_transporte gt on gt.documento_id = d.id
-     where ${visiveis(eu)}
+     where ${visiveis(eu, f.acao)}
        ${f.id ? sql`and d.id = ${f.id}` : sql``}
        ${f.natureza ? sql`and c.natureza = ${f.natureza}` : sql``}
        ${f.soTiposAtivos ? sql`and c.ativo` : sql``}
@@ -118,7 +138,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
        ${f.de ? sql`and d.data >= ${f.de}` : sql``}
        ${f.ate ? sql`and d.data <= ${f.ate}` : sql``}
        ${q ? sql`and (o.codigo ilike ${q} or o.nome ilike ${q} or p.nome ilike ${q} or cl.nome ilike ${q} or d.observacoes ilike ${q}
-                      or (c.codigo || ' ' || s.nome || '/' || lpad(d.numero::text, 4, '0')) ilike ${q} or gt.at_codigo ilike ${q})` : sql``}
+                      or ${numeroSql('d', 'c', 's')} ilike ${q} or gt.at_codigo ilike ${q})` : sql``}
      order by d.data desc, d.created_at desc limit ${f.limite ?? 1000}`;
 }
 
@@ -158,12 +178,12 @@ export async function linhasDoc(id: string): Promise<LinhaDoc[]> {
            l.preco_unitario::float8 as preco_unitario, l.desconto_pct::float8 as desconto_pct, l.iva_pct::float8 as iva_pct,
            l.total_liquido::float8 as total_liquido, e.qtd_satisfeita::float8 as qtd_satisfeita,
            coalesce((select json_agg(json_build_object('documento_id', od.id, 'quantidade', g.quantidade::float8,
-                       'numero', coalesce(oc.codigo, 'DOC') || ' ' || os.nome || '/' || lpad(od.numero::text, 4, '0')))
+                       'numero', ${numeroSql('od', 'oc', 'os')}))
                        from documentos_linhas_ligacoes g join documentos_linhas ol on ol.id = g.linha_origem_id
                        join documentos od on od.id = ol.documento_id join conf_documentos oc on oc.id = od.tipo_documento_id join series os on os.id = od.serie_id
                       where g.linha_destino_id = l.id), '[]') as origens,
            coalesce((select json_agg(json_build_object('documento_id', dd.id, 'quantidade', g.quantidade::float8,
-                       'numero', coalesce(dc.codigo, 'DOC') || ' ' || ds.nome || '/' || lpad(dd.numero::text, 4, '0')))
+                       'numero', ${numeroSql('dd', 'dc', 'ds')}))
                        from documentos_linhas_ligacoes g join documentos_linhas dl on dl.id = g.linha_destino_id
                        join documentos dd on dd.id = dl.documento_id join conf_documentos dc on dc.id = dd.tipo_documento_id join series ds on ds.id = dd.serie_id
                       where g.linha_origem_id = l.id and dd.estado <> 'anulado'), '[]') as destinos
@@ -183,7 +203,7 @@ export function associados(eu: Quem, id: string) {
       select dl.documento_id, 'destino' from documentos_linhas ol
         join documentos_linhas_ligacoes g on g.linha_origem_id = ol.id join documentos_linhas dl on dl.id = g.linha_destino_id
        where ol.documento_id = ${id})
-    select distinct d.id, d.numero, s.nome as serie, c.codigo as tipo_codigo, c.nome as tipo_nome, d.estado, d.data, x.relacao,
+    select distinct d.id, d.numero, ${prefixo('d', 'c', 's')} as serie, c.codigo as tipo_codigo, c.nome as tipo_nome, d.estado, d.data, x.relacao,
            t.total_liquido::float8 as total_liquido
       from ligados x join documentos d on d.id = x.id join conf_documentos c on c.id = d.tipo_documento_id
       join series s on s.id = d.serie_id join documentos_totais t on t.documento_id = d.id
@@ -199,7 +219,7 @@ export async function linhasPendentes(eu: Quem, docId: string) {
   if (!d || !origens.length) return [];
   const r = await sql<{ id: string; documento_id: string; numero: string; tipo_nome: string; entidade: string | null; referencia: string | null;
     designacao: string; unidade: string; quantidade: number; qtd_satisfeita: number; preco_unitario: number }[]>`
-    select l.id, d.id as documento_id, coalesce(c.codigo, 'DOC') || ' ' || s.nome || '/' || lpad(d.numero::text, 4, '0') as numero,
+    select l.id, d.id as documento_id, ${numeroSql('d', 'c', 's')} as numero,
            c.nome as tipo_nome, coalesce(p.nome, cl.nome) as entidade, l.referencia, l.designacao, l.unidade,
            l.quantidade::float8 as quantidade, e.qtd_satisfeita::float8 as qtd_satisfeita, l.preco_unitario::float8 as preco_unitario
       from documentos_linhas l join documentos_linhas_estado e on e.linha_id = l.id
@@ -258,10 +278,10 @@ export type DadosCabecalho = {
   morada_descarga_id: string | null; responsavel_id: string | null; observacoes: string | null;
 };
 
-type TipoInfo = { id: string; natureza: string; tipo_entidade: string; obriga_morada_descarga: boolean; ativo: boolean };
+type TipoInfo = { id: string; natureza: string; tipo_entidade: string; obriga_morada_descarga: boolean; numero_com_obra: boolean; ativo: boolean };
 
 async function validarCabecalho(tx: Tx, d: DadosCabecalho): Promise<{ tipo: TipoInfo; dados: DadosCabecalho }> {
-  const [tipo] = await tx<TipoInfo[]>`select id, natureza, tipo_entidade, obriga_morada_descarga, ativo from conf_documentos where id = ${d.tipo_documento_id}`;
+  const [tipo] = await tx<TipoInfo[]>`select id, natureza, tipo_entidade, obriga_morada_descarga, numero_com_obra, ativo from conf_documentos where id = ${d.tipo_documento_id}`;
   if (!tipo) throw new ErroApp("Escolha o tipo de documento.");
   const [ok] = await tx`select 1 from conf_documentos_series cs join series s on s.id = cs.serie_id
                          where cs.conf_documento_id = ${tipo.id} and cs.serie_id = ${d.serie_id}`;
@@ -279,25 +299,26 @@ async function validarCabecalho(tx: Tx, d: DadosCabecalho): Promise<{ tipo: Tipo
   return { tipo, dados };
 }
 
-export async function criarDocBD(eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = [], guia?: DadosGuia): Promise<string> {
-  return sql.begin(async (tx) => {
-    const { tipo, dados } = await validarCabecalho(tx, d);
-    if (!tipo.ativo) throw new ErroApp("Este tipo de documento está inativo.");
-    const [s] = await tx<{ ativo: boolean }[]>`select ativo from series where id = ${d.serie_id}`;
-    if (!s?.ativo) throw new ErroApp("Esta série está inativa.");
-    if (!pode(eu, moduloDe(tipo.natureza), "criar")) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
-    // Número sequencial por tipo e série; o lock evita números repetidos com dois pedidos ao mesmo tempo.
-    await tx`select pg_advisory_xact_lock(hashtext(${"doc:" + tipo.id + ":" + d.serie_id}))`;
-    const [{ n }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int + 1 as n from documentos where tipo_documento_id = ${tipo.id} and serie_id = ${d.serie_id}`;
-    const [r] = await tx<{ id: string }[]>`
-      insert into documentos ${tx({ ...dados, data: dados.data ?? hoje(), numero: n, criado_por: eu.colaborador.id })} returning id`;
-    if (tipo.natureza === "transporte") await gravarGuia(tx, r.id, guia ?? { morada_carga_id: null, inicio_transporte: null, matricula: null }, dados.data ?? hoje());
-    if (linhas.length) {
-      const rows = (await resolverLinhas(tx, linhas)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
-      for (let i = 0; i < rows.length; i += 200) await tx`insert into documentos_linhas ${tx(rows.slice(i, i + 200))}`;
-    }
-    return r.id;
-  });
+export const criarDocBD = (eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = [], guia?: DadosGuia): Promise<string> =>
+  sql.begin((tx) => criarDoc(tx, eu, d, linhas, guia));
+
+async function criarDoc(tx: Tx, eu: Quem, d: DadosCabecalho, linhas: DadosLinha[] = [], guia?: DadosGuia): Promise<string> {
+  const { tipo, dados } = await validarCabecalho(tx, d);
+  if (!tipo.ativo) throw new ErroApp("Este tipo de documento está inativo.");
+  const [s] = await tx<{ ativo: boolean }[]>`select ativo from series where id = ${d.serie_id}`;
+  if (!s?.ativo) throw new ErroApp("Esta série está inativa.");
+  if (!podeTipoDoc(eu, tipo.id, "criar")) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
+  // Número sequencial por tipo e série, ou só por tipo quando leva a obra; o lock evita números repetidos com dois pedidos ao mesmo tempo.
+  await tx`select pg_advisory_xact_lock(hashtext(${"doc:" + tipo.id + (tipo.numero_com_obra ? "" : ":" + d.serie_id)}))`;
+  const [{ n }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int + 1 as n from documentos where tipo_documento_id = ${tipo.id} ${tipo.numero_com_obra ? tx`` : tx`and serie_id = ${d.serie_id}`}`;
+  const [r] = await tx<{ id: string }[]>`
+    insert into documentos ${tx({ ...dados, data: dados.data ?? hoje(), numero: n, criado_por: eu.colaborador.id })} returning id`;
+  if (tipo.natureza === "transporte") await gravarGuia(tx, r.id, guia ?? { morada_carga_id: null, inicio_transporte: null, matricula: null }, dados.data ?? hoje());
+  if (linhas.length) {
+    const rows = (await resolverLinhas(tx, linhas)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
+    for (let i = 0; i < rows.length; i += 200) await tx`insert into documentos_linhas ${tx(rows.slice(i, i + 200))}`;
+  }
+  return r.id;
 }
 
 /**
@@ -335,7 +356,7 @@ async function exigirDoc(tx: Tx, eu: Quem, id: string, acao: Acao = "editar", ab
            d.data, d.tipo_documento_id, d.serie_id
       from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id} for update of d`;
   if (!d) throw new ErroApp("Documento não encontrado.");
-  if (!podeDoc(eu, d, acao)) throw new ErroApp("Não tem permissão para alterar este documento.");
+  if (!podeDoc(eu, { ...d, tipo_id: d.tipo_documento_id }, acao)) throw new ErroApp("Não tem permissão para alterar este documento.");
   if (aberto && d.estado !== "aberto") throw new ErroApp(d.estado === "fechado" ? "O documento está fechado." : "O documento está anulado.");
   return d;
 }
@@ -404,44 +425,81 @@ export async function removerLinhaBD(eu: Quem, docId: string, linhaId: string) {
 }
 
 /** Importa linhas de outros documentos: escolhas = linha de origem → quantidade a levar. */
-export async function importarLinhasBD(eu: Quem, docId: string, escolhas: Map<string, number>, agrupar: boolean) {
+export const importarLinhasBD = (eu: Quem, docId: string, escolhas: Map<string, number>, agrupar: boolean) =>
+  sql.begin((tx) => importarLinhas(tx, eu, docId, escolhas, agrupar));
+
+async function importarLinhas(tx: Tx, eu: Quem, docId: string, escolhas: Map<string, number>, agrupar: boolean) {
+  const d = await exigirDoc(tx, eu, docId);
+  const ids = [...escolhas].filter(([, q]) => q > 0).map(([id]) => id);
+  if (!ids.length) throw new ErroApp("Escolha pelo menos uma linha com quantidade.");
+  // Bloqueia as linhas de origem para que dois documentos não levem o mesmo pendente ao mesmo tempo.
+  const origens = await tx<{ id: string; artigo_id: string | null; referencia: string | null; designacao: string; unidade: string;
+    preco_unitario: number; desconto_pct: number; iva_pct: number; quantidade: number; obra_id: string; estado: string; fornecedor_id: string | null;
+    documento_id: string; natureza: string }[]>`
+    select l.id, l.artigo_id, l.referencia, l.designacao, l.unidade, l.preco_unitario::float8 as preco_unitario, l.desconto_pct::float8 as desconto_pct,
+           l.iva_pct::float8 as iva_pct, l.quantidade::float8 as quantidade, od.obra_id, od.estado, od.fornecedor_id, od.id as documento_id, oc.natureza
+      from documentos_linhas l join documentos od on od.id = l.documento_id join conf_documentos oc on oc.id = od.tipo_documento_id
+     where l.id in ${tx(ids)} for update of l`;
+  const permitidas = origensDe(d.natureza);
+  if (origens.length !== ids.length) throw new ErroApp("Alguma linha de origem já não existe.");
+  const sat = new Map((await tx<{ linha_id: string; q: number }[]>`
+    select linha_id, qtd_satisfeita::float8 as q from documentos_linhas_estado where linha_id in ${tx(ids)}`).map((x) => [x.linha_id, x.q]));
+  const lista = origens.map((o) => {
+    if (o.documento_id === docId) throw new ErroApp("Não pode importar linhas do próprio documento.");
+    if (o.obra_id !== d.obra_id) throw new ErroApp("Só se importam linhas de documentos da mesma obra.");
+    if (o.estado !== "fechado") throw new ErroApp("Só se importam linhas de documentos fechados.");
+    if (!permitidas.includes(o.natureza as never)) throw new ErroApp("Este tipo de documento não pode receber linhas desse documento.");
+    if (o.fornecedor_id && d.fornecedor_id && o.fornecedor_id !== d.fornecedor_id) throw new ErroApp("A linha é de outro fornecedor.");
+    const a_levar = escolhas.get(o.id)!;
+    const falta = pendente(o.quantidade, sat.get(o.id) ?? 0);
+    if (a_levar > falta + 1e-9) throw new ErroApp(`«${o.designacao}»: só faltam ${falta.toLocaleString("pt-PT")}.`);
+    return { id: o.id, artigo_id: o.artigo_id, referencia: o.referencia, designacao: o.designacao, unidade: o.unidade,
+      preco_unitario: o.preco_unitario, desconto_pct: o.desconto_pct, iva_pct: o.iva_pct, a_levar };
+  });
+  let ordem = await proximaOrdem(tx, docId);
+  const novas = linhasAImportar(lista, agrupar);
+  for (const n of novas) {
+    const { origens: ors, ...linha } = n;
+    const [l] = await tx<{ id: string }[]>`insert into documentos_linhas ${tx({ ...linha, documento_id: docId, ordem })} returning id`;
+    ordem += 10;
+    await tx`insert into documentos_linhas_ligacoes ${tx(ors.map((o) => ({ linha_origem_id: o.id, linha_destino_id: l.id, quantidade: o.quantidade })))}`;
+  }
+  return novas.length;
+}
+
+/**
+ * Requisição → encomenda, encomenda → fatura de compra: cria o documento seguinte (aberto) com tudo o que falta satisfazer.
+ * Para dividir por fornecedores, retiram-se linhas do novo documento: voltam a ficar pendentes na origem.
+ */
+export async function transformarDocBD(eu: Quem, id: string, fornecedorId: string | null): Promise<string> {
   return sql.begin(async (tx) => {
-    const d = await exigirDoc(tx, eu, docId);
-    const ids = [...escolhas].filter(([, q]) => q > 0).map(([id]) => id);
-    if (!ids.length) throw new ErroApp("Escolha pelo menos uma linha com quantidade.");
-    // Bloqueia as linhas de origem para que dois documentos não levem o mesmo pendente ao mesmo tempo.
-    const origens = await tx<{ id: string; artigo_id: string | null; referencia: string | null; designacao: string; unidade: string;
-      preco_unitario: number; desconto_pct: number; iva_pct: number; quantidade: number; obra_id: string; estado: string; fornecedor_id: string | null;
-      documento_id: string; natureza: string }[]>`
-      select l.id, l.artigo_id, l.referencia, l.designacao, l.unidade, l.preco_unitario::float8 as preco_unitario, l.desconto_pct::float8 as desconto_pct,
-             l.iva_pct::float8 as iva_pct, l.quantidade::float8 as quantidade, od.obra_id, od.estado, od.fornecedor_id, od.id as documento_id, oc.natureza
-        from documentos_linhas l join documentos od on od.id = l.documento_id join conf_documentos oc on oc.id = od.tipo_documento_id
-       where l.id in ${tx(ids)} for update of l`;
-    const permitidas = origensDe(d.natureza);
-    if (origens.length !== ids.length) throw new ErroApp("Alguma linha de origem já não existe.");
-    const sat = new Map((await tx<{ linha_id: string; q: number }[]>`
-      select linha_id, qtd_satisfeita::float8 as q from documentos_linhas_estado where linha_id in ${tx(ids)}`).map((x) => [x.linha_id, x.q]));
-    const lista = origens.map((o) => {
-      if (o.documento_id === docId) throw new ErroApp("Não pode importar linhas do próprio documento.");
-      if (o.obra_id !== d.obra_id) throw new ErroApp("Só se importam linhas de documentos da mesma obra.");
-      if (o.estado !== "fechado") throw new ErroApp("Só se importam linhas de documentos fechados.");
-      if (!permitidas.includes(o.natureza as never)) throw new ErroApp("Este tipo de documento não pode receber linhas desse documento.");
-      if (o.fornecedor_id && d.fornecedor_id && o.fornecedor_id !== d.fornecedor_id) throw new ErroApp("A linha é de outro fornecedor.");
-      const a_levar = escolhas.get(o.id)!;
-      const falta = pendente(o.quantidade, sat.get(o.id) ?? 0);
-      if (a_levar > falta + 1e-9) throw new ErroApp(`«${o.designacao}»: só faltam ${falta.toLocaleString("pt-PT")}.`);
-      return { id: o.id, artigo_id: o.artigo_id, referencia: o.referencia, designacao: o.designacao, unidade: o.unidade,
-        preco_unitario: o.preco_unitario, desconto_pct: o.desconto_pct, iva_pct: o.iva_pct, a_levar };
+    const [o] = await tx<{ estado: string; natureza: string; obra_id: string; fornecedor_id: string | null; morada_descarga_id: string | null; responsavel_id: string | null;
+      criado_por: string | null; observacoes: string | null; tipo_id: string }[]>`
+      select d.tipo_documento_id as tipo_id, d.estado, c.natureza, d.obra_id, d.fornecedor_id, d.morada_descarga_id, d.responsavel_id, d.criado_por, d.observacoes
+        from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id} for update of d`;
+    if (!o || !podeDoc(eu, o, "ver")) throw new ErroApp("Documento não encontrado.");
+    const para = SEGUINTE[o.natureza];
+    if (!para) throw new ErroApp("Este documento não se transforma noutro.");
+    if (o.estado !== "fechado") throw new ErroApp("Feche o documento antes de o transformar.");
+    const linhas = await tx<{ id: string; quantidade: number; feita: number }[]>`
+      select l.id, l.quantidade::float8 as quantidade, e.qtd_satisfeita::float8 as feita
+        from documentos_linhas l join documentos_linhas_estado e on e.linha_id = l.id where l.documento_id = ${id} order by l.ordem`;
+    const escolhas = new Map(linhas.map((l) => [l.id, pendente(l.quantidade, l.feita)] as const).filter(([, q]) => q > 0));
+    if (!escolhas.size) throw new ErroApp("Já não há quantidades pendentes neste documento.");
+    const tipos = await tx<{ id: string }[]>`select id from conf_documentos where natureza = ${para} and ativo order by ordem, nome`;
+    if (!tipos.length) throw new ErroApp(`Não há nenhum tipo de documento «${NATUREZAS[para]}» ativo em Conf. Documentos.`);
+    const tipo = tipos.find((t) => podeTipoDoc(eu, t.id, "criar"));
+    if (!tipo) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
+    const series = await tx<Serie[]>`select s.* from series s join conf_documentos_series cs on cs.serie_id = s.id where cs.conf_documento_id = ${tipo.id} order by s.nome desc`;
+    const data = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+    const serie = seriePara([...series], data);
+    if (!serie) throw new ErroApp("Não há nenhuma série ativa para esse tipo de documento.");
+    const novo = await criarDoc(tx, eu, {
+      tipo_documento_id: tipo.id, serie_id: serie.id, data, obra_id: o.obra_id, cliente_id: null, fornecedor_id: o.fornecedor_id ?? fornecedorId,
+      morada_descarga_id: o.morada_descarga_id, responsavel_id: o.responsavel_id ?? eu.colaborador.id, observacoes: o.observacoes,
     });
-    let ordem = await proximaOrdem(tx, docId);
-    const novas = linhasAImportar(lista, agrupar);
-    for (const n of novas) {
-      const { origens: ors, ...linha } = n;
-      const [l] = await tx<{ id: string }[]>`insert into documentos_linhas ${tx({ ...linha, documento_id: docId, ordem })} returning id`;
-      ordem += 10;
-      await tx`insert into documentos_linhas_ligacoes ${tx(ors.map((o) => ({ linha_origem_id: o.id, linha_destino_id: l.id, quantidade: o.quantidade })))}`;
-    }
-    return novas.length;
+    await importarLinhas(tx, eu, novo, escolhas, false);
+    return novo;
   });
 }
 
@@ -526,7 +584,7 @@ export async function duplicarDocBD(eu: Quem, id: string): Promise<string> {
     select d.tipo_documento_id, d.serie_id, d.obra_id, d.cliente_id, d.fornecedor_id, d.morada_descarga_id, d.responsavel_id, d.observacoes,
            d.criado_por, c.natureza
       from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id}`;
-  if (!o || !podeDoc(eu, o, "ver")) throw new ErroApp("Documento não encontrado.");
+  if (!o || !podeDoc(eu, { ...o, tipo_id: o.tipo_documento_id }, "ver")) throw new ErroApp("Documento não encontrado.");
   const cab: DadosCabecalho = {
     tipo_documento_id: o.tipo_documento_id, serie_id: o.serie_id, obra_id: o.obra_id, cliente_id: o.cliente_id, fornecedor_id: o.fornecedor_id,
     morada_descarga_id: o.morada_descarga_id, responsavel_id: o.responsavel_id, observacoes: o.observacoes, data: null,
@@ -551,14 +609,14 @@ export const listaMoradasAtivas = () => sql<{ id: string; descricao: string; obr
 // ---------- Custos e margem por obra ----------
 
 export type CustoObra = {
-  id: string; codigo: string; nome: string; estado: string; valor_adjudicado: number | null; margem_prevista_pct: number | null;
+  id: string; codigo: string; nome: string; estado: string; valor_adjudicado: number | null; trabalhos_mais: number; margem_prevista_pct: number | null;
   comprometido: number; recebido: number; faturado_fornecedores: number; mao_obra: number; abertas: number;
 };
 
 /** Comprometido = encomendas fechadas; recebido = guias fechadas; faturado = faturas de fornecedor fechadas (sem IVA). */
 export function custosPorObra(obraId?: string) {
   return sql<CustoObra[]>`
-    select o.id, o.codigo, o.nome, o.estado, o.valor_adjudicado::float8 as valor_adjudicado, o.margem_prevista_pct::float8 as margem_prevista_pct,
+    select o.id, o.codigo, o.nome, o.estado, ${valorComTM()}::float8 as valor_adjudicado, coalesce(${trabalhosMais()}, 0)::float8 as trabalhos_mais, o.margem_prevista_pct::float8 as margem_prevista_pct,
            coalesce(sum(t.total_liquido) filter (where c.natureza = 'encomenda' and d.estado = 'fechado'), 0)::float8 as comprometido,
            coalesce(sum(t.total_liquido) filter (where c.natureza = 'guia' and d.estado = 'fechado'), 0)::float8 as recebido,
            coalesce(sum(t.total_liquido) filter (where c.natureza = 'fatura' and d.estado = 'fechado'), 0)::float8 as faturado_fornecedores,

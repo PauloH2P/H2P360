@@ -9,7 +9,7 @@ import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
 import {
   adicionarLinhaBD, anularDocBD, atualizarDocBD, atualizarLinhaBD, criarDocBD, duplicarDocBD, fecharDocBD, guardarSerieBD, guardarTipoBD,
-  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, registarCodigoAtBD, removerLinhaBD,
+  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, registarCodigoAtBD, removerLinhaBD, transformarDocBD,
 } from "@/lib/dados/docs";
 import { listaObras } from "@/lib/dados/compras";
 import {
@@ -17,7 +17,7 @@ import {
 } from "@/lib/documentos";
 import { folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
 import { leituraConfigurada, lerDocumentoIA } from "@/lib/leitura-ia";
-import { pode } from "@/lib/permissoes";
+import { podeAlgumDoc } from "@/lib/permissoes";
 import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
@@ -236,7 +236,7 @@ export async function criarDocumentoCompleto(_: Resultado, fd: FormData): Promis
 /** Lê as linhas de um Excel para o ecrã de novo documento (não grava nada). */
 export async function linhasExcelNovo(fd: FormData): Promise<{ erro: string } | { linhas: LinhaXls[] }> {
   const s = await getSessao();
-  if (!pode(s, "encomendas", "criar") && !pode(s, "requisicoes", "criar")) return { erro: "Sem permissão." };
+  if (!podeAlgumDoc(s, "criar")) return { erro: "Sem permissão." };
   const f = fd.get("ficheiro");
   if (!(f instanceof File) || !f.size) return { erro: "Escolha o ficheiro Excel." };
   return linhasDeExcel(f);
@@ -257,7 +257,7 @@ const dataIso = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : 
 
 export async function lerFicheiroDocumento(fd: FormData): Promise<ResultadoLeitura> {
   const s = await getSessao();
-  if (!pode(s, "encomendas", "criar") && !pode(s, "requisicoes", "criar")) return { erro: "Sem permissão para criar documentos." };
+  if (!podeAlgumDoc(s, "criar")) return { erro: "Sem permissão para criar documentos." };
   const f = fd.get("ficheiro");
   if (!(f instanceof File) || !f.size) return { erro: "Largue ou escolha um ficheiro." };
   if (f.size > MAX_BYTES_LEITURA) return { erro: "O ficheiro tem mais de 10 MB." };
@@ -345,6 +345,16 @@ export async function duplicarDocumento(_: Resultado, fd: FormData): Promise<Res
   redirect(`/documentos-emitidos/${novo}`);
 }
 
+/** Cria o documento seguinte do circuito com as quantidades pendentes e abre-o. */
+export async function transformarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const v = lerForm(z.object({ documento_id: uuid, fornecedor_id: uuidOpc }), fd);
+  if (!v.ok) return { erro: v.erro };
+  let novo = "";
+  const r = await noDoc(fd, async (s, id) => { novo = await transformarDocBD(s, id, v.dados.fornecedor_id); }, "Documento criado.");
+  if (r.erro) return r;
+  redirect(`/documentos-emitidos/${novo}`);
+}
+
 // ---------- Conf. Documentos e Séries ----------
 
 const esquemaTipo = z.object({
@@ -357,12 +367,13 @@ const esquemaTipo = z.object({
   movimenta_stock: simNao,
   permite_template: simNao,
   obriga_morada_descarga: simNao,
+  numero_com_obra: simNao,
   ativo: ativoSel,
   ordem: z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : Number(v)), z.number().int().min(0).max(9999)),
 });
 
 export async function guardarTipoDocumentoEmitido(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "gerir");
+  const s = await exigir("conf_documentos", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaTipo, fd);
@@ -388,7 +399,7 @@ const esquemaSerie = z.object({
 }).refine((x) => !x.data_inicio || !x.data_fim || x.data_fim >= x.data_inicio, { message: "A data de fim é anterior ao início." });
 
 export async function guardarSerie(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "gerir");
+  const s = await exigir("series", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaSerie, fd);

@@ -2,6 +2,7 @@ import "server-only";
 import { pode, podeTodos, type Acao, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
 import { eUuid } from "./colaboradores";
+import { valorComTM } from "./trabalhos-mais";
 
 export type ObraLista = {
   id: string; codigo: string; nome: string; estado: string; localidade: string | null;
@@ -16,7 +17,7 @@ export async function listarObras(q: Quem, f: { estado?: string; texto?: string;
   const eu = q.colaborador.id;
   const t = f.texto ? `%${f.texto.replace(/[%_\\]/g, "\\$&")}%` : null;
   return sql<ObraLista[]>`
-    select o.id, o.codigo, o.nome, o.estado, o.localidade, o.data_inicio, o.data_fim_prevista, o.valor_adjudicado,
+    select o.id, o.codigo, o.nome, o.estado, o.localidade, o.data_inicio, o.data_fim_prevista, ${valorComTM()}::float8 as valor_adjudicado,
            cl.nome as cliente, d.nome as diretor, e.nome as encarregado,
            coalesce(h.custo, 0)::float8 as custo_mo, coalesce(h.horas, 0)::float8 as horas
       from obras o
@@ -64,8 +65,8 @@ export async function guardarPastaObraBD(id: string, link: string) {
 }
 
 /** Com âmbito "próprio": a obra é sua se for o diretor de obra ou o encarregado. */
-export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao) =>
-  pode(q, "obras", acao, o.diretor_obra_id) || pode(q, "obras", acao, o.encarregado_id);
+export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao, modulo: "obras" | "distribuicao" = "obras") =>
+  pode(q, modulo, acao, o.diretor_obra_id) || pode(q, modulo, acao, o.encarregado_id);
 
 /** Obras abertas para escolher num formulário (horas). Com âmbito "próprio" em horas, só as suas. */
 export async function obrasParaEscolher(q: Quem) {

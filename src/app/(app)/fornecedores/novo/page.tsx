@@ -4,7 +4,7 @@ import { listarFamilias } from "@/lib/dados/compras";
 import { FormFornecedor } from "@/components/FormsCompras";
 
 export default async function NovoFornecedor() {
-  await exigir("encomendas", "criar");
+  await exigir("fornecedores", "criar");
   const familias = await listarFamilias("ativos");
   return (
     <div className="space-y-4">

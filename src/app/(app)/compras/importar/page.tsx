@@ -5,7 +5,7 @@ import { FormAcao } from "@/components/FormAcao";
 import { importarHistorico } from "../../fluxo-acoes";
 
 export default async function ImportarHistorico() {
-  await exigir("utilizadores", "gerir");
+  await exigir("compras", "gerir");
   return (
     <div className="space-y-4">
       <Cabecalho titulo="Importar histórico" voltar={<Link href="/compras" className="text-sm text-brand-ink hover:underline">← Compras</Link>} />

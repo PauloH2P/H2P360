@@ -9,6 +9,7 @@ describe("compras", () => {
     expect(margemObra({ valor_adjudicado: null, comprometido: 1, mao_obra: 0 }).margem).toBeNull();
     expect(euro(1599.56).replace(/\s/g, " ")).toBe("1 599,56 €");
     expect(numeroDoc("ENC", "2026", 7)).toBe("ENC 2026/0007");
+    expect(numeroDoc("REQ", "TS002", 2)).toBe("REQ TS002/0002");
   });
 
   it("NIF e decimais", () => {

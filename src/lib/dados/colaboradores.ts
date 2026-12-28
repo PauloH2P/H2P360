@@ -67,9 +67,10 @@ export async function obterColaborador(id: string) {
   return c ?? null;
 }
 
-/** Quem gere utilizadores altera tudo, incluindo o IBAN; quem edita empresas altera os dados dos trabalhadores dos subempreiteiros. */
+/** Quem edita a ficha: Trabalhadores > gerir, ou Empresas > editar nos trabalhadores dos subempreiteiros. O IBAN exige também Utilizadores > gerir. */
 export const podeAlterarFicha = (q: Quem, c: { empresa_propria: boolean }): "tudo" | "dados" | null =>
-  podeTodos(q, "utilizadores", "gerir") ? "tudo" : !c.empresa_propria && podeTodos(q, "empresas", "editar") ? "dados" : null;
+  !podeTodos(q, "trabalhadores", "gerir") && (c.empresa_propria || !podeTodos(q, "empresas", "editar")) ? null
+    : podeTodos(q, "utilizadores", "gerir") ? "tudo" : "dados";
 
 /** Grava na ficha os dados lidos de um documento. Os nomes dos campos vêm de CAMPOS_LIDOS, nunca do browser. */
 export async function preencherFichaBD(id: string, d: Partial<Record<CampoLido, string>>) {

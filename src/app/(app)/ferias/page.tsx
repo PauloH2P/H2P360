@@ -16,7 +16,7 @@ const curto = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
 /** QAS > Férias: calendário anual dos trabalhadores das empresas escolhidas; carregar num nome abre o ano dessa pessoa, dia a dia. */
 export default async function FeriasPage({ searchParams }: PageProps<"/ferias">) {
-  const s = await exigir("qas", "ver");
+  const s = await exigir("ferias", "ver");
   const sp = await searchParams;
   const ano = anoValido(sp.ano, Number(hojePt().slice(0, 4)));
   const [empresas, todas] = await Promise.all([empresasDeTrabalhadores(), feriasDoAno(ano)]);
@@ -38,7 +38,7 @@ export default async function FeriasPage({ searchParams }: PageProps<"/ferias">)
     return { nome, mes, ...posicao(`${mes}-01`, fim, ano) };
   });
   const feriado = feriados(ano);
-  const criar = podeTodos(s, "qas", "criar"), editar = podeTodos(s, "qas", "editar");
+  const criar = podeTodos(s, "ferias", "criar"), editar = podeTodos(s, "ferias", "editar");
 
   return (
     <div className="space-y-4">

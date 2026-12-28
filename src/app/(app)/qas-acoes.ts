@@ -36,7 +36,7 @@ const esquemaFerias = z.object({ ...periodo, notas: textoOpc(300) }).refine((f) 
   .refine((f) => Date.parse(f.data_fim) - Date.parse(f.data_inicio) <= 92 * 864e5, { message: "O período tem mais de 3 meses. Confirme as datas." });
 
 export async function marcarFerias(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", "criar");
+  const s = await exigir("ferias", "criar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFerias, fd);
@@ -54,7 +54,7 @@ export async function marcarFerias(_: Resultado, fd: FormData): Promise<Resultad
 }
 
 export async function retirarFerias(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", "editar");
+  const s = await exigir("ferias", "editar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(z.object({ id: uuid }), fd);
@@ -81,7 +81,7 @@ const esquemaFormacao = z.object({
 }).refine((f) => f.data_fim >= f.data_inicio, FIM);
 
 export async function guardarFormacao(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", fd.get("id") ? "editar" : "criar");
+  const s = await exigir("formacoes", fd.get("id") ? "editar" : "criar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFormacao, fd);
@@ -99,7 +99,7 @@ export async function guardarFormacao(_: Resultado, fd: FormData): Promise<Resul
 }
 
 export async function apagarFormacao(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", "editar");
+  const s = await exigir("formacoes", "editar");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(z.object({ id: uuid }), fd);

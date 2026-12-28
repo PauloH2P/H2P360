@@ -79,6 +79,16 @@ begin
   end loop;
 end $$;
 
+-- ---------- Permissões ----------
+-- Uma permissão por página: as duas começam com o que o perfil já pode em Documentação e Registos, só para quem vê todos.
+insert into public.permissoes (perfil_codigo, modulo, acao, ambito)
+select q.perfil_codigo, n.modulo, q.acao, 'todos'
+  from public.permissoes q
+ cross join (values ('ferias'), ('formacoes')) n(modulo)
+ where q.modulo = 'qas' and q.acao in ('ver', 'criar', 'editar') and q.ambito = 'todos'
+   and exists (select 1 from public.permissoes v where v.perfil_codigo = q.perfil_codigo and v.modulo = 'qas' and v.acao = 'ver' and v.ambito = 'todos')
+on conflict do nothing;
+
 -- ---------- Submenus ----------
 -- "Formações" já existia escondido e sem página: aproveita-se, em vez de ficar repetido.
 update public.menu_itens set pagina = 'formacoes'
@@ -88,10 +98,10 @@ do $$ declare r record; quem text[]; begin
   select coalesce(array_agg(p.codigo order by p.ordem), '{ADMIN}') into quem from public.perfis p
    where p.codigo = 'ADMIN' or exists (select 1 from public.permissoes x where x.perfil_codigo = p.codigo and x.modulo = 'qas' and x.acao = 'ver' and x.ambito = 'todos');
   for r in select * from (values ('Férias', 'ferias', 50), ('Formações', 'formacoes', 60)) as v(rotulo, pagina, ordem) loop
-    update public.menu_itens set area_codigo = 'qas', rotulo = r.rotulo, modulo = 'qas', ordem = r.ordem, visivel = true, perfis = quem, atualizado_em = now()
+    update public.menu_itens set area_codigo = 'qas', rotulo = r.rotulo, modulo = r.pagina, ordem = r.ordem, visivel = true, perfis = quem, atualizado_em = now()
      where pagina = r.pagina;
     if not found then
-      insert into public.menu_itens (area_codigo, rotulo, pagina, modulo, ordem, perfis) values ('qas', r.rotulo, r.pagina, 'qas', r.ordem, quem);
+      insert into public.menu_itens (area_codigo, rotulo, pagina, modulo, ordem, perfis) values ('qas', r.rotulo, r.pagina, r.pagina, r.ordem, quem);
     end if;
   end loop;
 end $$;

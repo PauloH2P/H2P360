@@ -136,7 +136,7 @@ await teste("Importar o Excel cria um mapa por família e aparece em Compras", a
   assert(await prod.locator("tbody tr").count() === 2, "mapas != 2");
   const [m] = await db`select m.id, t.venda::float8 v, t.seco::float8 s, t.objetivo::float8 o from mapas m join mapas_totais t on t.mapa_id = m.id where m.familia_codigo = 'CAB'`;
   assert(m.v === 500 && m.s === 400 && m.o === 360, JSON.stringify(m)); mapa = m.id;
-  await prod.goto(`${BASE}/compras`); assert(await prod.locator("tbody tr:has-text('por adjudicar')").count() === 2, "não aparecem em Compras");
+  await prod.goto(`${BASE}/compras?ver=mapas`); assert(await prod.locator("tbody tr:has-text('por adjudicar')").count() === 2, "não aparecem em Compras");
 });
 
 await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro", async () => {
@@ -149,7 +149,7 @@ await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro
   assert(!(await db`select 1 from mapas where id = ${x.id}`).length, "não apagou");
   assert(new URL(prod.url()).searchParams.get("q") === "cab", "perdeu o filtro");
   await foto(prod, "mapas-lista");
-  await prod.goto(`${BASE}/compras`); assert(!(await prod.locator("button:text-is('Eliminar')").count()), "eliminar em Compras");
+  await prod.goto(`${BASE}/compras?ver=mapas`); assert(!(await prod.locator("button:text-is('Eliminar')").count()), "eliminar em Compras");
 });
 
 await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
@@ -205,8 +205,9 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
   await foto(prod, "mapa");
   await prod.click("button:text-is('Adjudicar')"); await prod.waitForSelector("text=Adjudicado a Cabos Norte");
   await prod.goto(`${BASE}/mapas?obra=${obra}`);
+  assert((await prod.locator("tbody tr:has-text('Cabos Norte')").textContent()).includes("365,00"), "listagem sem o valor adjudicado"); await foto(prod, "mapas-lista");
   assert(!(await prod.locator("tr:has-text('Cabos Norte') button:text-is('Eliminar')").count()), "deixa eliminar um mapa adjudicado");
-  await prod.goto(`${BASE}/compras`);
+  await prod.goto(`${BASE}/compras?ver=mapas`);
   const t = (await prod.locator("tr:has-text('Cabos Norte')").textContent()).replace(/\s/g, " ");
   assert(t.includes("365,00") && t.includes("35,00") && t.includes("-5,00"), t);
   await foto(prod, "compras");
@@ -214,7 +215,7 @@ await teste("Pedir propostas, preencher preços, comparar e adjudicar", async ()
 
 await teste("Criar a encomenda a partir do mapa; depois não se anula a adjudicação", async () => {
   await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Criar encomenda')");
-  await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/); await ok(prod, "ENC 2026/0001");
+  await prod.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/); await ok(prod, "ENC IE200/0001");
   assert(await prod.locator("td:has-text('Cabo XG 5G6')").count(), "sem linhas");
   await prod.goto(`${BASE}/mapas/${mapa}`); await prod.click("button:has-text('Anular adjudicação')"); await prod.click("button:has-text('Sim, anular')"); await ok(prod, "anule-a primeiro");
 });
@@ -245,18 +246,19 @@ await teste("Bobines: registar, transferir, âmbito do encarregado e devolver", 
 });
 
 await teste("Faturação: auto enviado e aprovado; Análise soma por mês e ano", async () => {
-  await prod.goto(`${BASE}/faturacao?ano=2026`); await abrir(prod, "Registar auto");
+  await prod.goto(`${BASE}/faturacao?ver=autos&ano=2026`); await abrir(prod, "Registar auto");
   await prod.selectOption("#o-novo", obra); await prod.fill("#n-novo", "1"); await prod.fill("#m-novo", "2026-11"); await prod.fill("#e-novo", "3000"); await prod.fill("#de-novo", "2026-11-30");
   await prod.fill("#a-novo", "2800"); await prod.click("button:has-text('Registar auto')"); await ok(prod, "em conjunto");
   await prod.fill("#da-novo", "2026-12-05"); await prod.click("button:has-text('Registar auto')"); await ok(prod, "Auto guardado.");
   await prod.waitForSelector("tr:has-text('novembro de 2026')"); await foto(prod, "faturacao");
   await db`update documentos set estado = 'fechado' where obra_id = ${obra}`;
-  for (const [u, l] of [["analise?ano=2026", "novembro"], ["analise?vista=anual", "2026"]]) {
-    await prod.goto(`${BASE}/${u}`); const t = (await prod.locator(`tbody tr:has-text('${l}')`).textContent()).replace(/\s/g, " ");
-    assert(/3 ?000,00/.test(t) && /2 ?800,00/.test(t), t);
+  // Sem fatura de venda, o auto aprovado aparece na Análise pelo valor aprovado; o enviado não entra.
+  for (const [u, l] of [["analise?vista=periodo&ano=2026", "novembro"], ["analise?vista=anual", "2026"], ["analise?ano=2026", "IE200"]]) {
+    await prod.goto(`${BASE}/${u}`); const t = (await prod.locator(`tbody tr:has-text('${l}')`).first().textContent()).replace(/\s/g, " ");
+    assert(/2 ?800,00/.test(t) && !/3 ?000,00/.test(t), t);
   }
-  const t = (await prod.locator("tbody tr:has-text('2026')").textContent()).replace(/\s/g, " ");
-  assert(t.includes("365,00") && t.includes("400,00"), `encomenda e mapa: ${t}`);
+  const t = (await prod.locator("tbody tr:has-text('IE200')").textContent()).replace(/\s/g, " ");
+  assert(t.includes("365,00"), `encomenda sem fatura: ${t}`);
   await prod.goto(`${BASE}/analise?ano=2026`); await foto(prod, "analise");
 });
 
@@ -309,11 +311,50 @@ await teste("QR code: a câmara lê a etiqueta", async () => {
 
 await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
-  assert(await admin.locator("tr:has(input[name=itens])").count() === 33, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 34, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
-  await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
+  await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar acessos')"); await ok(admin, "Acessos de Encarregado guardados.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");
   const [outros] = await db`select perfis from menu_itens where pagina = 'bobines'`; assert(outros.perfis.includes("PRODUCAO") && !outros.perfis.includes("ENCARREGADO"), JSON.stringify(outros));
+});
+
+await teste("Níveis de Acesso: permissões por página, sem mexer nas outras do mesmo grupo", async () => {
+  const antes = await db`select modulo, acao, ambito from permissoes where perfil_codigo = 'PRODUCAO' and modulo not in ('encomendas', 'requisicoes') order by 1, 2`;
+  const guardar = async (msg) => { await admin.click("button:has-text('Guardar acessos')"); await ok(admin, msg); };
+  await admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`); await foto(admin, "niveis-producao");
+  await admin.selectOption("select[aria-label='Artigos: Ver']", ""); await guardar("«Artigos» tem permissões sem «Ver»");
+  for (const a of ["Criar", "Editar"]) await admin.selectOption(`select[aria-label='Artigos: ${a}']`, "");
+  await admin.selectOption("select[aria-label='Fornecedores: Criar']", ""); await guardar("Acessos de Produção guardados.");
+  await prod.goto(`${BASE}/artigos`); assert(!prod.url().endsWith("/artigos"), "ainda abre Artigos");
+  await prod.goto(`${BASE}/fornecedores`); assert(prod.url().endsWith("/fornecedores"), "perdeu Fornecedores");
+  await prod.goto(`${BASE}/fornecedores/novo`); assert(!prod.url().endsWith("/novo"), "ainda cria fornecedores");
+  await prod.goto(`${BASE}/familias`); assert(prod.url().endsWith("/familias"), "perdeu Famílias");
+  await admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`);
+  for (const a of ["Artigos: Ver", "Artigos: Criar", "Artigos: Editar", "Fornecedores: Criar"]) await admin.selectOption(`select[aria-label='${a}']`, "todos");
+  await guardar("Acessos de Produção guardados.");
+  const depois = await db`select modulo, acao, ambito from permissoes where perfil_codigo = 'PRODUCAO' and modulo not in ('encomendas', 'requisicoes') order by 1, 2`;
+  const usadas = (l) => JSON.stringify(l.filter((x) => depois.some((d) => d.modulo === x.modulo && d.acao === x.acao)));
+  assert(usadas(antes) === JSON.stringify(depois), `mudou outras permissões: ${JSON.stringify(depois)}`);
+});
+
+await teste("Níveis de Acesso: ligar, desligar e limitar um tipo de documento", async () => {
+  const [enco] = await db`select id from conf_documentos where codigo = 'ENC'`;
+  const [doc] = await db`select id from documentos where tipo_documento_id = ${enco.id} limit 1`;
+  assert(doc, "falta uma encomenda para o teste");
+  const abrir = () => admin.goto(`${BASE}/niveis-acesso?perfil=PRODUCAO`);
+  const guardar = async () => { await admin.click("button:has-text('Guardar acessos')"); await ok(admin, "Acessos de Produção guardados."); };
+  const opcoes = async () => { await prod.goto(`${BASE}/documentos-emitidos/novo`); return (await prod.locator("option").allTextContents()).join("|"); };
+  const linha = "tr[data-tipo='ENC']";
+  assert(/encomenda/i.test(await opcoes()), "a produção devia criar encomendas");
+  await abrir(); await admin.uncheck(`${linha} input[name=tipos]`); await guardar();
+  assert(!/nota de encomenda/i.test(await opcoes()), "ainda cria encomendas");
+  assert((await prod.goto(`${BASE}/documentos-emitidos/${doc.id}`)).status() === 404 || !prod.url().includes(doc.id), "ainda abre a encomenda");
+  await prod.goto(`${BASE}/documentos-emitidos`); const nums = await prod.locator("tbody td:first-child").allTextContents(); assert(nums.length && !nums.some((n) => n.startsWith("ENC ")), `lista: ${nums.join(", ")} | ${(await prod.locator("td").allTextContents()).filter((x) => /enc /i.test(x)).join(" / ")}`);
+  await abrir(); await admin.check(`${linha} input[name=tipos]`); await admin.selectOption(`${linha} select[name$='.criar']`, ""); await guardar();
+  assert(!/nota de encomenda/i.test(await opcoes()), "cria sem permissão");
+  await prod.goto(`${BASE}/documentos-emitidos/${doc.id}`); await prod.waitForSelector("text=ENC ");
+  await abrir(); await admin.selectOption(`${linha} select[name$='.criar']`, "todos"); await guardar();
+  assert(/encomenda/i.test(await opcoes()), "não voltou a criar");
 });
 
 await teste("Histórico do COMPRAS: importar, repetir sem duplicar, anulados fora dos totais e só o administrador importa", async () => {
@@ -326,14 +367,18 @@ await teste("Histórico do COMPRAS: importar, repetir sem duplicar, anulados for
     await ok(admin, `3 linhas importadas (1 sem valores ficaram de fora). Obras criadas: ${novas}. Fornecedor reconhecido em 2 de 3`);
   }
   const [h] = await db`select id from obras where codigo = 'IE901'`;
-  await prod.goto(`${BASE}/compras?obra=${h.id}`);
+  await prod.goto(`${BASE}/compras?ver=mapas&obra=${h.id}`);
   assert(await prod.locator("tbody tr:has-text('histórico')").count() === 2, "linhas do histórico");
   const pe = (await prod.locator("tfoot").textContent()).replace(/\s/g, " ");
   assert(pe.includes("1500,00") || pe.includes("1 500,00") || pe.includes("1.500,00"), pe); assert(pe.includes("110,00"), pe);
-  await prod.goto(`${BASE}/compras?q=Subobra`); assert(await prod.locator("tr.line-through").count() === 1 && (await prod.locator("tfoot").textContent()).includes("Total (0)"), "anulado conta");
-  await prod.goto(`${BASE}/analise?ano=2024&obra=${h.id}`); const a = (await prod.locator("tfoot").textContent()).replace(/\s/g, " ");
-  assert(a.includes("700,00") && !a.includes("390,00"), a);
-  await prod.goto(`${BASE}/compras`); await foto(prod, "compras-historico");
+  await prod.goto(`${BASE}/compras?ver=mapas&q=Subobra`); assert(await prod.locator("tr.line-through").count() === 1 && (await prod.locator("tfoot").textContent()).includes("Total (0)"), "anulado conta");
+  // Os secos sem data só entram em Todos os anos.
+  const [s] = await db`select coalesce(sum(seco) filter (where data is not null and extract(year from data) = 2024), 0)::float8 as ano, sum(seco)::float8 as total from compras_historico where obra_id = ${h.id} and not anulado`;
+  for (const [ano, v] of [["2024", s.ano], ["todos", s.total]]) {
+    await prod.goto(`${BASE}/compras?ano=${ano}&obra=${h.id}`); const a = (await prod.locator("table").first().locator("tfoot td").last().textContent()).replace(/[^\d,]/g, "");
+    assert(a === (v ? v.toFixed(2).replace(".", ",") : ""), `secos ${ano}: ${a} em vez de ${v}`);
+  }
+  await prod.goto(`${BASE}/compras?ver=mapas`); await foto(prod, "compras-historico");
 });
 
 await browser.close();

@@ -47,7 +47,7 @@ const esquemaFamilia = z.object({
 });
 
 export async function guardarFamilia(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "editar");
+  const s = await exigir("familias", "editar");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFamilia, fd);
@@ -83,7 +83,7 @@ const esquemaFornecedor = z.object({
 }).refine((f) => !f.ativo || f.email, { message: "Um fornecedor ativo precisa de email (para os pedidos de cotação)." });
 
 export async function guardarFornecedor(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", fd.get("id") ? "editar" : "criar");
+  const s = await exigir("fornecedores", fd.get("id") ? "editar" : "criar");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFornecedor, fd);
@@ -103,7 +103,7 @@ export async function guardarFornecedor(_: Resultado, fd: FormData): Promise<Res
 
 /** Lista de fornecedores: acrescenta ou retira tipos aos marcados. */
 export async function marcarTiposFornecedores(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "editar");
+  const s = await exigir("fornecedores", "editar");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const ids = z.array(z.uuid()).max(1000).safeParse([...new Set(fd.getAll("ids"))]);
@@ -139,7 +139,7 @@ const esquemaArtigo = z.object({
 });
 
 export async function guardarArtigo(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", fd.get("id") ? "editar" : "criar");
+  const s = await exigir("artigos", fd.get("id") ? "editar" : "criar");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaArtigo, fd);
@@ -164,7 +164,7 @@ const esquemaUnidade = z.object({
 });
 
 export async function guardarUnidade(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "editar");
+  const s = await exigir("unidades_medida", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaUnidade, fd);
@@ -179,7 +179,7 @@ export async function guardarUnidade(_: Resultado, fd: FormData): Promise<Result
 }
 
 export async function apagarUnidade(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "editar");
+  const s = await exigir("unidades_medida", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const codigo = String(fd.get("codigo") ?? "");
@@ -212,7 +212,7 @@ const esquemaMorada = z.object({
 });
 
 export async function guardarMorada(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", fd.get("id") ? "editar" : "criar");
+  const s = await exigir("moradas", fd.get("id") ? "editar" : "criar");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaMorada, fd);
@@ -232,7 +232,7 @@ export async function guardarMorada(_: Resultado, fd: FormData): Promise<Resulta
 // ---------- Emails padrão ----------
 
 export async function guardarEmailPadrao(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("encomendas", "gerir");
+  const s = await exigir("emails_padrao", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const codigo = fd.get("codigo");
@@ -251,7 +251,7 @@ export async function guardarEmailPadrao(_: Resultado, fd: FormData): Promise<Re
 // ---------- Configurações ----------
 
 export async function guardarConfiguracao(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("configuracoes", "gerir");
   const lim = await limite(s.colaborador.id);
   if (lim) return lim;
   const chave = fd.get("chave");

@@ -1,9 +1,9 @@
 import { exigir } from "@/lib/auth";
-import { podeTodos } from "@/lib/permissoes";
+import { pode, podeTodos } from "@/lib/permissoes";
 import { listarRegistos, trabalhadoresParaFolha } from "@/lib/dados/horas";
 import { obrasParaEscolher, obterObra } from "@/lib/dados/obras";
 import { eUuid } from "@/lib/dados/colaboradores";
-import { totalHoras } from "@/lib/obras";
+import { horasPorTipo } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { FormFolhaObra } from "@/components/FormsObras";
 import { AbasHoras } from "@/components/AbasHoras";
@@ -23,7 +23,7 @@ export default async function FolhaObraPage({ searchParams }: PageProps<"/horas/
     ? await Promise.all([trabalhadoresParaFolha(obra.id), listarRegistos(s, { mes: data.slice(0, 7), obraId: obra.id })])
     : [[], []];
   const pessoas = chefe ? equipa : equipa.filter((p) => p.id === eu);
-  const jaLancados = Object.fromEntries(registos.filter((r) => r.data === data).map((r) => [r.colaborador_id, totalHoras(r)]));
+  const jaLancados = Object.fromEntries(registos.filter((r) => r.data === data).map((r) => [r.colaborador_id, { horas: horasPorTipo([r]), estadia: r.estadia, editar: pode(s, "horas", "editar", r.criado_por) }]));
 
   return (
     <div className="space-y-4">

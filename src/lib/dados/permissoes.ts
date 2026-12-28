@@ -1,20 +1,33 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import type { Acao, Ambito, Modulo, Perfil } from "@/lib/permissoes";
+import { MODULOS, type Acao, type ACOES_DOC, type Ambito, type Modulo, type Perfil } from "@/lib/permissoes";
 
-export type LinhaPermissao = { perfil_codigo: string; modulo: string; acao: string; ambito: string };
+export type LinhaPermissao = { modulo: string; acao: string; ambito: string };
+/** Permissões de um perfil num tipo de documento. Inativo = o perfil não usa este tipo (as escolhas ficam guardadas). */
+export type PermissaoDoc = { conf_documento_id: string; ativo: boolean } & Record<(typeof ACOES_DOC)[number], Ambito | null>;
 
-export const lerMatriz = () => sql<LinhaPermissao[]>`select perfil_codigo, modulo, acao, ambito from permissoes`;
+export const lerPermissoes = (perfil: Perfil) => sql<LinhaPermissao[]>`select modulo, acao, ambito from permissoes where perfil_codigo = ${perfil}`;
+export const lerPermissoesDocs = (perfil: Perfil) => sql<PermissaoDoc[]>`
+  select conf_documento_id, ativo, ver, criar, editar, anular, exportar from permissoes_documentos where perfil_codigo = ${perfil}`;
 
 export const contarPorPerfil = () => sql<{ perfil: string; n: number }[]>`
   select perfil_codigo as perfil, count(*)::int as n from colaboradores where ativo group by 1`;
 
-/** Substitui as permissões de um perfil (nunca o ADMIN: a política da BD também o impede). */
-export async function guardarPermissoesBD(perfil: Exclude<Perfil, "ADMIN">, linhas: { modulo: Modulo; acao: Acao; ambito: Ambito }[]) {
+/** Substitui os acessos de um perfil (nunca o ADMIN: as políticas da BD também o impedem). */
+export async function guardarNiveisBD(perfil: Exclude<Perfil, "ADMIN">, itensMenu: string[], linhas: { modulo: Modulo; acao: Acao; ambito: Ambito }[], docs: PermissaoDoc[]) {
   await sql.begin(async (tx) => {
-    await tx`delete from permissoes where perfil_codigo = ${perfil}`;
+    // Quem vê: junta ou tira o perfil dos submenus visíveis que abrem uma página.
+    await tx`update menu_itens set atualizado_em = now(),
+                    perfis = case when id = any(${itensMenu}::uuid[]) then array_append(array_remove(perfis, ${perfil}), ${perfil}) else array_remove(perfis, ${perfil}) end
+              where pagina is not null and visivel`;
+    await tx`delete from permissoes where perfil_codigo = ${perfil} and modulo in ${tx([...MODULOS])}`;
     if (linhas.length) {
       await tx`insert into permissoes ${tx(linhas.map((l) => ({ perfil_codigo: perfil, ...l })), "perfil_codigo", "modulo", "acao", "ambito")}`;
+    }
+    if (docs.length) {
+      await tx`insert into permissoes_documentos ${tx(docs.map((d) => ({ perfil_codigo: perfil, ...d })), "perfil_codigo", "conf_documento_id", "ativo", "ver", "criar", "editar", "anular", "exportar")}
+               on conflict (perfil_codigo, conf_documento_id) do update set ativo = excluded.ativo, ver = excluded.ver, criar = excluded.criar,
+                 editar = excluded.editar, anular = excluded.anular, exportar = excluded.exportar`;
     }
   });
 }

@@ -3,23 +3,24 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { exigir } from "@/lib/auth";
+import { exigir, getSessao } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { registarEvento } from "@/lib/seguranca/registo";
 import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
-import { atualizarEmpresa, criarEmpresa, obterEmpresa } from "@/lib/dados/empresas";
+import { apagarTrabalhoMaisBD, guardarTrabalhoMaisBD } from "@/lib/dados/trabalhos-mais";
+import { atualizarEmpresa, criarEmpresa, obterEmpresa, podeNaEmpresa } from "@/lib/dados/empresas";
 import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, mudarAtivoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { guardarFicheiroDocumento, sharepointConfigurado, type DestinoDocumento } from "@/lib/dados/sharepoint";
 import { obterColaborador, podeAlterarFicha, preencherFichaBD } from "@/lib/dados/colaboradores";
 import { tipoFicheiroQas } from "@/lib/leitura-ficheiro";
 import { CAMPOS_LIDOS, MAX_BYTES_QAS, type CampoLido } from "@/lib/qas";
 import { normalizarLido } from "@/lib/ficha-lida";
-import { apagarRegisto, criarRegisto, criarRegistosObra, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
-import { CAMPOS_HORAS, ESTADOS_OBRA, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
+import { apagarRegisto, gravarFolhaObra, gravarRegisto, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
+import { CAMPOS_HORAS, ESTADOS_OBRA, ESTADOS_TM, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
 import { pastaOpc } from "@/lib/sharepoint";
-import { dataOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import { dataOpc, decimalOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
 async function limiteEscrita(colaboradorId: string): Promise<Resultado | null> {
@@ -127,6 +128,46 @@ export async function retirarSubempreiteiroAcao(_: Resultado, fd: FormData): Pro
   return { ok: "Retirado da obra." };
 }
 
+// ---------- Trabalhos a mais ----------
+
+const esquemaTM = z.object({
+  obra_id: uuid, id: uuidOpc, descricao: textoObrig(1000, "Descreva o trabalho a mais."),
+  valor: decimalOpc(-100_000_000, 100_000_000, 2, "Valor").refine((v) => v !== null && v !== 0, "Indique o valor.").transform((v) => v!),
+  data: dataOpc.refine((d) => d !== null, "Indique a data.").transform((d) => d!),
+  estado: enumDe(Object.keys(ESTADOS_TM) as [string, ...string[]], "por_aprovar"), data_aprovacao: dataOpc, notas: textoOpc(2000),
+});
+
+async function naObra(fd: FormData, fn: (obraId: string, eu: string) => Promise<string>): Promise<Resultado> {
+  const s = await exigir("obras", "editar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const id = uuid.safeParse(fd.get("obra_id"));
+  const o = id.success ? await obterObra(id.data) : null;
+  if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
+  let ok: string;
+  try {
+    ok = await fn(o.id, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  for (const c of [`/obras/${o.id}`, "/obras", "/custos", "/faturacao"]) revalidatePath(c);
+  return { ok };
+}
+
+export async function guardarTrabalhoMais(_: Resultado, fd: FormData): Promise<Resultado> {
+  const v = lerForm(esquemaTM, fd);
+  if (!v.ok) return { erro: v.erro };
+  const { obra_id: _o, id, ...d } = v.dados; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const data_aprovacao = d.estado === "aprovado" ? d.data_aprovacao ?? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" }) : null;
+  return naObra(fd, async (obra, eu) => { await guardarTrabalhoMaisBD(obra, id, { ...d, data_aprovacao }, eu); return "Trabalho a mais guardado."; });
+}
+
+export async function apagarTrabalhoMais(_: Resultado, fd: FormData): Promise<Resultado> {
+  const id = uuid.safeParse(fd.get("id"));
+  if (!id.success) return { erro: "Trabalho a mais inválido." };
+  return naObra(fd, async (obra) => { await apagarTrabalhoMaisBD(obra, id.data); return "Trabalho a mais apagado."; });
+}
+
 // ---------- Empresas ----------
 
 const esquemaEmpresa = z.object({
@@ -148,12 +189,16 @@ const esquemaEmpresa = z.object({
   .refine((e) => !e.e_subempreiteiro || e.nif, { message: "O NIF é obrigatório nos subempreiteiros." });
 
 export async function guardarEmpresa(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("empresas", fd.get("id") ? "editar" : "criar");
+  const s = await getSessao();
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaEmpresa, fd);
   if (!v.ok) return { erro: v.erro };
   const { id, ...dados } = v.dados;
+  const atual = id ? await obterEmpresa(id) : null;
+  if (id && !atual) return { erro: "Empresa não encontrada." };
+  // Conta o que a empresa já é e o que passa a ser: ninguém a tira nem a põe numa página que não pode alterar.
+  if ((atual && !podeNaEmpresa(s, atual, "editar")) || !podeNaEmpresa(s, dados, id ? "editar" : "criar")) return { erro: "Sem permissão para este tipo de empresa." };
   let novo: string;
   try {
     if (id) {
@@ -346,7 +391,7 @@ const esquemaTipo = z.object({
 });
 
 export async function guardarTipoDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("qas", "gerir");
+  const s = await exigir("tipos_documento", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaTipo, fd);
@@ -384,14 +429,15 @@ export async function lancarHoras(_: Resultado, fd: FormData): Promise<Resultado
   const v = lerForm(esquemaHoras, fd);
   if (!v.ok) return { erro: v.erro };
   const r = v.dados;
+  let alterou: boolean;
   try {
-    await criarRegisto(s, { ...r, obra_id: r.tipo === "obra" ? r.obra_id : null });
+    alterou = await gravarRegisto(s, { ...r, obra_id: r.tipo === "obra" ? r.obra_id : null });
   } catch (e) {
     return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Essa pessoa já tem horas nesse dia nessa obra.") };
   }
   revalidatePath("/horas", "layout");
   if (r.obra_id) revalidatePath(`/obras/${r.obra_id}`);
-  return { ok: `Horas registadas (${totalHoras(r).toLocaleString("pt-PT")} h).` };
+  return { ok: `${alterou ? "Registo alterado" : "Horas registadas"} (${totalHoras(r).toLocaleString("pt-PT")} h).` };
 }
 
 const dataHoras = z.preprocess(vazioNull, z.string({ error: "Indique a data." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."))
@@ -400,7 +446,7 @@ const dataHoras = z.preprocess(vazioNull, z.string({ error: "Indique a data." })
 
 /**
  * Folha diária da obra: horas normais, extra e noturnas de cada trabalhador num dia.
- * Os campos chegam como n_<id>, x_<id>, t_<id> (e e_<id> para a estadia); linhas a zero não se gravam.
+ * Os campos chegam como n_<id>, x_<id>, t_<id> (e e_<id> para a estadia). Quem já tinha horas (j_<id>) fica alterado, ou apagado se vier a zero.
  */
 export async function lancarFolhaObra(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("horas", "criar", "proprio");
@@ -411,12 +457,13 @@ export async function lancarFolhaObra(_: Resultado, fd: FormData): Promise<Resul
   const [normal, extra, noturna] = camposDoDia(base.dados.data);
   const ids = [...new Set([...fd.keys()].filter((k) => /^n_[0-9a-f-]{36}$/i.test(k)).map((k) => k.slice(2)))];
   const regs: NovoRegisto[] = [];
+  const apagar: string[] = [];
   for (const id of ids) {
     const h = [fd.get(`n_${id}`), fd.get(`x_${id}`), fd.get(`t_${id}`)].map((v) => horasCampo.safeParse(v));
     const erro = h.find((x) => !x.success);
     if (erro && !erro.success) return { erro: erro.error.issues[0].message };
     const [hn, hx, ht] = h.map((x) => (x.success ? x.data : 0));
-    if (hn + hx + ht === 0) continue;
+    if (hn + hx + ht === 0) { if (fd.get(`j_${id}`)) apagar.push(id); continue; }
     if (hn + hx + ht > 24) return { erro: "Mais de 24 horas no mesmo dia." };
     const zero = Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, 0])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], number>;
     regs.push({
@@ -425,16 +472,17 @@ export async function lancarFolhaObra(_: Resultado, fd: FormData): Promise<Resul
       estadia: fd.get(`e_${id}`) === "on", obs: base.dados.obs,
     });
   }
-  if (!regs.length) return { erro: "Indique as horas de pelo menos um trabalhador." };
+  if (!regs.length && !apagar.length) return { erro: "Indique as horas de pelo menos um trabalhador." };
+  let alterados: number;
   try {
-    await criarRegistosObra(s, base.dados.obra_id, regs);
+    alterados = await gravarFolhaObra(s, base.dados.obra_id, base.dados.data, regs, apagar);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
   revalidatePath("/horas", "layout");
   revalidatePath(`/obras/${base.dados.obra_id}`);
   const total = regs.reduce((t, r) => t + totalHoras(r), 0);
-  return { ok: `Horas registadas: ${regs.length} trabalhador${regs.length > 1 ? "es" : ""}, ${total.toLocaleString("pt-PT")} h.` };
+  return { ok: `Horas registadas: ${regs.length} trabalhador${regs.length === 1 ? "" : "es"}, ${total.toLocaleString("pt-PT")} h.${alterados ? ` Já tinham horas: ${alterados}.` : ""}${apagar.length ? ` Apagados: ${apagar.length}.` : ""}` };
 }
 
 export async function apagarHoras(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -457,7 +505,7 @@ const fator = z.preprocess(numero, z.number({ error: "Fator inválido." }).min(0
 const esquemaFatores = z.object(Object.fromEntries(CAMPOS_HORAS.map((c) => [c.campo, fator])) as Record<(typeof CAMPOS_HORAS)[number]["campo"], typeof fator>);
 
 export async function guardarFatores(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("custos", "gerir");
+  const s = await exigir("fatores_horas", "gerir");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaFatores, fd);

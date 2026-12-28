@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FATORES_PADRAO, camposDoDia, custoHoras, diasDoMes, diaSemana, estadoDocumento, mesValido, nifValido, semanasDoMes, totalHoras } from "@/lib/obras";
+import { FATORES_PADRAO, camposDoDia, custoHoras, diasDoMes, diaSemana, estadoDocumento, horasSeparadas, mesValido, nifValido, semanasDoMes, totalHoras } from "@/lib/obras";
 import { menuPara } from "@/lib/menu";
 import type { Permissoes } from "@/lib/permissoes";
 
@@ -16,6 +16,12 @@ describe("obras, documentos e horas", () => {
     expect(estadoDocumento("2027-01-19", hoje)).toBe("a_expirar");
     expect(estadoDocumento("2027-01-31", hoje)).toBe("ok");
     expect(estadoDocumento(null, hoje)).toBe("sem_validade");
+  });
+  it("horas em separado: normais + extra + noturnas, sem zeros no fim", () => {
+    expect(horasSeparadas([{ h_normal: 8, h_extra: 2, h_noturna: 1 }])).toBe("8 + 2 + 1");
+    expect(horasSeparadas([{ h_normal: 4 }, { h_normal: 4, h_noturna: 1.5 }])).toBe("8 + 0 + 1,5");
+    expect(horasSeparadas([{ h_sab: 5, h_sab_extra: 1 }])).toBe("5 + 1");
+    expect(horasSeparadas([{ h_normal: 8 }])).toBe("8");
   });
   it("soma as 9 colunas de horas e calcula o custo", () => {
     const h = { h_normal: 8, h_extra: 1.5, h_sab: 0 };
@@ -39,9 +45,9 @@ describe("obras, documentos e horas", () => {
     const m = menuPara({ colaborador: { id: "x" }, permissoes: p }).find((a) => a.id === "producao");
     expect(m?.itens.filter((i) => i.href).map((i) => i.rotulo)).toEqual(["As minhas obras", "Registo de Horas"]);
   });
-  it("clientes e empresas exigem empresas.ver a todos", () => {
+  it("clientes e empresas têm cada um a sua permissão", () => {
     const m = menuPara({ colaborador: { id: "x" }, permissoes: { "empresas.ver": "todos" } });
-    expect(m.flatMap((a) => a.itens.map((i) => i.href))).toEqual(["/clientes", "/empresas"]);
+    expect(m.flatMap((a) => a.itens.map((i) => i.href))).toEqual(["/empresas"]);
   });
 
   it("calendário: semanas de segunda a domingo e campos do dia", () => {

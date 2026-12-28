@@ -96,11 +96,22 @@ async function lancarUm(tx: TransactionSql, eu: Quem, r: NovoRegisto, fatores: F
     await tx`insert into obra_trabalhadores (obra_id, colaborador_id, criado_por) values (${obra.id}, ${r.colaborador_id}, ${euId})
              on conflict do nothing`;
   }
-  const [dup] = await tx`select 1 from registos_horas where data = ${r.data} and colaborador_id = ${r.colaborador_id}
-                           and ${obra ? tx`obra_id = ${obra.id}` : tx`obra_id is null`}`;
-  if (dup) throw new ErroApp(`${c.nome} já tem ${obra ? "horas nesse dia nesta obra" : "um registo nesse dia"}.`);
+  const [dup] = await tx<{ id: string; criado_por: string | null; custo_hora: number | null }[]>`
+    select id, criado_por, custo_hora::float8 as custo_hora from registos_horas where data = ${r.data} and colaborador_id = ${r.colaborador_id}
+       and ${obra ? tx`obra_id = ${obra.id}` : tx`obra_id is null`} for update`;
+  if (dup) {
+    if (!pode(eu, "horas", "editar", dup.criado_por)) {
+      throw new ErroApp(`${c.nome} já tem ${obra ? "horas nesse dia nesta obra" : "um registo nesse dia"}, lançadas por outra pessoa.`);
+    }
+    // Altera o que lá estava: mantém o valor/hora do lançamento e, sem observações novas, as que já tinha.
+    const { obs, ...resto } = r;
+    const custoHora = dup.custo_hora ?? c.custo_hora;
+    await tx`update registos_horas set ${tx({ ...resto, ...(obs ? { obs } : {}), custo_hora: custoHora, custo: r.tipo === "obra" ? custoHoras(r, custoHora, fatores) : null })} where id = ${dup.id}`;
+    return true;
+  }
   const custo = r.tipo === "obra" ? custoHoras(r, c.custo_hora, fatores) : null;
   await tx`insert into registos_horas ${tx({ ...r, custo_hora: c.custo_hora, custo, criado_por: euId })}`;
+  return false;
 }
 
 async function obraAberta(tx: TransactionSql, id: string | null): Promise<Obra | null> {
@@ -111,17 +122,27 @@ async function obraAberta(tx: TransactionSql, id: string | null): Promise<Obra |
   return o;
 }
 
-export async function criarRegisto(eu: Quem, r: NovoRegisto) {
+/** Lança o registo, ou altera o que já exista nesse dia. Devolve true se alterou. */
+export async function gravarRegisto(eu: Quem, r: NovoRegisto): Promise<boolean> {
   const fatores = await lerFatores();
-  await sql.begin(async (tx) => lancarUm(tx, eu, r, fatores, await obraAberta(tx, r.obra_id)));
+  return sql.begin(async (tx) => lancarUm(tx, eu, r, fatores, await obraAberta(tx, r.obra_id)));
 }
 
-/** Folha diária da obra: as horas de vários trabalhadores no mesmo dia, tudo ou nada. */
-export async function criarRegistosObra(eu: Quem, obraId: string, regs: NovoRegisto[]) {
+/** Folha diária da obra: as horas de vários trabalhadores no mesmo dia, tudo ou nada. `apagar`: quem tinha horas e ficou a zero. */
+export async function gravarFolhaObra(eu: Quem, obraId: string, data: string, regs: NovoRegisto[], apagar: string[]) {
   const fatores = await lerFatores();
-  await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     const obra = await obraAberta(tx, obraId);
-    for (const r of regs) await lancarUm(tx, eu, { ...r, obra_id: obraId, tipo: "obra" }, fatores, obra);
+    let alterados = 0;
+    for (const r of regs) if (await lancarUm(tx, eu, { ...r, obra_id: obraId, tipo: "obra" }, fatores, obra)) alterados++;
+    for (const id of apagar) {
+      const [r] = await tx<{ id: string; criado_por: string | null }[]>`
+        select id, criado_por from registos_horas where obra_id = ${obraId} and data = ${data} and colaborador_id = ${id} for update`;
+      if (!r) continue;
+      if (!pode(eu, "horas", "editar", r.criado_por)) throw new ErroApp("Só pode apagar os registos que lançou.");
+      await tx`delete from registos_horas where id = ${r.id}`;
+    }
+    return alterados;
   });
 }
 

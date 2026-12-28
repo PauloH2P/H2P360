@@ -12,7 +12,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
   const s = await exigir("frota", "ver", "proprio");
   const todas = podeTodos(s, "frota", "ver");
   const gerirMinha = pode(s, "frota", "editar", s.colaborador.id);
-  const verColaborador = podeTodos(s, "utilizadores", "ver");
+  const verColaborador = podeTodos(s, "trabalhadores", "ver");
   const sp = await searchParams;
   const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_VIATURA || sp.estado === "todas") ? sp.estado : "ativa";
   const soAlertas = sp.alertas === "1";

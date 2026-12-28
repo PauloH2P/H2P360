@@ -8,10 +8,10 @@ import { FormMorada } from "@/components/FormsCompras";
 
 export default async function MoradaPage({ params }: PageProps<"/moradas/[id]">) {
   const { id } = await params;
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("moradas", "ver");
   const m = await obterMorada(id);
   if (!m) notFound();
-  const editar = podeTodos(s, "encomendas", "editar");
+  const editar = podeTodos(s, "moradas", "editar");
   const obras = editar ? await listaObras() : [];
   return (
     <div className="space-y-4">

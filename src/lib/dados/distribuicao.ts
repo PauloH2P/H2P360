@@ -39,7 +39,7 @@ type Obra = { id: string; codigo: string; estado: string; diretor_obra_id: strin
 
 async function obraParaDistribuir(tx: TransactionSql, eu: Quem, id: string): Promise<Obra> {
   const [o] = await tx<Obra[]>`select id, codigo, estado, diretor_obra_id, encarregado_id from obras where id = ${id}`;
-  if (!o || !podeNaObra(eu, o, "editar")) throw new ErroApp("Sem permissão nesta obra.");
+  if (!o || !podeNaObra(eu, o, "editar", "distribuicao")) throw new ErroApp("Sem permissão nesta obra.");
   if (!["em_curso", "em_preparacao"].includes(o.estado)) throw new ErroApp(`A obra ${o.codigo} já não está ativa.`);
   return o;
 }
@@ -79,7 +79,7 @@ async function alocacoesEditaveis(tx: TransactionSql, eu: Quem, ids: string[]) {
     select d.id, d.data, d.obra_id, d.colaborador_id, d.empresa_id, o.diretor_obra_id, o.encarregado_id
       from distribuicao_obras d join obras o on o.id = d.obra_id where d.id in ${tx(ids)} for update of d`;
   if (r.length !== new Set(ids).size) throw new ErroApp("A distribuição mudou entretanto. Atualize a página.");
-  if (!r.every((x) => podeNaObra(eu, x, "editar"))) throw new ErroApp("Sem permissão nesta obra.");
+  if (!r.every((x) => podeNaObra(eu, x, "editar", "distribuicao"))) throw new ErroApp("Sem permissão nesta obra.");
   return r;
 }
 

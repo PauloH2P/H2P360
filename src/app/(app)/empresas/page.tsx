@@ -10,7 +10,7 @@ export default async function EmpresasPage({ searchParams }: PageProps<"/empresa
   const sp = await searchParams;
   const q = lerTexto(sp.q, 60);
   const inativas = sp.inativas === "1";
-  const verH2P = podeTodos(s, "utilizadores", "ver");
+  const verH2P = podeTodos(s, "trabalhadores", "ver");
   const verFrota = podeTodos(s, "frota", "ver");
   const verFerramentas = podeTodos(s, "equipamentos", "ver");
   const podeAfetar = pode(s, "obras", "editar");

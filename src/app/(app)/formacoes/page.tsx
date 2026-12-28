@@ -13,10 +13,10 @@ import { apagarFormacao, guardarFormacao } from "../qas-acoes";
 
 /** QAS > Formações: registo de formações com vários trabalhadores e as horas de cada um no ano. */
 export default async function FormacoesPage({ searchParams }: PageProps<"/formacoes">) {
-  const s = await exigir("qas", "ver");
+  const s = await exigir("formacoes", "ver");
   const sp = await searchParams;
   const ano = anoValido(sp.ano, Number(hojePt().slice(0, 4)));
-  const criar = podeTodos(s, "qas", "criar"), editar = podeTodos(s, "qas", "editar");
+  const criar = podeTodos(s, "formacoes", "criar"), editar = podeTodos(s, "formacoes", "editar");
   const idEditar = editar ? lerId(sp.editar) : undefined;
   const [empresas, todas, atual] = await Promise.all([empresasDeTrabalhadores(), formacoesDoAno(ano), idEditar ? obterFormacao(idEditar) : null]);
   const empresa = empresas.find((e) => e.id === sp.empresa);
