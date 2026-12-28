@@ -1,8 +1,8 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
-import { ambito, pode, type Acao, type Quem } from "@/lib/permissoes";
+import { ambitoTipoDoc, podeTipoDoc, tiposDocCom, type Acao, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
-import { NATUREZAS, SEGUINTE, linhasAImportar, moduloDe, origensDe, pendente, seriePara, type LinhaXls } from "@/lib/documentos";
+import { NATUREZAS, SEGUINTE, linhasAImportar, origensDe, pendente, seriePara, type LinhaXls } from "@/lib/documentos";
 import { ErroApp } from "./erros";
 import { trabalhosMais, valorComTM } from "./trabalhos-mais";
 import { eUuid } from "./colaboradores";
@@ -15,7 +15,7 @@ const hoje = () => new Date().toISOString().slice(0, 10);
 // ---------- Número ----------
 
 /** O que vem antes da barra: a obra (REQ TS002/0002) ou a série (GT 2026/0001), conforme o tipo. Recebe os nomes das tabelas na consulta. */
-const prefixo = (d: string, c: string, s: string) =>
+export const prefixo = (d: string, c: string, s: string) =>
   sql`case when ${sql(`${c}.numero_com_obra`)} then (select ox.codigo from obras ox where ox.id = ${sql(`${d}.obra_id`)}) else ${sql(`${s}.nome`)} end`;
 /** O mesmo que numeroDoc, em SQL. */
 export const numeroSql = (d: string, c: string, s: string) =>
@@ -62,6 +62,13 @@ export async function guardarTipoBD(id: string | null, d: DadosTipo, series: str
       await tx`delete from conf_documentos_series where conf_documento_id = ${tid}`;
     } else {
       [{ id: tid }] = await tx<{ id: string }[]>`insert into conf_documentos ${tx(d)} returning id`;
+      // Um tipo novo herda, em cada perfil, as permissões de outro tipo da mesma natureza. Sem nenhum, fica desligado (liga-se em Níveis de Acesso).
+      await tx`
+        insert into permissoes_documentos (perfil_codigo, conf_documento_id, ativo, ver, criar, editar, anular, exportar)
+        select distinct on (p.perfil_codigo) p.perfil_codigo, ${tid}::uuid, p.ativo, p.ver, p.criar, p.editar, p.anular, p.exportar
+          from permissoes_documentos p join conf_documentos c on c.id = p.conf_documento_id
+         where c.natureza = ${d.natureza} and p.perfil_codigo <> 'ADMIN'
+         order by p.perfil_codigo, c.ativo desc, c.ordem`;
     }
     if (series.length) await tx`insert into conf_documentos_series ${tx(series.map((serie_id) => ({ conf_documento_id: tid!, serie_id })))}`;
   });
@@ -72,16 +79,17 @@ export async function guardarTipoBD(id: string | null, d: DadosTipo, series: str
 /** Dono do documento para o âmbito "próprio": quem o criou, ou o responsável. */
 const donoDe = (eu: Quem, d: { criado_por: string | null; responsavel_id: string | null }) =>
   d.responsavel_id === eu.colaborador.id ? eu.colaborador.id : d.criado_por;
-export const podeDoc = (eu: Quem, d: { natureza: string; criado_por: string | null; responsavel_id: string | null }, acao: Acao) =>
-  pode(eu, moduloDe(d.natureza), acao, donoDe(eu, d));
+export const podeDoc = (eu: Quem, d: { tipo_id: string; criado_por: string | null; responsavel_id: string | null }, acao: Acao) =>
+  podeTipoDoc(eu, d.tipo_id, acao, donoDe(eu, d));
 
-/** Condição SQL: documentos que a pessoa pode ver (requisições pelo módulo Requisições, o resto por Encomendas). */
-function visiveis(eu: Quem) {
+/** Condição SQL: documentos que a pessoa pode ver (ou ver e exportar), tipo a tipo. */
+function visiveis(eu: Quem, acao: "ver" | "exportar" = "ver") {
   const me = eu.colaborador.id;
-  const cond = (a: string | null) =>
-    a === "todos" ? sql`true` : a === "proprio" ? sql`(d.criado_por = ${me} or d.responsavel_id = ${me})` : sql`false`;
-  return sql`((c.natureza = 'requisicao' and ${cond(ambito(eu, "requisicoes", "ver"))})
-           or (c.natureza <> 'requisicao' and ${cond(ambito(eu, "encomendas", "ver"))}))`;
+  const tipos = tiposDocCom(eu, "ver").filter((t) => ambitoTipoDoc(eu, t, acao));
+  const todos = tipos.filter((t) => ambitoTipoDoc(eu, t, "ver") === "todos" && ambitoTipoDoc(eu, t, acao) === "todos");
+  const proprios = tipos.filter((t) => !todos.includes(t));
+  return sql`(d.tipo_documento_id = any(${todos}::uuid[])
+           or (d.tipo_documento_id = any(${proprios}::uuid[]) and (d.criado_por = ${me} or d.responsavel_id = ${me})))`;
 }
 
 // ---------- Documentos ----------
@@ -94,6 +102,8 @@ export type DocLista = {
 };
 
 export type FiltroDocs = {
+  /** "exportar": só os documentos que a pessoa pode ver e exportar. */
+  acao?: "ver" | "exportar";
   id?: string; natureza?: string; tipoId?: string; obraId?: string; fornecedorId?: string; estado?: string; q?: string; soTiposAtivos?: boolean;
   de?: string; ate?: string; limite?: number;
 };
@@ -117,7 +127,7 @@ export function listarDocs(eu: Quem, f: FiltroDocs) {
       left join colaboradores a on a.id = d.criado_por
       left join colaboradores r on r.id = d.responsavel_id
       left join guias_transporte gt on gt.documento_id = d.id
-     where ${visiveis(eu)}
+     where ${visiveis(eu, f.acao)}
        ${f.id ? sql`and d.id = ${f.id}` : sql``}
        ${f.natureza ? sql`and c.natureza = ${f.natureza}` : sql``}
        ${f.soTiposAtivos ? sql`and c.ativo` : sql``}
@@ -297,7 +307,7 @@ async function criarDoc(tx: Tx, eu: Quem, d: DadosCabecalho, linhas: DadosLinha[
   if (!tipo.ativo) throw new ErroApp("Este tipo de documento está inativo.");
   const [s] = await tx<{ ativo: boolean }[]>`select ativo from series where id = ${d.serie_id}`;
   if (!s?.ativo) throw new ErroApp("Esta série está inativa.");
-  if (!pode(eu, moduloDe(tipo.natureza), "criar")) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
+  if (!podeTipoDoc(eu, tipo.id, "criar")) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
   // Número sequencial por tipo e série, ou só por tipo quando leva a obra; o lock evita números repetidos com dois pedidos ao mesmo tempo.
   await tx`select pg_advisory_xact_lock(hashtext(${"doc:" + tipo.id + (tipo.numero_com_obra ? "" : ":" + d.serie_id)}))`;
   const [{ n }] = await tx<{ n: number }[]>`select coalesce(max(numero), 0)::int + 1 as n from documentos where tipo_documento_id = ${tipo.id} ${tipo.numero_com_obra ? tx`` : tx`and serie_id = ${d.serie_id}`}`;
@@ -346,7 +356,7 @@ async function exigirDoc(tx: Tx, eu: Quem, id: string, acao: Acao = "editar", ab
            d.data, d.tipo_documento_id, d.serie_id
       from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id} for update of d`;
   if (!d) throw new ErroApp("Documento não encontrado.");
-  if (!podeDoc(eu, d, acao)) throw new ErroApp("Não tem permissão para alterar este documento.");
+  if (!podeDoc(eu, { ...d, tipo_id: d.tipo_documento_id }, acao)) throw new ErroApp("Não tem permissão para alterar este documento.");
   if (aberto && d.estado !== "aberto") throw new ErroApp(d.estado === "fechado" ? "O documento está fechado." : "O documento está anulado.");
   return d;
 }
@@ -464,8 +474,8 @@ async function importarLinhas(tx: Tx, eu: Quem, docId: string, escolhas: Map<str
 export async function transformarDocBD(eu: Quem, id: string, fornecedorId: string | null): Promise<string> {
   return sql.begin(async (tx) => {
     const [o] = await tx<{ estado: string; natureza: string; obra_id: string; fornecedor_id: string | null; morada_descarga_id: string | null; responsavel_id: string | null;
-      criado_por: string | null; observacoes: string | null }[]>`
-      select d.estado, c.natureza, d.obra_id, d.fornecedor_id, d.morada_descarga_id, d.responsavel_id, d.criado_por, d.observacoes
+      criado_por: string | null; observacoes: string | null; tipo_id: string }[]>`
+      select d.tipo_documento_id as tipo_id, d.estado, c.natureza, d.obra_id, d.fornecedor_id, d.morada_descarga_id, d.responsavel_id, d.criado_por, d.observacoes
         from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id} for update of d`;
     if (!o || !podeDoc(eu, o, "ver")) throw new ErroApp("Documento não encontrado.");
     const para = SEGUINTE[o.natureza];
@@ -476,8 +486,10 @@ export async function transformarDocBD(eu: Quem, id: string, fornecedorId: strin
         from documentos_linhas l join documentos_linhas_estado e on e.linha_id = l.id where l.documento_id = ${id} order by l.ordem`;
     const escolhas = new Map(linhas.map((l) => [l.id, pendente(l.quantidade, l.feita)] as const).filter(([, q]) => q > 0));
     if (!escolhas.size) throw new ErroApp("Já não há quantidades pendentes neste documento.");
-    const [tipo] = await tx<{ id: string }[]>`select id from conf_documentos where natureza = ${para} and ativo order by ordem limit 1`;
-    if (!tipo) throw new ErroApp(`Não há nenhum tipo de documento «${NATUREZAS[para]}» ativo em Conf. Documentos.`);
+    const tipos = await tx<{ id: string }[]>`select id from conf_documentos where natureza = ${para} and ativo order by ordem, nome`;
+    if (!tipos.length) throw new ErroApp(`Não há nenhum tipo de documento «${NATUREZAS[para]}» ativo em Conf. Documentos.`);
+    const tipo = tipos.find((t) => podeTipoDoc(eu, t.id, "criar"));
+    if (!tipo) throw new ErroApp("Não tem permissão para criar este tipo de documento.");
     const series = await tx<Serie[]>`select s.* from series s join conf_documentos_series cs on cs.serie_id = s.id where cs.conf_documento_id = ${tipo.id} order by s.nome desc`;
     const data = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
     const serie = seriePara([...series], data);
@@ -572,7 +584,7 @@ export async function duplicarDocBD(eu: Quem, id: string): Promise<string> {
     select d.tipo_documento_id, d.serie_id, d.obra_id, d.cliente_id, d.fornecedor_id, d.morada_descarga_id, d.responsavel_id, d.observacoes,
            d.criado_por, c.natureza
       from documentos d join conf_documentos c on c.id = d.tipo_documento_id where d.id = ${id}`;
-  if (!o || !podeDoc(eu, o, "ver")) throw new ErroApp("Documento não encontrado.");
+  if (!o || !podeDoc(eu, { ...o, tipo_id: o.tipo_documento_id }, "ver")) throw new ErroApp("Documento não encontrado.");
   const cab: DadosCabecalho = {
     tipo_documento_id: o.tipo_documento_id, serie_id: o.serie_id, obra_id: o.obra_id, cliente_id: o.cliente_id, fornecedor_id: o.fornecedor_id,
     morada_descarga_id: o.morada_descarga_id, responsavel_id: o.responsavel_id, observacoes: o.observacoes, data: null,

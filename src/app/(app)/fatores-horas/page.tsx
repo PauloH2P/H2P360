@@ -3,7 +3,7 @@ import { lerFatores } from "@/lib/dados/horas";
 import { FormFatores } from "@/components/FormsObras";
 
 export default async function FatoresHoras() {
-  await exigir("custos", "gerir");
+  await exigir("fatores_horas", "gerir");
   const fatores = await lerFatores();
   return (
     <div className="space-y-4">

@@ -3,8 +3,8 @@ import { exigir } from "@/lib/auth";
 import { FormEmpresa } from "@/components/FormsObras";
 
 export default async function NovaEmpresa({ searchParams }: PageProps<"/empresas/nova">) {
-  await exigir("empresas", "criar");
   const sub = (await searchParams).tipo === "subempreiteiro";
+  await exigir(sub ? "empresas" : "clientes", "criar");
   return (
     <div className="space-y-4">
       <Link href={sub ? "/empresas" : "/clientes"} className="text-sm text-brand-ink hover:underline">← {sub ? "Empresas" : "Clientes e donos de obra"}</Link>

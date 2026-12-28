@@ -7,12 +7,12 @@ import { FormFamilia } from "@/components/FormsCompras";
 
 /** PRODUÇÃO > Famílias: agrupam os artigos, os mapas comparativos e os pedidos de cotação aos fornecedores. */
 export default async function FamiliasPage({ searchParams }: PageProps<"/familias">) {
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("familias", "ver");
   const sp = await searchParams;
   const estado = lerEstado(sp.estado);
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100).toLowerCase() : "";
   const familias = (await listarFamilias(estado)).filter((f) => !q || f.codigo.toLowerCase().includes(q) || f.nome.toLowerCase().includes(q));
-  const editar = podeTodos(s, "encomendas", "editar");
+  const editar = podeTodos(s, "familias", "editar");
   const href = (e: string) => `/familias?${new URLSearchParams(Object.entries({ estado: e === "ativos" ? "" : e, q }).filter(([, v]) => v))}`;
   return (
     <div className="space-y-4">

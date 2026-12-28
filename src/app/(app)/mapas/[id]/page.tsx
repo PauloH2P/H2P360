@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exigir } from "@/lib/auth";
-import { podeTodos } from "@/lib/permissoes";
+import { podeAlgumDoc, podeTodos } from "@/lib/permissoes";
 import { fornecedoresParaMapa, linhasMapa, obterMapa, propostasMapa } from "@/lib/dados/mapas";
 import { TIPOS_MAPA, diferenca } from "@/lib/fluxo";
 import { euro } from "@/lib/obras";
@@ -116,7 +116,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
       {!aberto && (
         <section className="cartao flex flex-wrap items-start gap-4">
           {m.encomenda_id && <Link href={`/documentos-emitidos/${m.encomenda_id}`} className="btn-sec">Ver encomenda</Link>}
-          {!m.encomenda_id && podeTodos(s, "encomendas", "criar") && <FormAcao acao={encomendarMapa} botao="Criar encomenda" className="grid gap-2"><input type="hidden" name="mapa_id" value={id} /></FormAcao>}
+          {!m.encomenda_id && podeAlgumDoc(s, "criar") && <FormAcao acao={encomendarMapa} botao="Criar encomenda" className="grid gap-2"><input type="hidden" name="mapa_id" value={id} /></FormAcao>}
           {aprovar && <FormAcao acao={anularAdjudicacao} botao="Anular adjudicação" sec confirmar="O mapa volta a ficar por adjudicar." className="grid gap-2"><input type="hidden" name="mapa_id" value={id} /></FormAcao>}
         </section>
       )}

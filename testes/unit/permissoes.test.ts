@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarPermissoes, pode, podeTodos, type Quem } from "@/lib/permissoes";
+import { montarPermissoes, permissoesAdmin, pode, podeAlgumDoc, podeTipoDoc, podeTodos, tiposDocCom, type Quem } from "@/lib/permissoes";
 
 const eu = "11111111-1111-1111-1111-111111111111";
 const outro = "22222222-2222-2222-2222-222222222222";
@@ -31,6 +31,18 @@ describe("permissões", () => {
     expect(pode(encarregado, "frota", "ver")).toBe(true);
     expect(pode(encarregado, "frota", "editar")).toBe(false);
     expect(pode(encarregado, "utilizadores", "gerir")).toBe(false);
+  });
+
+  it("documentos: cada tipo tem as suas permissões", () => {
+    const [req, enc] = ["33333333-3333-3333-3333-333333333333", "44444444-4444-4444-4444-444444444444"];
+    const q = quem([{ modulo: `doc:${req}`, acao: "ver", ambito: "proprio" }, { modulo: `doc:${req}`, acao: "criar", ambito: "todos" }, { modulo: `doc:${enc}`, acao: "ver", ambito: "todos" }]);
+    expect(podeTipoDoc(q, req, "ver", eu)).toBe(true);
+    expect(podeTipoDoc(q, req, "ver", outro)).toBe(false);
+    expect(podeTipoDoc(q, enc, "ver", outro)).toBe(true);
+    expect(podeTipoDoc(q, enc, "criar")).toBe(false);
+    expect(tiposDocCom(q, "ver")).toEqual([req, enc]);
+    expect(podeAlgumDoc(q, "exportar")).toBe(false);
+    expect(podeTipoDoc({ ...q, permissoes: permissoesAdmin([enc]) }, enc, "anular", outro)).toBe(true);
   });
 
   it("ignora módulos, ações e âmbitos desconhecidos", () => {

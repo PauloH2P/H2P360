@@ -14,13 +14,25 @@ export type DadosImpressao = {
 
 const CHAVES = ["impressao_email", "impressao_capital", "impressao_alvara", "impressao_certificacoes", "impressao_email_faturas"] as const satisfies readonly ChaveConfig[];
 
+type DadosEmpresa = Omit<DadosImpressao, "entidade" | "responsavel_telefone" | "requisicoes">;
+/** Dados da H2P que aparecem em todas as folhas impressas. */
+export async function dadosEmpresa(): Promise<DadosEmpresa> {
+  const [[e], cfg] = await Promise.all([
+    sql<EmpresaImpressao[]>`select nome, nif, morada, codigo_postal, localidade from empresas where e_propria`,
+    sql<{ chave: string; valor: string | null }[]>`select chave, valor from configuracoes where chave in ${sql([...CHAVES])}`,
+  ]);
+  const ler = (k: (typeof CHAVES)[number]) => cfg.find((c) => c.chave === k)?.valor || CONFIGURACOES[k].padrao;
+  return {
+    empresa: empresaImpressao(e ?? null), email: ler("impressao_email"), capital: ler("impressao_capital"), alvara: ler("impressao_alvara"),
+    certificacoes: ler("impressao_certificacoes"), emailFaturas: ler("impressao_email_faturas"),
+  };
+}
+
 /** O que a folha precisa além do documento, já verificado com obterDoc. */
 export async function dadosImpressao(documentoId: string): Promise<DadosImpressao> {
-  const [[r], cfg] = await Promise.all([
-    sql<(Pick<DadosImpressao, "entidade" | "responsavel_telefone" | "requisicoes"> & { empresa: EmpresaImpressao | null })[]>`
-      select (select json_build_object('nome', e.nome, 'nif', e.nif, 'morada', e.morada, 'codigo_postal', e.codigo_postal, 'localidade', e.localidade)
-                from empresas e where e.e_propria) as empresa,
-             case when p.id is not null then json_build_object('codigo', p.codigo_erp, 'nome', p.nome, 'nif', p.nif, 'morada', p.morada, 'codigo_postal', p.codigo_postal, 'localidade', p.localidade)
+  const [[r], empresa] = await Promise.all([
+    sql<Pick<DadosImpressao, "entidade" | "responsavel_telefone" | "requisicoes">[]>`
+      select case when p.id is not null then json_build_object('codigo', p.codigo_erp, 'nome', p.nome, 'nif', p.nif, 'morada', p.morada, 'codigo_postal', p.codigo_postal, 'localidade', p.localidade)
                   when cl.id is not null then json_build_object('codigo', null, 'nome', cl.nome, 'nif', cl.nif, 'morada', cl.morada, 'codigo_postal', cl.codigo_postal, 'localidade', cl.localidade)
              end as entidade,
              c.telefone as responsavel_telefone,
@@ -33,12 +45,7 @@ export async function dadosImpressao(documentoId: string): Promise<DadosImpressa
         left join fornecedores p on p.id = d.fornecedor_id left join empresas cl on cl.id = d.cliente_id
         left join colaboradores c on c.id = d.responsavel_id
        where d.id = ${documentoId}`,
-    sql<{ chave: string; valor: string | null }[]>`select chave, valor from configuracoes where chave in ${sql([...CHAVES])}`,
+    dadosEmpresa(),
   ]);
-  const ler = (k: (typeof CHAVES)[number]) => cfg.find((c) => c.chave === k)?.valor || CONFIGURACOES[k].padrao;
-  return {
-    entidade: r.entidade, responsavel_telefone: r.responsavel_telefone, requisicoes: r.requisicoes, empresa: empresaImpressao(r.empresa),
-    email: ler("impressao_email"), capital: ler("impressao_capital"), alvara: ler("impressao_alvara"),
-    certificacoes: ler("impressao_certificacoes"), emailFaturas: ler("impressao_email_faturas"),
-  };
+  return { ...empresa, ...r };
 }

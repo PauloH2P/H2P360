@@ -14,19 +14,20 @@ import {
 } from "@/lib/dados/mapas";
 import { arquivarProposta, atualizarExcelMapas } from "@/lib/dados/excel-obra";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
-import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
 import { guardarPastaObraBD, obterObra, podeNaObra } from "@/lib/dados/obras";
-import { copiarPastaModelo, listarPastas, prepararPastaObra, type PastaPreparada } from "@/lib/dados/sharepoint";
+import { copiarPastaModelo, darNomeAoProcesso, guardarTexto, listarPastas, prepararPastaObra, prepararPastaOrcamento, type PastaPreparada } from "@/lib/dados/sharepoint";
 import { identificarBD } from "@/lib/dados/qr";
 import { ESTADOS_ORCAMENTO, MAX_LINHAS_MAPA, TIPOS_DOC_BOBINE, TIPOS_MAPA, lerCodigoQr, lerLinhasMapa } from "@/lib/fluxo";
 import { lerComprasHistorico } from "@/lib/compras-historico";
 import { importarHistoricoBD } from "@/lib/dados/compras-historico";
+import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { FICHEIRO_RESUMO, PASTA_CONSULTA, nomePastaOrcamento, resumoPedido, type DadosResumo } from "@/lib/pedido-orcamento";
 import { pastaOpc } from "@/lib/sharepoint";
 import { MAX_BYTES_XLS, encontrarEntidade, lerLinhasXls } from "@/lib/documentos";
 import { ficheiroDeLeitura, folhaTexto, lerFolha, tipoFicheiro } from "@/lib/leitura-ficheiro";
 import { leituraConfigurada, lerPropostaIA } from "@/lib/leitura-ia";
 import { casarPrecos } from "@/lib/propostas";
-import { dataOpc, decimalOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
+import { dataOpc, decimalOpc, emailOpc, enumDe, lerForm, textoObrig, textoOpc, uuid, uuidOpc } from "@/lib/validacao";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -64,14 +65,62 @@ const camposOrcamento = {
   nome: textoObrig(200, "Indique o nome da empreitada."),
   cliente_id: z.preprocess(vazio, z.guid("Escolha quem pediu o orçamento.")),
   pedido_por: textoOpc(100), data_pedido: data, data_limite: dataOpc, responsavel_id: uuidOpc, pasta_sharepoint: pastaOpc, notas: textoOpc(4000),
+  local_obra: textoOpc(300), tipo_obra: textoOpc(100), contacto_email: emailOpc, contacto_telefone: textoOpc(40),
 };
 
-export async function criarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
+export type OrcamentoCriado = { erro: string } | { id: string; pasta: string | null; aviso: string | null };
+
+/** Copia o modelo, dá o nome ao Excel do processo e escreve o resumo. Uma falha aqui é um aviso: o orçamento já existe. */
+async function encherPastaOrcamento(p: Awaited<ReturnType<typeof prepararPastaOrcamento>>, d: DadosResumo): Promise<string | null> {
+  try {
+    if (!(await copiarPastaModelo(p))) return "O SharePoint ainda está a copiar a pasta. O Resumo do Pedido não foi criado.";
+  } catch (e) {
+    console.error("[sharepoint] pasta do orçamento não criada:", e instanceof Error ? e.message : "erro");
+    return "A pasta não foi criada no SharePoint. Pode criá-la mais tarde, no link «pasta» da ficha do orçamento.";
+  }
+  const r = await Promise.allSettled([darNomeAoProcesso(p), guardarTexto(`${p.caminho}/${PASTA_CONSULTA}/${FICHEIRO_RESUMO}`, resumoPedido(d))]);
+  const falhou = [r[0].status === "rejected" && "dar o nome ao Excel de 02_Processo", r[1].status === "rejected" && "criar o Resumo do Pedido"].filter(Boolean);
+  return falhou.length ? `A pasta foi criada, mas não consegui ${falhou.join(" nem ")}.` : null;
+}
+
+/** Cria o orçamento e, se pedido, a pasta no SharePoint. Os ficheiros seguem depois, por partes (orcamentos/[id]/ficheiros). */
+export async function criarOrcamento(fd: FormData): Promise<OrcamentoCriado> {
   const s = await exigir("comercial", "criar");
-  let id = "";
-  const r = await correr(s.colaborador.id, z.object(camposOrcamento), fd, async (d) => { id = await criarOrcamentoBD(d, s.colaborador.id); return "Orçamento criado."; }, "/orcamentos");
-  if (r.erro) return { erro: r.erro.replace("registo com esse valor", "orçamento com esse número") };
-  redirect(`/orcamentos/${id}`);
+  const lim = await limite(s.colaborador.id);
+  if (lim) return { erro: lim.erro! };
+  const v = lerForm(z.object({
+    ...camposOrcamento, cliente_id: uuidOpc, cliente_novo: textoOpc(200), criar_pasta: z.preprocess((x) => x === "sim", z.boolean()),
+  }), fd);
+  if (!v.ok) return { erro: v.erro };
+  const { cliente_novo, criar_pasta, ...d } = v.dados;
+  if (cliente_novo && !podeTodos(s, "empresas", "criar")) return { erro: "Não tem permissão para criar clientes. Escolha um da lista." };
+  if (!cliente_novo && !d.cliente_id) return { erro: "Escolha quem pediu o orçamento." };
+  try {
+    const responsavel = d.responsavel_id ? (await listaColaboradores()).find((c) => c.id === d.responsavel_id)?.nome ?? null : null;
+    const pasta = criar_pasta ? await prepararPastaOrcamento(d.numero, nomePastaOrcamento(d.numero, d.nome, responsavel)) : null;
+    const id = await criarOrcamentoBD(pasta ? { ...d, pasta_sharepoint: null } : d, cliente_novo, s.colaborador.id);
+    const aviso = pasta ? await encherPastaOrcamento(pasta, { ...d, cliente: (await obterOrcamento(id))!.cliente }) : null;
+    revalidatePath("/orcamentos", "layout");
+    return { id, pasta: pasta?.nome ?? null, aviso };
+  } catch (e) {
+    return { erro: mensagemErro(e).replace("registo com esse valor", "orçamento com esse número") };
+  }
+}
+
+/** Cria a pasta de um orçamento que ainda não a tem. */
+export async function criarPastaOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("comercial", "editar");
+  let destino = "";
+  const r = await correr(s.colaborador.id, z.object({ id: uuid }), fd, async ({ id }) => {
+    const o = await obterOrcamento(id);
+    if (!o) throw new ErroApp("Orçamento não encontrado.");
+    destino = `/orcamentos/${id}`;
+    const aviso = await encherPastaOrcamento(await prepararPastaOrcamento(o.numero, nomePastaOrcamento(o.numero, o.nome, o.responsavel)), o);
+    if (aviso) throw new ErroApp(aviso);
+    return "Pasta criada.";
+  }, "/orcamentos");
+  if (r?.erro || !destino) return r;
+  redirect(destino);
 }
 
 export async function guardarOrcamento(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -154,14 +203,14 @@ export async function adjudicarOrcamento(_: Resultado, fd: FormData): Promise<Re
 // ---------- Propostas de fornecedores ----------
 
 export async function pedirProposta(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("comercial", "criar");
+  const s = await exigir("propostas", "criar");
   return correr(s.colaborador.id, z.object({
     fornecedor_id: z.preprocess(vazio, z.guid("Escolha o fornecedor.")), orcamento_id: z.preprocess(vazio, z.guid("Escolha o orçamento.")), familia_codigo: familiaOpc, data_pedido: data,
   }), fd, async (d) => { await criarPropostaBD(d, s.colaborador.id); return "Pedido registado."; }, "/propostas", "/orcamentos");
 }
 
 export async function receberProposta(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("comercial", "editar");
+  const s = await exigir("propostas", "editar");
   return correr(s.colaborador.id, z.object({ id: uuid, data_rececao: dataOpc, valor, link, notas: textoOpc(2000) }), fd,
     async ({ id, ...d }) => { await receberPropostaBD(id, d); return "Proposta guardada."; }, "/propostas", "/orcamentos");
 }
@@ -218,7 +267,7 @@ async function folhasExcel(f: unknown): Promise<unknown[][][]> {
 
 /** Histórico do ficheiro COMPRAS: substitui o que tinha sido importado antes. Só para quem gere utilizadores. */
 export async function importarHistorico(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("utilizadores", "gerir");
+  const s = await exigir("compras", "gerir");
   return correr(s.colaborador.id, z.object({ ficheiro: z.unknown() }), fd, async (d) => {
     const { ErroApp } = await import("@/lib/dados/erros");
     const l = (await folhasExcel(d.ficheiro)).map(lerComprasHistorico).find((x) => x !== null);
@@ -429,26 +478,6 @@ export async function devolverBobine(_: Resultado, fd: FormData): Promise<Result
   const s = await exigir("bobines", "editar", "proprio");
   return correr(s.colaborador.id, z.object({ id: uuid, data, doc_saida: textoOpc(50) }), fd,
     async (d) => { await devolverBobineBD(s, d.id, d.data, d.doc_saida); return "Devolução registada."; }, "/bobines");
-}
-
-// ---------- Autos (faturação) ----------
-
-export async function guardarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("autos", fd.get("id") ? "editar" : "criar");
-  const r = await correr(s.colaborador.id, z.object({
-    id: uuidOpc, obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")),
-    numero: decimalOpc(1, 999, 0, "N.º do auto").refine((n) => n !== null, "Indique o n.º do auto.").transform((n) => n!),
-    mes: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Indique o mês do auto (AAAA-MM).").transform((m) => `${m}-01`),
-    valor_enviado: valor.refine((v) => v !== null, "Indique o valor enviado.").transform((v) => v!), data_envio: dataOpc,
-    valor_aprovado: valor, data_aprovacao: dataOpc, n_fatura: textoOpc(50), notas: textoOpc(1000),
-  }).refine((a) => (a.valor_aprovado === null) === (a.data_aprovacao === null), "Indique o valor aprovado e a data de aprovação em conjunto."), fd,
-  async ({ id, ...d }) => { await guardarAutoBD(id, d, s.colaborador.id); return "Auto guardado."; }, "/faturacao", "/analise", "/obras");
-  return r.erro ? { erro: r.erro.replace("registo com esse valor", "auto com esse número nesta obra") } : r;
-}
-
-export async function apagarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("autos", "anular");
-  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { await apagarAutoBD(d.id); return "Auto apagado."; }, "/faturacao", "/analise", "/obras");
 }
 
 // ---------- QR code ----------

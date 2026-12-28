@@ -12,7 +12,7 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
   const todas = podeTodos(s, "equipamentos", "ver");
   const podeMoverTodas = podeTodos(s, "equipamentos", "editar");
   const podeMoverMinhas = pode(s, "equipamentos", "editar", s.colaborador.id);
-  const verColaborador = podeTodos(s, "utilizadores", "ver");
+  const verColaborador = podeTodos(s, "trabalhadores", "ver");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const categoria = typeof sp.categoria === "string" ? sp.categoria.slice(0, 100) : "";

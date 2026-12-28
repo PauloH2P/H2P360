@@ -31,7 +31,7 @@ export function indicadoresPermitidos(q: Quem): Indicador[] {
     documentos_expirados: pode(q, "qas", "ver"),
     documentos_a_expirar: pode(q, "qas", "ver"),
     horas_mes: pode(q, "horas", "ver"),
-    colaboradores: podeTodos(q, "utilizadores", "ver"),
+    colaboradores: podeTodos(q, "trabalhadores", "ver"),
     falhas_login: podeTodos(q, "seguranca", "ver"),
     sessoes: podeTodos(q, "seguranca", "ver"),
   };

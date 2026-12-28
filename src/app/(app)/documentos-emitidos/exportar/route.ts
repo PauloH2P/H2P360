@@ -1,4 +1,5 @@
-import { exigir } from "@/lib/auth";
+import { getSessao } from "@/lib/auth";
+import { podeAlgumDoc } from "@/lib/permissoes";
 import { listarDocs } from "@/lib/dados/docs";
 import { ESTADOS_DOC, eNatureza, numeroDoc } from "@/lib/documentos";
 
@@ -12,11 +13,13 @@ const cel = (v: unknown) => {
 };
 
 export async function GET(req: Request) {
-  const s = await exigir("encomendas", "exportar", "proprio");
+  const s = await getSessao();
+  if (!podeAlgumDoc(s, "exportar")) return new Response("Sem permissão.", { status: 403 });
   const p = new URL(req.url).searchParams;
   const estado = p.get("estado");
   const natureza = p.get("natureza");
   const lista = await listarDocs(s, {
+    acao: "exportar",
     natureza: eNatureza(natureza) ? natureza : undefined, tipoId: id(p.get("tipo")), obraId: id(p.get("obra")), de: data(p.get("de")), ate: data(p.get("ate")),
     estado: estado && estado in ESTADOS_DOC ? estado : undefined, q: p.get("q")?.slice(0, 100) || undefined, limite: 5000,
   });

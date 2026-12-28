@@ -6,7 +6,7 @@ import http from "node:http";
 const SITE = "https://h2plusenergy.sharepoint.com/sites/GESTAO/Documentos%20Partilhados";
 const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA", "2_PRODUCAO/2.1_IE/IE117 - SPARK", "2_PRODUCAO/2.2_AVAC", "3_PRIVADO",
   "1_COMERCIAL/1.1 - ORÇAMENTOS", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P950 - M - ORÇ - Hotel", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P951 - D - ORÇ - A", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P951- R - ORÇ - B",
-  "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250/H2P120 - H - ORÇ - Antigo",
+  "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P99999 - ORÇ - XXXXXX", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P99999 - ORÇ - XXXXXX/01_ConsultasClientes", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P99999 - ORÇ - XXXXXX/02_Processo", "1_COMERCIAL/1.1 - ORÇAMENTOS/H2P_1-250/H2P120 - H - ORÇ - Antigo",
   "3_QAS/3.5_OBRAS", "3_QAS/3.5_OBRAS/1_Fechadas", "3_QAS/3.5_OBRAS/1_Fechadas/IE40_Loja", "3_QAS/3.7_VIATURAS", "3_QAS/3.7_VIATURAS/01 - KANGOO_AA-00-BB", "3_QAS/3.8_EQUIPAMENTOS",
   "2_PRODUCAO/2.1_IE/IE040 - LOJA",
   "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS/41_MAPAS COMPARATIVOS", "2_PRODUCAO/2.1_IE/IE117 - SPARK/04_COMPRAS/41_MAPAS COMPARATIVOS/ca",
@@ -14,6 +14,9 @@ const pastas = new Set(["2_PRODUCAO", "2_PRODUCAO/2.1_IE", "2_PRODUCAO/2.1_IE/IE
   "3_QAS", "3_QAS/3.4_SUBEMPREITEIROS", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores", "3_QAS/3.4_SUBEMPREITEIROS/Volt_Norte/Trabalhadores/Lucas_Metzner",
   "3_QAS/3.2_RH", "3_QAS/3.2_RH/322_TRABALHADORES", "3_QAS/3.2_RH/322_TRABALHADORES/H2P", "3_QAS/3.2_RH/322_TRABALHADORES/H2P/026_Colab_Teste"]);
 const ficheiros = [];
+// Ficheiros do modelo de orçamento e das suas cópias.
+const modelo = new Set(["1_COMERCIAL/1.1 - ORÇAMENTOS/H2P99999 - ORÇ - XXXXXX/02_Processo/H2P-XXX-ORÇ - XXXXX.xlsx"]);
+const envios = [];
 const copias = [];
 let modo = "";
 const id = (c) => Buffer.from(c).toString("base64url");
@@ -25,7 +28,7 @@ http.createServer((req, res) => {
     const bruto = Buffer.concat(partesB), b = bruto.toString();
     const u = new URL(req.url, "http://localhost:4011"), p = decodeURIComponent(u.pathname);
     const r = (s, d, h = {}) => { res.writeHead(s, { "content-type": "application/json", ...h }); res.end(JSON.stringify(d)); };
-    if (p === "/estado") return r(200, { pastas: [...pastas], copias, ficheiros });
+    if (p === "/estado") return r(200, { pastas: [...pastas], copias, ficheiros, modelo: [...modelo] });
     if (p === "/editar") {
       const { caminho } = JSON.parse(b), f = ficheiros.find((x) => x.caminho === caminho);
       if (f) f.pessoa = true; else ficheiros.push({ caminho, tipo: "", bytes: 0, conteudo: "", versoes: 1, pessoa: true });
@@ -42,17 +45,37 @@ http.createServer((req, res) => {
       if (req.headers.authorization) return r(400, { error: { code: "tokenEnviado" } });
       if (c.modo === "falha") return r(200, { status: "failed", error: { code: "generalException" } });
       if (++c.consultas < 2) return r(202, { status: "inProgress", percentageComplete: 30 });
-      pastas.add(c.caminho); return r(202, { status: "completed", percentageComplete: 100, resourceId: id(c.caminho) });
+      pastas.add(c.caminho);
+      for (const l of [pastas, modelo]) for (const x of [...l]) if (x.startsWith(`${c.de}/`)) l.add(c.caminho + x.slice(c.de.length));
+      return r(202, { status: "completed", percentageComplete: 100, resourceId: id(c.caminho) });
+    }
+    // Envio por partes: sem token, por ordem e com o tamanho anunciado.
+    const e = p.match(/^\/envio\/(\d+)$/);
+    if (e) {
+      const x = envios[e[1]], [, de, ate, total] = (req.headers["content-range"] ?? "").match(/^bytes (\d+)-(\d+)\/(\d+)$/)?.map(Number) ?? [];
+      if (modo === "recusa") { modo = ""; return r(503, {}); }
+      if (req.headers.authorization || de !== x.bytes || ate - de + 1 !== bruto.length || (ate + 1 < total && bruto.length % 327680)) return r(400, { error: { code: "invalidRange" } });
+      x.bytes += bruto.length; x.partes++;
+      if (x.bytes < total) return r(202, { nextExpectedRanges: [`${x.bytes}-`] });
+      ficheiros.push({ caminho: x.caminho, bytes: x.bytes, partes: x.partes }); return r(201, {});
     }
     if (req.headers.authorization !== "Bearer tok") return r(401, { error: { code: "InvalidAuthenticationToken" } });
     if (p === "/v1.0/sites/h2plusenergy.sharepoint.com:/sites/GESTAO:/drive") return r(200, { id: "drv" });
+    const s = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+):\/createUploadSession$/);
+    if (s && req.method === "POST") { envios.push({ caminho: s[1], bytes: 0, partes: 0 }); return r(200, { uploadUrl: `http://localhost:4011/envio/${envios.length - 1}` }); }
+    const nome = p.match(/^\/v1\.0\/drives\/drv\/items\/([^/]+)$/);
+    if (nome && req.method === "PATCH") {
+      const de = Buffer.from(nome[1], "base64url").toString();
+      if (!modelo.delete(de)) return r(404, {});
+      modelo.add(`${de.slice(0, de.lastIndexOf("/"))}/${JSON.parse(b).name}`); return r(200, {});
+    }
     const env = p.match(/^\/v1\.0\/drives\/drv\/root:\/(.+):\/content$/);
     if (env && req.method === "PUT") {
       if (modo === "recusa") { modo = ""; return r(403, { error: { code: "accessDenied" } }); }
       let c = env[1];
       if (ficheiros.some((x) => x.caminho === c)) { if (u.searchParams.get("@microsoft.graph.conflictBehavior") !== "rename") return r(409, {}); c = c.replace(/(\.\w+)$/, " 1$1"); }
       const partes = c.split("/"); for (let i = 1; i < partes.length; i++) pastas.add(partes.slice(0, i).join("/"));
-      const novo = { caminho: c, tipo: req.headers["content-type"], bytes: bruto.length, conteudo: bruto.toString("base64"), versoes: 1, pessoa: false };
+      const novo = { caminho: c, tipo: req.headers["content-type"], bytes: bruto.length, conteudo: bruto.toString("base64"), versoes: 1, pessoa: false, ...(/\.txt$/.test(c) && { texto: b }) };
       ficheiros.push(novo);
       return r(201, itemFicheiro(novo));
     }
@@ -72,6 +95,8 @@ http.createServer((req, res) => {
       if (!pastas.has(f[1])) return r(404, { error: { code: "itemNotFound" } });
       if (!f[2]) return r(200, item(f[1]));
       const filhos = [...pastas].filter((x) => x.startsWith(`${f[1]}/`) && !x.slice(f[1].length + 1).includes("/")).map(item);
+      const xs = [...modelo].filter((x) => x.slice(0, x.lastIndexOf("/")) === f[1]).map((x) => ({ id: id(x), name: x.split("/").pop(), file: {} }));
+      if (xs.length) return r(200, { value: [...filhos, ...xs] });
       // Duas páginas, para testar a continuação.
       if (!u.searchParams.has("pag") && filhos.length > 1) return r(200, { value: [...filhos.slice(0, 1), { name: "mapa.xlsx", file: {} }], "@odata.nextLink": `http://localhost:4011${u.pathname}?pag=2` });
       return r(200, { value: filhos.length > 1 ? filhos.slice(1) : filhos });

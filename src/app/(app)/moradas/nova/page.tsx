@@ -4,7 +4,7 @@ import { listaObras } from "@/lib/dados/compras";
 import { FormMorada } from "@/components/FormsCompras";
 
 export default async function NovaMorada({ searchParams }: PageProps<"/moradas/nova">) {
-  await exigir("encomendas", "criar");
+  await exigir("moradas", "criar");
   const sp = await searchParams;
   const obras = await listaObras();
   const obraInicial = typeof sp.obra === "string" && obras.some((o) => o.id === sp.obra) ? sp.obra : undefined;

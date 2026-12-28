@@ -7,12 +7,12 @@ import { Chip } from "@/components/Compras";
 import { FormTiposFornecedores, MarcarTodos } from "@/components/FormsCompras";
 
 export default async function FornecedoresPage({ searchParams }: PageProps<"/fornecedores">) {
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("fornecedores", "ver");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.slice(0, 100) : "";
   const familia = typeof sp.familia === "string" ? sp.familia : "";
   const tipo = sp.tipo === "sem" || eTipoFornecedor(sp.tipo) ? sp.tipo : undefined;
-  const editar = podeTodos(s, "encomendas", "editar");
+  const editar = podeTodos(s, "fornecedores", "editar");
   const semEmail = sp.sem_email === "1";
   const inativos = sp.inativos === "1";
   const [lista, familias] = await Promise.all([listarFornecedores({ q, familia, tipo, semEmail, inativos }), listarFamilias()]);
@@ -22,7 +22,7 @@ export default async function FornecedoresPage({ searchParams }: PageProps<"/for
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Fornecedores</h1>
-        {podeTodos(s, "encomendas", "criar") && <Link href="/fornecedores/novo" className="btn">+ Novo fornecedor</Link>}
+        {podeTodos(s, "fornecedores", "criar") && <Link href="/fornecedores/novo" className="btn">+ Novo fornecedor</Link>}
       </div>
       <form method="get" className="flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Procurar por nome, NIF, n.º ERP ou email" className="campo max-w-md" aria-label="Procurar" />

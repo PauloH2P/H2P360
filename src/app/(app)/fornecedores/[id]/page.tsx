@@ -10,10 +10,10 @@ import { FormFornecedor } from "@/components/FormsCompras";
 
 export default async function FornecedorPage({ params }: PageProps<"/fornecedores/[id]">) {
   const { id } = await params;
-  const s = await exigir("encomendas", "ver");
+  const s = await exigir("fornecedores", "ver");
   const f = await obterFornecedor(id);
   if (!f) notFound();
-  const editar = podeTodos(s, "encomendas", "editar");
+  const editar = podeTodos(s, "fornecedores", "editar");
   const [familias, encomendas] = await Promise.all([listarFamilias(), listarDocs(s, { fornecedorId: id, limite: 50 })]);
   const nomes = new Map(familias.map((x) => [x.codigo, x.nome]));
 
