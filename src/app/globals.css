@@ -49,8 +49,16 @@ body {
   size: A4; margin: 12mm 12mm 15mm;
   @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 10px Arial, sans-serif; }
 }
+/* Auto de medição: a tabela é larga, por isso a folha fica ao baixo. */
+.folha-larga { max-width: 297mm; min-height: 210mm; }
+@page auto-medicao {
+  size: A4 landscape; margin: 10mm 10mm 14mm;
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 10px Arial, sans-serif; }
+}
 @media print {
   .folha { page: documento; max-width: none; min-height: 268mm; padding: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .folha-larga { page: auto-medicao; min-height: 184mm; }
+  body:has(.folha) { background: #fff; }
   main:has(.folha) { padding: 0; }
   main:has(.folha) > div { max-width: none; }
 }

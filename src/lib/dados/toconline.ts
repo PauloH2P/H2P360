@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "@/lib/env";
 import { enderecoTOConline, lerAutorizacao, lerSeries, urlRecurso, type SerieTOConline } from "@/lib/toconline";
+import { lerFaturasTOConline, type FaturaLida } from "@/lib/financeiro";
 import { ErroApp } from "./erros";
 import { lerConfiguracao } from "./tabelas";
 
@@ -76,4 +77,33 @@ export async function seriesTOConline(): Promise<SerieTOConline[]> {
     throw new ErroApp(r.status === 401 || r.status === 403 ? "O TOConline não deu acesso aos dados da empresa." : `O TOConline respondeu com um erro (${r.status}). Confirme o endereço da API.`);
   }
   return series;
+}
+
+const POR_PAGINA = 100, MAX_PAGINAS = 100;
+
+/** Todos os documentos de venda finalizados (status 1). Só lê. Falha em vez de devolver uma lista incompleta. */
+export async function faturasTOConline(): Promise<FaturaLida[]> {
+  const c = await credenciais();
+  const vistos = new Set<string>(), faturas = new Map<string, FaturaLida>();
+  for (let n = 1; n <= MAX_PAGINAS; n++) {
+    const r = await pedir(`${urlRecurso(c.api, "commercial_sales_documents")}?${new URLSearchParams({ "filter[status]": "1", "page[size]": String(POR_PAGINA), "page[number]": String(n) })}`, {
+      headers: { accept: "application/json", "content-type": "application/vnd.api+json", authorization: `Bearer ${await obterToken(c)}` },
+    });
+    if (r.status === 401) token = null;
+    const p = r.ok ? lerFaturasTOConline(await r.json().catch(() => null)) : null;
+    if (!p) {
+      console.error("[toconline] documentos de venda:", r.status);
+      throw new ErroApp(r.status === 401 || r.status === 403 ? "O TOConline não deu acesso às faturas de venda." : `O TOConline respondeu com um erro (${r.status}) ao pedir as faturas.`);
+    }
+    for (const f of p.faturas) faturas.set(f.numero, f);
+    // Acaba numa página vazia, ou se vier tudo de uma vez. Uma página repetida sem isso é uma lista incompleta.
+    if (!p.ids.length) return [...faturas.values()];
+    if (p.ids.every((id) => vistos.has(id))) {
+      if (p.ids.length > POR_PAGINA) return [...faturas.values()];
+      console.error("[toconline] a paginação repetiu a página", n);
+      throw new ErroApp("O TOConline só devolveu parte das faturas. Nada foi alterado.");
+    }
+    p.ids.forEach((id) => vistos.add(id));
+  }
+  throw new ErroApp("Há demasiadas faturas no TOConline para ler de uma vez. Nada foi alterado.");
 }

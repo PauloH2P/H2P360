@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-// Simula o login e as séries do TOConline (porta 4012). Uso: TOCONLINE_URL_TESTE=http://localhost:4012
+// Simula o login, as séries e os documentos de venda (2 por página) do TOConline (porta 4012). Uso: TOCONLINE_URL_TESTE=http://localhost:4012
 import http from "node:http";
 const RETORNO = process.env.RETORNO ?? "https://oauth.pstmn.io/v1/callback"; // o 2.º que a app tenta
+const doc = (id, document_type, document_no, date, net_total, mais) => ({ id: String(id), type: "commercial_sales_documents", attributes: { document_type, document_no, date, status: 1, net_total, gross_total: net_total * 1.23, pending_total: 0, customer_business_name: "Cliente Teste SA", customer_tax_registration_number: "501442600", ...mais } });
+const VENDAS = [
+  doc(1, "FT", "FT 2026/1", "2026-10-31", 500, { external_reference: "IE300 Auto 1" }), doc(2, "FT", "FT 2026/2", "2026-11-30", 260, { notes: "Obra IE-300, auto n.º 2", pending_total: 319.8 }),
+  doc(3, "NC", "NC 2026/1", "2026-11-30", 50, { external_reference: "IE300" }), doc(4, "FT", "FT 2026/3", "2026-12-10", 1000, {}), doc(5, "FT", "FT 2026/4", "2026-12-11", 70, { external_reference: "IE999" }),
+];
 http.createServer((req, res) => {
   let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
     const u = new URL(req.url, "http://localhost:4012");
@@ -20,6 +25,10 @@ http.createServer((req, res) => {
     if (req.headers.authorization !== "Bearer tok") return r(401, {});
     if (req.method === "GET" && u.pathname === "/api/commercial_document_series") {
       return r(200, { data: [{ id: "1", type: "commercial_document_series", attributes: { document_type: "FT", prefix: "2026", active: true } }, { id: "2", type: "commercial_document_series", attributes: { document_type: "GT", prefix: "OBRAS26", active: true } }] });
+    }
+    if (req.method === "GET" && u.pathname === "/api/commercial_sales_documents" && u.searchParams.get("filter[status]") === "1") {
+      const n = Number(u.searchParams.get("page[number]") ?? 1);
+      return r(200, { data: VENDAS.slice((n - 1) * 2, n * 2) });
     }
     r(404, {});
   });

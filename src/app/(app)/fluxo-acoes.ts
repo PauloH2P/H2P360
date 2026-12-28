@@ -13,7 +13,6 @@ import {
   adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarPrecosBD, linhasMapa, pedirPropostasBD, propostasMapa, retirarPropostaBD,
 } from "@/lib/dados/mapas";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
-import { apagarAutoBD, guardarAutoBD } from "@/lib/dados/financeiro";
 import { guardarPastaObraBD, obterObra, podeNaObra } from "@/lib/dados/obras";
 import { copiarPastaModelo, listarPastas, prepararPastaObra, type PastaPreparada } from "@/lib/dados/sharepoint";
 import { identificarBD } from "@/lib/dados/qr";
@@ -391,26 +390,6 @@ export async function devolverBobine(_: Resultado, fd: FormData): Promise<Result
   const s = await exigir("bobines", "editar", "proprio");
   return correr(s.colaborador.id, z.object({ id: uuid, data, doc_saida: textoOpc(50) }), fd,
     async (d) => { await devolverBobineBD(s, d.id, d.data, d.doc_saida); return "Devolução registada."; }, "/bobines");
-}
-
-// ---------- Autos (faturação) ----------
-
-export async function guardarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("autos", fd.get("id") ? "editar" : "criar");
-  const r = await correr(s.colaborador.id, z.object({
-    id: uuidOpc, obra_id: z.preprocess(vazio, z.guid("Escolha a obra.")),
-    numero: decimalOpc(1, 999, 0, "N.º do auto").refine((n) => n !== null, "Indique o n.º do auto.").transform((n) => n!),
-    mes: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/, "Indique o mês do auto (AAAA-MM).").transform((m) => `${m}-01`),
-    valor_enviado: valor.refine((v) => v !== null, "Indique o valor enviado.").transform((v) => v!), data_envio: dataOpc,
-    valor_aprovado: valor, data_aprovacao: dataOpc, n_fatura: textoOpc(50), notas: textoOpc(1000),
-  }).refine((a) => (a.valor_aprovado === null) === (a.data_aprovacao === null), "Indique o valor aprovado e a data de aprovação em conjunto."), fd,
-  async ({ id, ...d }) => { await guardarAutoBD(id, d, s.colaborador.id); return "Auto guardado."; }, "/faturacao", "/analise", "/obras");
-  return r.erro ? { erro: r.erro.replace("registo com esse valor", "auto com esse número nesta obra") } : r;
-}
-
-export async function apagarAuto(_: Resultado, fd: FormData): Promise<Resultado> {
-  const s = await exigir("autos", "anular");
-  return correr(s.colaborador.id, z.object({ id: uuid }), fd, async (d) => { await apagarAutoBD(d.id); return "Auto apagado."; }, "/faturacao", "/analise", "/obras");
 }
 
 // ---------- QR code ----------
