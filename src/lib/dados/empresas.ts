@@ -64,6 +64,9 @@ export async function atualizarEmpresa(id: string, d: DadosEmpresa) {
   await sql`update empresas set ${sql(d)} where id = ${id}`;
 }
 
+/** Clientes com NIF, para reconhecer quem enviou um pedido. */
+export const clientesParaReconhecer = () => sql<{ id: string; nome: string; nif: string | null }[]>`select id, nome, nif from empresas where ativa and e_cliente`;
+
 /** Para escolher num formulário. */
 export const empresasParaEscolher = (tipo: "cliente" | "dono" | "sub") => sql<{ id: string; nome: string }[]>`
   select id, nome from empresas

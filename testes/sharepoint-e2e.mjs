@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import postgres from "postgres";
+import { gerarMsg } from "./email-msg.mjs";
 
 const require = createRequire(import.meta.url);
 let pw;
@@ -14,7 +15,7 @@ const SHOTS = process.env.SHOTS;
 const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: BD });
 let falhas = 0;
 async function teste(nome, fn) {
-  try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0], (e.stack.match(/sharepoint-e2e.mjs:\d+/g) || []).join(",")); }
+  try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; if (SHOTS) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: `${SHOTS}/falha-${falhas}-${browser.contexts().indexOf(c)}.png` }).catch(() => {}); console.log("✗", nome, "→", e.message.split("\n")[0], (e.stack.match(/sharepoint-e2e.mjs:\d+/g) || []).join(",")); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
@@ -23,7 +24,7 @@ const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email
 const PW = "cavalo bateria agrafo correto";
 const browser = await pw.chromium.launch();
 async function sessao(email) {
-  const p = await (await browser.newContext()).newPage();
+  const p = await (await browser.newContext({ deviceScaleFactor: SHOTS ? 2 : 1 })).newPage();
   p.setDefaultTimeout(10000);
   await p.goto(link(email));
   await p.fill("#password", PW); await p.fill("#confirmar", PW); await p.click("button:has-text('Guardar password')");
@@ -149,6 +150,68 @@ await teste("Empresa e trabalhadores abrem as suas pastas, só a quem pode ver a
   const h2p = "/pasta/trabalhadores/22222222-2222-2222-2222-222222222222";
   assert(await abre(admin, h2p) === `${GESTAO}/3_QAS/3.2_RH/322_TRABALHADORES/H2P/026_Colab_Teste`, "trabalhador da H2P");
   for (const c of [`/pasta/empresas/${e.id}`, `/pasta/trabalhadores/${t.id}`, h2p]) assert(!(await abre(colab, c))?.includes("sharepoint"), `sem permissão: ${c}`);
+});
+
+const ORC = "1_COMERCIAL/1.1 - ORÇAMENTOS";
+const largar = (p, ...fs) => p.setInputFiles("[aria-label='Email e ficheiros do pedido']", fs.map(([name, buffer]) => ({ name, mimeType: "application/octet-stream", buffer })));
+const email = (texto = "Segue o pedido.") => gerarMsg({ assunto: "FW: Pedido de orçamento", de: "Ricardo", deEmail: "ricardo@h2p.pt", data: "2026-12-28T10:00:00Z", texto,
+  anexos: [{ nome: "Mapa.xlsx", dados: new Uint8Array(7_000_000).fill(3) }, { nome: "image001.png", dados: new Uint8Array([1]), cid: "a", escondido: true }] });
+
+await teste("Orçamento novo a partir do email: preenche, cria a pasta do modelo e guarda o email e os anexos", async () => {
+  await admin.goto(`${BASE}/orcamentos/novo`);
+  assert(await admin.inputValue("#numero") === "H2P1000", `número ${await admin.inputValue("#numero")}`);
+  await admin.selectOption("#responsavel_id", "66666666-6666-6666-6666-666666666666");
+  await largar(admin, ["Pedido.msg", email()], ["Planta.pdf", Buffer.from("%PDF-1.4 planta")]);
+  await ok(admin, "Dados lidos do email");
+  for (const [k, v] of Object.entries({ nome: "Hotel do Mar", cliente_id: cli.id, pedido_por: "Ana Sá", contacto_email: "ana@obras.example", data_limite: "2027-01-29", local_obra: "Rua do Teste, Porto", tipo_obra: "Hotel", responsavel_id: "66666666-6666-6666-6666-666666666666" }))
+    assert(await admin.inputValue(`#${k}`) === v, `${k} = ${await admin.inputValue(`#${k}`)}`);
+  await ok(admin, "O ano da data limite não está escrito."); await foto(admin, "orcamento-email");
+  await admin.click("button:has-text('Criar orçamento')"); await admin.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/, { timeout: 30000 });
+  const e = await estado(), pasta = e.pastas.find((p) => /^1_COMERCIAL\/1\.1 - ORÇAMENTOS\/H2P1000 - [A-Z] - ORÇ - Hotel do Mar$/.test(p));
+  assert(pasta && e.pastas.includes(`${pasta}/01_ConsultasClientes`), "pasta");
+  assert(e.modelo.includes(`${pasta}/02_Processo/${pasta.split("/").pop()}.xlsx`) && e.modelo.includes(`${ORC}/H2P99999 - ORÇ - XXXXXX/02_Processo/H2P-XXX-ORÇ - XXXXX.xlsx`), JSON.stringify(e.modelo));
+  const la = Object.fromEntries(e.ficheiros.filter((f) => f.caminho.startsWith(`${pasta}/01_ConsultasClientes/`)).map((f) => [f.caminho.split("/").pop(), f]));
+  assert(Object.keys(la).sort().join() === "Mapa.xlsx,Pedido.msg,Planta.pdf,Resumo do Pedido.txt", Object.keys(la).join());
+  assert(la["Mapa.xlsx"].bytes === 7_000_000 && la["Mapa.xlsx"].partes === 3, JSON.stringify(la["Mapa.xlsx"]));
+  assert(la["Resumo do Pedido.txt"].texto.includes("DATA DE ENTREGA: 29/01/2027") && la["Resumo do Pedido.txt"].texto.includes("CLIENTE: Cliente Pastas SA - Ana Sá, tel. 220 000 000"), la["Resumo do Pedido.txt"].texto);
+  assert((await abre(admin, `/pasta/orcamentos/${admin.url().split("/").pop()}`))?.includes("H2P1000"), "abrir a pasta");
+});
+
+await teste("Cliente que não está na lista é criado com o orçamento; um envio interrompido repete-se", async () => {
+  await admin.goto(`${BASE}/orcamentos/novo`); await largar(admin, ["Novo.msg", email("NOVO CLIENTE")]); await ok(admin, "não está na lista de clientes");
+  assert(await admin.inputValue("#cliente_novo") === "Construções Fictícias, Lda", "nome do cliente");
+  // A primeira parte do primeiro ficheiro é recusada pelo SharePoint.
+  let recusado = false;
+  await admin.route("**/ficheiros", async (rota) => { if (!recusado && rota.request().method() === "PUT") { recusado = true; await modo("recusa"); } await rota.continue(); });
+  await admin.click("button:has-text('Criar orçamento')"); await ok(admin, "Há 1 ficheiro por guardar."); await foto(admin, "orcamento-falha");
+  await admin.click("button:has-text('Tentar outra vez')"); await admin.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/, { timeout: 30000 });
+  const [c] = await db`select e.e_cliente, e.email from orcamentos o join empresas e on e.id = o.cliente_id where o.numero = 'H2P1001' and e.nome = 'Construções Fictícias, Lda'`;
+  assert(c?.e_cliente && c.email === "ana@obras.example", JSON.stringify(c));
+});
+
+await teste("Número que já tem pasta é recusado e o orçamento não é criado", async () => {
+  await admin.goto(`${BASE}/orcamentos/novo`); await admin.fill("#numero", "H2P950"); await db`delete from orcamentos where numero = 'H2P950'`;
+  await admin.fill("#nome", "Repetido"); await admin.selectOption("#cliente_id", cli.id); await admin.click("button:has-text('Criar orçamento')"); await ok(admin, "Já existe a pasta «H2P950");
+  const [n] = await db`select count(*)::int n from orcamentos where numero = 'H2P950'`; assert(n.n === 0, "criado");
+});
+
+await teste("Se a cópia falhar, o orçamento fica criado e a pasta cria-se depois", async () => {
+  await modo("falha"); await admin.goto(`${BASE}/orcamentos/novo`); await admin.fill("#nome", "Sem copia"); await admin.selectOption("#cliente_id", cli.id);
+  await admin.click("button:has-text('Criar orçamento')"); await ok(admin, "A pasta não foi criada no SharePoint");
+  const id = (await admin.getAttribute("a:has-text('Abrir o orçamento')", "href")).split("/").pop();
+  await admin.goto(`${BASE}/pasta/orcamentos/${id}`); await admin.click("button:has-text('Criar a pasta a partir do modelo')"); await admin.waitForURL(`${BASE}/orcamentos/${id}`);
+  assert((await abre(admin, `/pasta/orcamentos/${id}`))?.includes("Sem%20copia"), "pasta");
+});
+
+await teste("O envio só aceita o nosso SharePoint e quem tem permissão", async () => {
+  const [o] = await db`select id from orcamentos where numero = 'H2P1000'`, rota = `${BASE}/orcamentos/${o.id}/ficheiros`;
+  const put = (p, url) => p.request.put(rota, { headers: { origin: BASE, "x-envio": url, "x-intervalo": "bytes 0-0/1" }, data: Buffer.from("a") });
+  for (const url of ["https://exemplo.pt/x", "https://h2plusenergy.sharepoint.com.exemplo.pt/x", "http://h2plusenergy.sharepoint.com/x", "http://localhost:4010/x"]) {
+    const r = await put(admin, url); assert(r.status() === 502 && (await r.json()).erro === "Envio inválido.", `${url} ${r.status()}`);
+  }
+  assert((await put(colab, `${MOCK}/envio/0`)).status() === 403, "colaborador envia");
+  assert((await colab.request.post(`${BASE}/orcamentos/ler`, { headers: { origin: BASE }, data: {} })).status() === 403, "colaborador lê");
+  assert((await admin.request.put(rota, { headers: { origin: "https://exemplo.pt" }, data: "a" })).status() === 403, "outra origem");
 });
 
 await teste("Configurações: caminhos já preenchidos; uma pasta que não existe é recusada", async () => {

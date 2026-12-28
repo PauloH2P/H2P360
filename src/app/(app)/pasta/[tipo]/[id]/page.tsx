@@ -9,16 +9,21 @@ import { obterObra, podeNaObra } from "@/lib/dados/obras";
 import { obterColaborador } from "@/lib/dados/colaboradores";
 import { obterEmpresa } from "@/lib/dados/empresas";
 import { obterViatura, podeVerViatura } from "@/lib/dados/viaturas";
+import { FormAcao } from "@/components/FormAcao";
+import { criarPastaOrcamento } from "../../../fluxo-acoes";
 import { linkDoMenu, linkGuardadoServe, pastasDaPessoa, procurarPastas, type ChavePasta, type PastaEncontrada } from "@/lib/dados/pastas";
 
-type Registo = { chave: ChavePasta; codigo: string; guardado: string | null; voltar: string; procurar?: () => Promise<PastaEncontrada[]> };
+/** Criar a pasta de um orçamento a partir do modelo pode demorar. */
+export const maxDuration = 90;
+
+type Registo = { chave: ChavePasta; codigo: string; guardado: string | null; voltar: string; procurar?: () => Promise<PastaEncontrada[]>; podeCriar?: boolean };
 
 /** O registo, só para quem o pode ver. */
 async function obterRegisto(tipo: string, id: string): Promise<{ pessoa: string; registo: Registo | null }> {
   if (tipo === "orcamentos") {
     const s = await exigir("comercial", "ver");
     const o = await obterOrcamento(id);
-    return { pessoa: s.colaborador.id, registo: o && { chave: "pasta_orcamentos", codigo: o.numero, guardado: o.pasta_sharepoint, voltar: `/orcamentos/${id}` } };
+    return { pessoa: s.colaborador.id, registo: o && { chave: "pasta_orcamentos", codigo: o.numero, guardado: o.pasta_sharepoint, voltar: `/orcamentos/${id}`, podeCriar: podeTodos(s, "comercial", "editar") } };
   }
   if (tipo === "obras" || tipo === "qas") {
     const s = await exigir("obras", "ver", "proprio");
@@ -93,6 +98,9 @@ export default async function PastaPage({ params }: PageProps<"/pasta/[tipo]/[id
               </ul>
             </>
           ) : <p>Não encontrei nenhuma pasta para {r.codigo} no local definido em BACKOFFICE › Configurações.</p>}
+        {!erro && !pastas.length && r.podeCriar && (
+          <FormAcao acao={criarPastaOrcamento} botao="Criar a pasta a partir do modelo"><input type="hidden" name="id" value={id} /></FormAcao>
+        )}
         {menu && <p><a href={menu} className="text-brand-ink hover:underline">Abrir a pasta geral</a></p>}
       </div>
     </div>
