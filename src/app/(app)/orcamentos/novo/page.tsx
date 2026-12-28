@@ -1,25 +1,27 @@
 import Link from "next/link";
 import { exigir } from "@/lib/auth";
+import { podeTodos } from "@/lib/permissoes";
 import { proximoNumeroOrcamento } from "@/lib/dados/comercial";
 import { empresasParaEscolher } from "@/lib/dados/empresas";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
 import { Cabecalho, hojePt } from "@/components/Campos";
-import { FormAcao } from "@/components/FormAcao";
-import { CamposOrcamento } from "@/components/Orcamento";
-import { criarOrcamento } from "../../fluxo-acoes";
+import { NovoOrcamento } from "@/components/NovoOrcamento";
 
-export default async function NovoOrcamento() {
+/** Copiar a pasta-modelo pode demorar. */
+export const maxDuration = 90;
+
+export default async function NovoOrcamentoPage() {
   const s = await exigir("comercial", "criar");
-  const [numero, clientes, pessoas] = await Promise.all([proximoNumeroOrcamento(), empresasParaEscolher("cliente"), listaColaboradores()]);
+  const [numero, clientes, pessoas, leituraAtiva, sharepoint] = await Promise.all([
+    proximoNumeroOrcamento(), empresasParaEscolher("cliente"), listaColaboradores(), leituraConfigurada(), sharepointConfigurado(),
+  ]);
   return (
     <div className="space-y-4">
       <Cabecalho titulo="Novo orçamento" voltar={<Link href="/orcamentos" className="text-sm text-brand-ink hover:underline">← Orçamentos</Link>} />
-      <div className="cartao">
-        <FormAcao acao={criarOrcamento} botao="Criar orçamento">
-          <CamposOrcamento numero={numero} hoje={hojePt()} eu={s.colaborador.id} clientes={clientes} pessoas={pessoas} />
-        </FormAcao>
-      </div>
-      <p className="text-sm text-muted">O cliente não está na lista? Crie-o primeiro em <Link href="/empresas/nova" className="text-brand-ink hover:underline">nova empresa</Link>.</p>
+      <NovoOrcamento numero={numero} hoje={hojePt()} eu={s.colaborador.id} clientes={clientes} pessoas={pessoas}
+        leituraAtiva={leituraAtiva} sharepoint={sharepoint} criaClientes={podeTodos(s, "empresas", "criar")} />
     </div>
   );
 }

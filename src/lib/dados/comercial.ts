@@ -3,13 +3,17 @@ import { sql } from "@/lib/db";
 import { podeTodos, type Quem } from "@/lib/permissoes";
 import { nomeVersao, proximoCodigo } from "@/lib/fluxo";
 import { ErroApp } from "./erros";
+import { numeroSeguinte } from "@/lib/pedido-orcamento";
 import { eUuid } from "./colaboradores";
+import { pastaDoMenu } from "./pastas";
+import { nomesSubpastas, sharepointConfigurado } from "./sharepoint";
 
 const like = (t: string) => `%${t.replace(/[%_\\]/g, "\\$&")}%`;
 
 export type Orcamento = {
   id: string; numero: string; nome: string; cliente_id: string; cliente: string; pedido_por: string | null; data_pedido: string; data_limite: string | null;
   responsavel_id: string | null; responsavel: string | null; estado: string; pasta_sharepoint: string | null; notas: string | null;
+  local_obra: string | null; tipo_obra: string | null; contacto_email: string | null; contacto_telefone: string | null;
   obra_id: string | null; obra_codigo: string | null; versao: number | null; valor: number | null; data_envio: string | null; n_propostas: number;
 };
 
@@ -18,7 +22,7 @@ export function listarOrcamentos(f: { id?: string; estado?: string; q?: string }
   const q = f.q ? like(f.q) : null;
   return sql<Orcamento[]>`
     select o.id, o.numero, o.nome, o.cliente_id, e.nome as cliente, o.pedido_por, o.data_pedido, o.data_limite, o.responsavel_id, r.nome as responsavel,
-           o.estado, o.pasta_sharepoint, o.notas, o.obra_id, ob.codigo as obra_codigo, v.versao, v.valor::float8 as valor, v.data_envio,
+           o.estado, o.pasta_sharepoint, o.notas, o.local_obra, o.tipo_obra, o.contacto_email, o.contacto_telefone, o.obra_id, ob.codigo as obra_codigo, v.versao, v.valor::float8 as valor, v.data_envio,
            (select count(*)::int from propostas_fornecedor p left join mapas m on m.id = p.mapa_id where p.orcamento_id = o.id or m.obra_id = o.obra_id) as n_propostas
       from orcamentos o
       join empresas e on e.id = o.cliente_id
@@ -42,20 +46,32 @@ export const versoesDe = (orcamentoId: string) => sql<Versao[]>`
   select v.id, v.versao, v.valor::float8 as valor, v.seco::float8 as seco, v.data_envio, v.adjudicada, v.notas, c.nome as autor
     from orcamento_versoes v left join colaboradores c on c.id = v.criado_por where v.orcamento_id = ${orcamentoId} order by v.versao desc`;
 
-export const proximoNumeroOrcamento = async () =>
-  proximoCodigo((await sql<{ numero: string }[]>`select numero from orcamentos where numero like 'H2P%'`).map((x) => x.numero), "H2P");
+/** Conta também com as pastas do SharePoint: a equipa ainda abre orçamentos fora da app. */
+export async function proximoNumeroOrcamento() {
+  const [naApp, pastas] = await Promise.all([
+    sql<{ numero: string }[]>`select numero from orcamentos where numero like 'H2P%'`,
+    sharepointConfigurado().then(async (sim) => (sim ? nomesSubpastas(await pastaDoMenu("pasta_orcamentos")) : [])).catch(() => []),
+  ]);
+  return numeroSeguinte(naApp.map((x) => x.numero), pastas);
+}
 export const proximoCodigoObra = async () =>
   proximoCodigo((await sql<{ codigo: string }[]>`select codigo from obras where codigo like 'IE%'`).map((x) => x.codigo), "IE");
 
 export type DadosOrcamento = {
   numero: string; nome: string; cliente_id: string; pedido_por: string | null; data_pedido: string; data_limite: string | null;
   responsavel_id: string | null; pasta_sharepoint: string | null; notas: string | null;
+  local_obra: string | null; tipo_obra: string | null; contacto_email: string | null; contacto_telefone: string | null;
 };
 
-/** Cria o orçamento já com a versão R0. */
-export async function criarOrcamentoBD(d: DadosOrcamento, por: string) {
+/** Cria o orçamento já com a versão R0. Com `novoCliente`, cria também a empresa (ou aproveita a que já tiver esse nome). */
+export async function criarOrcamentoBD({ cliente_id, ...d }: Omit<DadosOrcamento, "cliente_id"> & { cliente_id: string | null }, novoCliente: string | null, por: string) {
   return sql.begin(async (tx) => {
-    const [o] = await tx<{ id: string }[]>`insert into orcamentos ${tx({ ...d, criado_por: por })} returning id`;
+    const cliente = novoCliente ? (await tx<{ id: string }[]>`
+      insert into empresas (nome, e_cliente, contacto, email, telefone, criado_por)
+      values (${novoCliente}, true, ${d.pedido_por}, ${d.contacto_email}, ${d.contacto_telefone}, ${por})
+      on conflict (lower(btrim(nome))) do update set e_cliente = true returning id`)[0].id : cliente_id;
+    if (!cliente) throw new ErroApp("Escolha quem pediu o orçamento.");
+    const [o] = await tx<{ id: string }[]>`insert into orcamentos ${tx({ ...d, cliente_id: cliente, criado_por: por })} returning id`;
     await tx`insert into orcamento_versoes (orcamento_id, versao, criado_por) values (${o.id}, 0, ${por})`;
     return o.id;
   });

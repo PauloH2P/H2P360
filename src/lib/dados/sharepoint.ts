@@ -2,6 +2,8 @@ import "server-only";
 import { env } from "@/lib/env";
 import { HOST, caminhoNaBiblioteca, caminhoValido, ePastaDaObra, nomePastaObra } from "@/lib/sharepoint";
 import { acharPasta, nomeSeguro } from "@/lib/qas";
+import { pastasDoCodigo } from "@/lib/pastas";
+import { PASTA_PROCESSO, pastaModelo } from "@/lib/pedido-orcamento";
 import { ErroApp } from "./erros";
 import { CONFIGURACOES, lerConfiguracao } from "./tabelas";
 
@@ -20,7 +22,7 @@ async function credenciais(): Promise<Credenciais | null> {
   return tenant && client && segredo ? { tenant, client, segredo } : null;
 }
 
-const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra" | "pasta_empresas" | "pasta_trabalhadores") => {
+const pastaConfigurada = async (chave: "pasta_obras" | "pasta_modelo_obra" | "pasta_orcamentos" | "pasta_empresas" | "pasta_trabalhadores") => {
   const { padrao } = CONFIGURACOES[chave];
   return caminhoNaBiblioteca((await lerConfiguracao(chave)) || padrao) ?? padrao;
 };
@@ -63,10 +65,10 @@ async function pedir(url: string, init: RequestInit = {}, espera = 15_000): Prom
 }
 
 /** Pedido à Graph. Um 404 devolve null; os outros erros passam a mensagem para o utilizador. */
-async function graph(caminho: string, corpo?: unknown, ficheiro?: { dados: Buffer; mime: string }): Promise<Response | null> {
+async function graph(caminho: string, corpo?: unknown, ficheiro?: { dados: Buffer; mime: string }, metodo?: "PATCH"): Promise<Response | null> {
   const url = caminho.startsWith("https://") || caminho.startsWith("http://") ? caminho : `${env().M365_URL_TESTE ?? "https://graph.microsoft.com"}/v1.0${caminho}`;
   const r = await pedir(url, {
-    method: ficheiro ? "PUT" : corpo ? "POST" : "GET",
+    method: metodo ?? (ficheiro ? "PUT" : corpo ? "POST" : "GET"),
     headers: { authorization: `Bearer ${await obterToken()}`, ...(ficheiro ? { "content-type": ficheiro.mime } : corpo ? { "content-type": "application/json" } : {}) },
     body: ficheiro ? new Uint8Array(ficheiro.dados) : corpo ? JSON.stringify(corpo) : undefined,
   }, ficheiro ? 60_000 : undefined);
@@ -163,6 +165,56 @@ export async function copiarPastaModelo(p: PastaPreparada): Promise<boolean> {
     if (s.status === "failed" || s.error) throw new ErroApp(`O SharePoint não copiou a pasta (${s.error?.code ?? "erro"}).`);
   }
   return false;
+}
+
+// ---------- Pasta de um orçamento novo ----------
+
+/** Confirma o modelo e que o número ainda não tem pasta. Não cria nada. */
+export async function prepararPastaOrcamento(numero: string, nome: string): Promise<PastaPreparada & { caminho: string }> {
+  const base = await pastaConfigurada("pasta_orcamentos");
+  const drive = await biblioteca();
+  const existentes = await subpastas(drive, base);
+  const repetida = pastasDoCodigo(existentes, numero)[0];
+  if (repetida) throw new ErroApp(`Já existe a pasta «${repetida}» no SharePoint. Use outro número ou desligue a criação da pasta.`);
+  const configurado = await lerConfiguracao("pasta_modelo_orcamento");
+  const livre = pastaModelo(existentes);
+  const modelo = configurado ? caminhoNaBiblioteca(configurado) : livre && `${base}/${livre}`;
+  if (!modelo) throw new ErroApp("Não encontrei a pasta-modelo dos orçamentos (H2P99999 - ORÇ - XXXXXX). Indique-a em BACKOFFICE > Configurações.");
+  const [d, m] = await Promise.all([pasta(drive, base), pasta(drive, modelo)]);
+  return { drive, modeloId: m.id, destinoId: d.id, nome, link: `${d.webUrl}/${encodeURIComponent(nome)}`, caminho: `${base}/${nome}` };
+}
+
+/** O Excel do modelo ("H2P-XXX-ORÇ - XXXXX.xlsx") passa a ter o nome da pasta. */
+export async function darNomeAoProcesso(p: { drive: string; caminho: string; nome: string }) {
+  const r = await json<{ value: Item[] }>(await graph(`${enderecoDe(p.drive, `${p.caminho}/${PASTA_PROCESSO}`)}:/children?$select=id,name,folder`));
+  const x = r?.value.filter((i) => !i.folder && /X{3,}.*\.xls[xm]$/i.test(i.name)) ?? [];
+  if (x.length === 1) await graph(`/drives/${p.drive}/items/${x[0].id}`, { name: p.nome + x[0].name.slice(x[0].name.lastIndexOf(".")) }, undefined, "PATCH");
+}
+
+export async function guardarTexto(caminho: string, texto: string) {
+  await graph(`${enderecoDe(await biblioteca(), caminho)}:/content?@microsoft.graph.conflictBehavior=rename`, undefined, { dados: Buffer.from(texto, "utf8"), mime: "text/plain" });
+}
+
+/** Abre o envio de um ficheiro por partes. O endereço devolvido só serve para esse ficheiro e expira. */
+export async function abrirEnvio(caminho: string): Promise<string> {
+  const c = caminhoValido(caminho);
+  if (!c) throw new ErroApp("O nome do ficheiro ou da pasta é demasiado comprido.");
+  const r = await json<{ uploadUrl?: string }>(await graph(`${enderecoDe(await biblioteca(), c)}:/createUploadSession`, { item: { "@microsoft.graph.conflictBehavior": "rename" } }));
+  if (!r?.uploadUrl) throw new ErroApp("O SharePoint não aceitou o ficheiro.");
+  return r.uploadUrl;
+}
+
+/** Passa uma parte ao SharePoint. O endereço vem do browser, por isso só se aceita o do nosso SharePoint; não leva o token. */
+export async function enviarParte(url: string, intervalo: string, dados: ArrayBuffer): Promise<void> {
+  const teste = env().M365_URL_TESTE;
+  let u: URL;
+  try { u = new URL(url); } catch { throw new ErroApp("Envio inválido."); }
+  const nosso = u.protocol === "https:" && u.hostname.toLowerCase() === HOST && !u.port && !u.username;
+  if (!nosso && !(teste && u.origin === new URL(teste).origin)) throw new ErroApp("Envio inválido.");
+  const r = await pedir(u.toString(), { method: "PUT", headers: { "content-range": intervalo }, body: dados }, 60_000);
+  if (r.ok) return;
+  console.error("[sharepoint] envio por partes:", r.status);
+  throw new ErroApp("O SharePoint interrompeu o envio do ficheiro.");
 }
 
 // ---------- Documentos de obras, empresas e trabalhadores ----------

@@ -20,7 +20,7 @@ trap 'kill $mock $graph $toc 2>/dev/null' EXIT
 uma() {
   local s=$1 p=$2 bd=$3 r=0 n
   export DATABASE_URL="postgres://h2p360_app:teste_local@localhost:$PGPORT/$bd" APP_URL="http://localhost:$p" PORT=$p
-  [[ $s == *novo-documento* || $s == *fluxo* || $s == documentos ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
+  [[ $s == *novo-documento* || $s == *fluxo* || $s == sharepoint || $s == documentos ]] && export ANTHROPIC_API_KEY=sk-ant-teste-local-0000 ANTHROPIC_BASE_URL=http://localhost:4010 MOCK=http://localhost:4010
   [[ $s == sharepoint || $s == documentos ]] && export M365_URL_TESTE=http://localhost:4011 M365_TENANT_ID=inquilino M365_CLIENT_ID=app M365_CLIENT_SECRET=segredo-teste
   [[ $s == *tabelas* ]] && export TOCONLINE_URL_TESTE=http://localhost:4012
   [[ $s == nif ]] && export NIFPT_API_KEY=chave-de-teste

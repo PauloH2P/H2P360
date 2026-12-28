@@ -78,6 +78,8 @@ export const CONFIGURACOES = {
     ajuda: "Usado no aviso a vermelho das encomendas a fornecedores." },
   pasta_orcamentos: { seccao: PASTAS, rotulo: "COMERCIAL › Orçamentos", segredo: false, padrao: "1_COMERCIAL/1.1 - ORÇAMENTOS",
     ajuda: "Uma pasta por orçamento, com o número no início do nome. Também procura dentro de H2P_1-250, H2P_251-500, etc." },
+  pasta_modelo_orcamento: { seccao: PASTAS, rotulo: "COMERCIAL › Orçamentos: pasta-modelo", segredo: false, padrao: "",
+    ajuda: "Copiada para cada orçamento novo. Vazio: usa a primeira pasta H2P99999 - ORÇ - XXXXXX que encontrar nos Orçamentos." },
   pasta_obras: { seccao: PASTAS, rotulo: "PRODUÇÃO › Obras", segredo: false, padrao: "2_PRODUCAO/2.1_IE",
     ajuda: "Uma pasta por obra, com o código no início do nome. É também o local proposto para a pasta de uma obra nova." },
   pasta_modelo_obra: { seccao: PASTAS, rotulo: "PRODUÇÃO › Obras: pasta-modelo", segredo: false, padrao: "2_PRODUCAO/2.1_IE/IE000 - NOME OBRA",
