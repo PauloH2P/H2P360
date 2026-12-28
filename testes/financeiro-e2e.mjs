@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Testes do menu FINANCEIRO (migração 0026): autos de medição por artigo, faturas de venda do TOConline, compras, carteira, centros de custo e análise.
+// Testes do menu FINANCEIRO (migração 0029): autos de medição por artigo, faturas de venda do TOConline, compras, carteira, centros de custo e análise.
 // Uso: testes/correr.sh financeiro
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
