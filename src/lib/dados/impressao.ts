@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
+import { numeroSql } from "./docs";
 import { CONFIGURACOES, type ChaveConfig } from "@/lib/dados/tabelas";
 import { empresaImpressao, type EmpresaImpressao } from "@/lib/impressao";
 
@@ -35,7 +36,7 @@ export async function dadosImpressao(documentoId: string): Promise<DadosImpressa
                   when cl.id is not null then json_build_object('codigo', null, 'nome', cl.nome, 'nif', cl.nif, 'morada', cl.morada, 'codigo_postal', cl.codigo_postal, 'localidade', cl.localidade)
              end as entidade,
              c.telefone as responsavel_telefone,
-             array(select distinct coalesce(oc.codigo, 'DOC') || ' ' || os.nome || '/' || lpad(od.numero::text, 4, '0')
+             array(select distinct ${numeroSql('od', 'oc', 'os')}
                      from documentos_linhas l join documentos_linhas_ligacoes g on g.linha_destino_id = l.id
                      join documentos_linhas ol on ol.id = g.linha_origem_id join documentos od on od.id = ol.documento_id
                      join conf_documentos oc on oc.id = od.tipo_documento_id join series os on os.id = od.serie_id

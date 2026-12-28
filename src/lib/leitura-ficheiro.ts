@@ -1,5 +1,6 @@
 import "server-only";
 import { lerCsv } from "@/lib/documentos";
+import { MAX_BYTES_QAS } from "@/lib/qas";
 
 /** Primeira folha de um .xlsx/.xlsm ou um .csv. */
 export async function lerFolha(f: File): Promise<{ folha: unknown[][] } | { erro: string }> {
@@ -32,6 +33,23 @@ export function tipoFicheiro(buf: Buffer): { tipo: "pdf" | "imagem"; mime: strin
   if (!mime) return { erro: "Formato não suportado. Use PDF, JPG, PNG, WEBP, Excel (.xlsx) ou CSV." };
   if (buf.length > 5 * 1024 * 1024) return { erro: "A fotografia tem mais de 5 MB. Tire-a com menos resolução." };
   return { tipo: "imagem", mime };
+}
+
+const FOLHAS: Record<string, string> = {
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12", csv: "text/csv",
+};
+/** Ficheiro de um formulário, para arquivar no SharePoint: PDF, imagem ou folha de cálculo. Null se não veio nenhum. */
+export async function ficheiroDeLeitura(f: unknown): Promise<{ nome: string; mime: string; dados: Buffer } | { erro: string } | null> {
+  if (!(f instanceof File) || !f.size) return null;
+  if (f.size > MAX_BYTES_QAS) return { erro: "O ficheiro tem mais de 4 MB." };
+  const dados = Buffer.from(await f.arrayBuffer());
+  const ext = f.name.toLowerCase().match(/\.([a-z]+)$/)?.[1] ?? "";
+  if (ext === "csv" || ((ext === "xlsx" || ext === "xlsm") && dados.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])))) return { nome: f.name, mime: FOLHAS[ext], dados };
+  const t = tipoFicheiro(dados);
+  if ("erro" in t) return t;
+  // A extensão tem de dizer o mesmo que o conteúdo, para o ficheiro abrir bem no SharePoint.
+  const certa = { "application/pdf": /^pdf$/, "image/jpeg": /^jpe?g$/, "image/png": /^png$/, "image/webp": /^webp$/ }[t.mime];
+  return certa?.test(ext) ? { nome: f.name, mime: t.mime, dados } : { erro: "A extensão do ficheiro não corresponde ao conteúdo." };
 }
 
 /** Ficheiros aceites nos documentos de obras, empresas e trabalhadores: PDF, imagem, Word ou Excel. */

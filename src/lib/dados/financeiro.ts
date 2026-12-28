@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { arred2, numeroFatura, type Contabilidade, type ContratoXls, type FaturaLida, type LinhaAuto, type LinhaContratoXls, type TipoAuto, dataEnvio } from "@/lib/financeiro";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
+import { valorComTM } from "./trabalhos-mais";
 
 type Tx = Parameters<Parameters<typeof sql.begin>[1]>[0];
 
@@ -55,7 +56,7 @@ export const apagarAutoBD = (id: string) => sql`delete from autos where id = ${i
 
 /** Aprovado por obra e o que falta face ao valor adjudicado. */
 export const faturadoPorObra = () => sql<{ id: string; codigo: string; nome: string; adjudicado: number | null; enviado: number; aprovado: number }[]>`
-  select o.id, o.codigo, o.nome, o.valor_adjudicado::float8 as adjudicado, sum(a.valor_enviado)::float8 as enviado, coalesce(sum(a.valor_aprovado), 0)::float8 as aprovado
+  select o.id, o.codigo, o.nome, ${valorComTM()}::float8 as adjudicado, sum(a.valor_enviado)::float8 as enviado, coalesce(sum(a.valor_aprovado), 0)::float8 as aprovado
     from obras o join autos a on a.obra_id = o.id group by o.id order by o.codigo desc`;
 
 // ---------- Contrato e quantidades ----------

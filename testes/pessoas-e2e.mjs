@@ -193,6 +193,29 @@ await teste("Folha diária da obra lança as horas da equipa de uma vez", async 
   assert(r.length === 2 && r[1].h === 9 && r[1].c === Math.round((7 + 2 * 1.38) * 20 * 100) / 100, JSON.stringify(r));
   await prod.goto(`${BASE}/horas/obra?obra=${obra.id}&data=${dia}`);
   await ok(prod, "já lançado (9 h)");
+  // Voltar a gravar altera os registos; a zero, apaga-os.
+  await prod.fill(`input[name=t_${trabId}]`, "1"); await prod.fill("input[name='n_22222222-2222-2222-2222-222222222222']", "0");
+  await prod.click("button:has-text('Guardar horas da equipa')"); 
+  await ate(async () => (await db`select 1 from registos_horas where obra_id = ${obra.id} and data = ${dia}`).length === 1, "não apagou quem ficou a zero");
+  const [n] = await db`select h_normal::float8 a, h_extra::float8 b, h_noturna::float8 c, custo::float8 v from registos_horas where obra_id = ${obra.id} and data = ${dia}`;
+  assert(n.a === 7 && n.b === 2 && n.c === 1 && n.v === Math.round((7 + 3 * 1.38) * 20 * 100) / 100, JSON.stringify(n));
+});
+
+await teste("Trabalhos a mais: só os aprovados somam ao valor da obra", async () => {
+  await db`update obras set valor_adjudicado = 1000 where id = ${obra.id}`;
+  await prod.goto(`${BASE}/obras/${obra.id}`);
+  await prod.click("summary:has-text('Acrescentar trabalho a mais')");
+  await prod.fill("#tm-descricao-novo", "Quadro extra"); await prod.fill("#tm-valor-novo", "250,50"); await prod.click("button:text-is('Acrescentar')");
+  await prod.waitForSelector("td:has-text('TM 1')"); await prod.waitForSelector("td span:text-is('Por aprovar')");
+  const kpi = () => prod.locator(".cartao:has(> div:text-is('Valor adjudicado'))").textContent().then((t) => t.replace(/\s/g, " "));
+  assert(!(await kpi()).includes("1 250"), await kpi());
+  await prod.click("summary:text-is('Editar')");
+  const [tm] = await db`select id from obra_trabalhos_mais`;
+  await prod.selectOption(`#tm-estado-${tm.id}`, "aprovado"); await prod.click("button:text-is('Guardar')");
+  await prod.waitForSelector("text=de trabalhos a mais"); assert(/1 ?250,50/.test(await kpi()), await kpi());
+  if (process.env.SHOTS) await prod.screenshot({ path: `${process.env.SHOTS}/trabalhos-mais.png`, fullPage: true });
+  const enc = await sessao("encarregado@teste.pt"); await enc.goto(`${BASE}/obras/${obra.id}`);
+  assert(!(await enc.locator("text=Trabalhos a mais").count()), "encarregado sem a obra vê os valores"); await enc.context().close();
 });
 
 await teste("Encarregado lança para a equipa da sua obra, mas não noutras", async () => {
@@ -213,10 +236,15 @@ await teste("Calendário mostra as horas do trabalhador por dia", async () => {
   const dia = diaUtil(3);
   await prod.goto(`${BASE}/horas/calendario?pessoa=${trabId}&mes=${dia.slice(0, 7)}`);
   const celula = prod.locator(`a[href*="dia=${dia}"]`);
-  assert((await celula.textContent()).includes("9 h"), await celula.textContent());
+  assert((await celula.textContent()).includes("7 + 2 + 1"), await celula.textContent());
   await celula.click(); await prod.waitForURL(new RegExp(`dia=${dia}`));
   await ok(prod, "Joaquim Sub (Sub Teste Lda) ·");
   assert(await prod.locator("#h-pessoa option:not([disabled])").count() === 1, "deveria ter só o trabalhador escolhido");
+  if (process.env.SHOTS) await prod.screenshot({ path: `${process.env.SHOTS}/calendario.png`, fullPage: true });
+  assert(await prod.inputValue("#h-h_normal") === "7" && await prod.inputValue("#h-h_extra") === "2", "o formulário não abre com o registo do dia");
+  await prod.fill("#h-h_normal", "8"); await prod.click("button:has-text('Guardar alterações')");
+  await prod.waitForSelector(`a[href*="dia=${dia}"]:has-text("8 + 2 + 1")`);
+  assert((await db`select 1 from registos_horas where data = ${dia} and colaborador_id = ${trabId}`).length === 1, "duplicou o registo");
 });
 
 await teste("Tipo obrigatório novo aparece em falta e some com o documento", async () => {

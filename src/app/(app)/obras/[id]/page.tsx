@@ -17,6 +17,8 @@ import { faturadoPorObra } from "@/lib/dados/financeiro";
 import { orcamentoDaObra } from "@/lib/dados/comercial";
 import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { EscolherPasta } from "@/components/EscolherPasta";
+import { TrabalhosMais } from "@/components/TrabalhosMais";
+import { trabalhosMaisDaObra } from "@/lib/dados/trabalhos-mais";
 import { FormAcao } from "@/components/FormAcao";
 import { criarPastaObra } from "../../fluxo-acoes";
 
@@ -45,6 +47,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
     editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
     trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
   ]);
+  const tms = editar || verCustos ? await trabalhosMaisDaObra(id) : [];
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
   // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
   const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
@@ -55,7 +58,10 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
   const horas = mo.reduce((t, x) => t + x.horas, 0);
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
-  const margemPrevista = o.valor_adjudicado != null && o.margem_prevista_pct != null ? o.valor_adjudicado * o.margem_prevista_pct / 100 : null;
+  const tmAprovados = tms.filter((t) => t.estado === "aprovado");
+  const valorTM = tmAprovados.reduce((t, x) => t + x.valor, 0);
+  const valorObra = o.valor_adjudicado == null && !tmAprovados.length ? null : (o.valor_adjudicado ?? 0) + valorTM;
+  const margemPrevista = valorObra != null && o.margem_prevista_pct != null ? valorObra * o.margem_prevista_pct / 100 : null;
   const meses = [...new Set(mo.map((x) => x.mes))];
 
   return (
@@ -97,7 +103,7 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
 
       {verCustos && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Kpi titulo="Valor adjudicado" valor={euro(o.valor_adjudicado)} nota={o.data_adjudicacao ? `em ${dataPt(o.data_adjudicacao)}` : undefined} />
+          <Kpi titulo="Valor adjudicado" valor={euro(valorObra)} nota={tmAprovados.length ? `inclui ${euro(valorTM)} de trabalhos a mais` : o.data_adjudicacao ? `em ${dataPt(o.data_adjudicacao)}` : undefined} />
           <Kpi titulo="Margem prevista" valor={euro(margemPrevista)} nota={o.margem_prevista_pct != null ? `${o.margem_prevista_pct.toLocaleString("pt-PT")} %` : "por definir"} />
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
           <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
@@ -105,6 +111,8 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
           <Kpi titulo="Faturado (autos aprovados)" valor={euro(faturado?.aprovado ?? 0)} nota={`enviados ${euro(faturado?.enviado ?? 0)}`} href={podeTodos(s, "autos", "ver") ? `/faturacao?ver=autos&obra=${o.id}` : undefined} />
         </div>
       )}
+
+      {(editar || verCustos) && <TrabalhosMais obraId={o.id} lista={[...tms]} editar={editar} />}
 
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Mão de obra por mês</h2>
