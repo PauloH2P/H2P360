@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         <MenuLateral menu={menu} />
-        <main className="min-w-0 flex-1 p-4 md:p-6"><div className="mx-auto max-w-6xl">{children}</div></main>
+        <main className="min-w-0 flex-1 p-4 md:p-6"><div className="mx-auto max-w-6xl has-[[data-largo]]:max-w-none">{children}</div></main>
       </div>
     </div>
   );
