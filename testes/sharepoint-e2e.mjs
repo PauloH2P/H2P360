@@ -158,6 +158,118 @@ await teste("Configurações: caminhos já preenchidos; uma pasta que não exist
   await ok(admin, "A pasta «3_QAS/NAO_HA» não existe");
 });
 
+// ---------- Mapas comparativos e autos de subempreiteiros na pasta da obra ----------
+const { default: lerExcel } = await import("read-excel-file/node");
+const { default: escrever } = await import("write-excel-file/node");
+const RAIZ = "2_PRODUCAO/2.1_IE/IE117 - SPARK";
+const CA = `${RAIZ}/04_COMPRAS/41_MAPAS COMPARATIVOS/ca`;
+const ficheiro = async (caminho) => (await estado()).ficheiros.find((f) => f.caminho === caminho);
+const folha = async (caminho) => { const f = await ficheiro(caminho); assert(f, `falta ${caminho}`); return (await lerExcel(Buffer.from(f.conteudo, "base64")))[0]; };
+const xlsx = (linhas) => escrever(linhas.map((l) => l.map((v) => (v === null ? null : { value: v }))), { sheet: "F" }).toBuffer();
+const MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const [spark] = await db`insert into obras (codigo, nome) values ('IE117', 'Spark') returning id`;
+const forn = {};
+for (const n of ["CABOS NORTE", "CABOS SUL"]) [forn[n]] = await db`insert into fornecedores (nome, email) values (${n}, 'x@teste.pt') returning id`;
+const orcamentoXls = await xlsx([["ARTIGO", "DESCRIÇÃO", "UN", "QT", "FAM.", "VENDA", "SECO"], ["1.1", "Cabo 3G2,5", "m", 100, "CA", 2, 1.5], ["1.2", "Cabo 5G6", "m", 50, "CA", 6, 5], ["2.1", "Tomada", "un", 10, "AP", 12, 8], ["3.1", "Montagem", "h", 40, "MO", 25, 18]]);
+let mapaCA;
+
+await teste("Criar mapas cria uma pasta por família com o Excel do modelo; MO leva o modelo da mão de obra", async () => {
+  await prod.goto(`${BASE}/mapas/novo?obra=${spark.id}`);
+  await prod.selectOption("select[name=obra_id]", spark.id);
+  await prod.setInputFiles("input[type=file]", { name: "orc.xlsx", mimeType: MIME, buffer: orcamentoXls });
+  await prod.locator("main form button.btn, form button.btn").last().click(); await prod.waitForURL(/\/mapas\?obra=/);
+  const m = await db`select id, familia_codigo f, excel_link, excel_erro from mapas where obra_id = ${spark.id} order by 2`;
+  assert(m.length === 3 && m.every((x) => x.excel_link && !x.excel_erro), JSON.stringify(m)); mapaCA = m.find((x) => x.f === "CA").id;
+  const ca = await folha(`${CA}/MC_IE117_CA.xlsx`); // aproveita a pasta "ca" que já existia
+  assert(ca.sheet === "MC_" && ca.data[6][7] === 500 && ca.data[6][9] === 400, JSON.stringify(ca.data[6]));
+  await folha(`${CA.slice(0, -2)}AP/MC_IE117_AP.xlsx`);
+  assert((await folha(`${CA.slice(0, -2)}MO/MC_IE117_MO.xlsx`)).sheet === "MC_MO", "modelo MO");
+});
+
+await teste("Largar a proposta e guardar arquiva o ficheiro na pasta da família e atualiza o Excel", async () => {
+  for (const f of Object.values(forn)) await db`insert into propostas_fornecedor (mapa_id, fornecedor_id, data_pedido) values (${mapaCA}, ${f.id}, current_date)`;
+  const [p] = await db`select id from propostas_fornecedor where mapa_id = ${mapaCA} and fornecedor_id = ${forn["CABOS SUL"].id}`;
+  await prod.goto(`${BASE}/mapas/${mapaCA}?precos=${p.id}`);
+  const proposta = await xlsx([["Artigo", "Descrição", "Quantidade", "Preço unit."], ["1.1", "Cabo 3G2,5", 100, 1.3], ["1.2", "Cabo 5G6", 50, 4.8]]);
+  await prod.setInputFiles("input[aria-label='Proposta a ler']", { name: "S-12.xlsx", mimeType: MIME, buffer: proposta });
+  await ok(prod, "Preços encontrados para 2 de 2"); await ok(prod, "fica arquivado na pasta da família"); await foto(prod, "proposta-arquivar");
+  await prod.click("button:has-text('Guardar proposta')"); await ok(prod, "arquivada como «CABOS SUL - S-12.xlsx»");
+  const arq = await ficheiro(`${CA}/CABOS SUL - S-12.xlsx`); assert(arq && arq.conteudo === Buffer.from(proposta).toString("base64"), "ficheiro arquivado diferente");
+  const [g] = await db`select link from propostas_fornecedor where id = ${p.id}`; assert(g.link.includes("CABOS%20SUL%20-%20S-12.xlsx"), g.link);
+  const f = await folha(`${CA}/MC_IE117_CA.xlsx`); assert(f.data[5].includes("CABOS SUL") && f.data[6].includes(370), JSON.stringify(f.data[6]));
+  await prod.click("button:has-text('Guardar proposta')"); await prod.waitForTimeout(1500);
+  assert((await estado()).ficheiros.filter((x) => x.caminho.includes("S-12")).length === 1, "arquivou duas vezes");
+});
+
+await teste("Um Excel alterado à mão não é substituído sem confirmar; uma falha do SharePoint não perde a adjudicação", async () => {
+  await fetch(`${MOCK}/editar`, { method: "POST", body: JSON.stringify({ caminho: `${CA}/MC_IE117_CA.xlsx` }) });
+  const antes = (await ficheiro(`${CA}/MC_IE117_CA.xlsx`)).versoes;
+  await prod.goto(`${BASE}/mapas/${mapaCA}`); await prod.click("button:text-is('Adjudicar')");
+  await prod.waitForSelector("text=Adjudicado a CABOS SUL"); await ok(prod, "alterado à mão"); await foto(prod, "excel-alterado");
+  assert((await ficheiro(`${CA}/MC_IE117_CA.xlsx`)).versoes === antes, "substituiu");
+  await prod.click("button:has-text('Substituir pelo da app')"); await prod.click("button:has-text('Sim, substituir')"); await ok(prod, "Excel atualizado no SharePoint.");
+  assert((await ficheiro(`${CA}/MC_IE117_CA.xlsx`)).versoes === antes + 1, "não substituiu");
+  await modo("recusa"); await prod.click("button:has-text('Anular adjudicação')"); await prod.click("button:has-text('Sim, anular')");
+  await prod.waitForSelector("text=Por adjudicar"); await ok(prod, "não tem autorização para escrever");
+  await prod.click("button:has-text('Atualizar Excel')"); await prod.waitForSelector("text=não tem autorização para escrever", { state: "detached" });
+});
+
+await teste("Um mapa que uma pessoa já tinha na pasta fica intacto", async () => {
+  const [o] = await db`insert into obras (codigo, nome, pasta_sharepoint) values ('IE118', 'Outra', ${`${BASE_SP}/2.1_IE/IE117%20-%20SPARK`}) returning id`;
+  const caminho = `${CA}/MC_IE118_CA.xlsx`;
+  await fetch(`${MOCK}/editar`, { method: "POST", body: JSON.stringify({ caminho }) });
+  const [m] = await db`insert into mapas (obra_id, familia_codigo, tipo, objetivo_pct) values (${o.id}, 'CA', 'material', 10) returning id`;
+  await prod.goto(`${BASE}/mapas/${m.id}`); await prod.click("button:has-text('Criar Excel no SharePoint')"); await prod.waitForSelector("a:text-is('Excel no SharePoint')");
+  assert((await ficheiro(caminho)).pessoa && (await ficheiro(caminho.replace(".xlsx", " 1.xlsx"))), "mexeu no ficheiro da pessoa");
+});
+
+let auto;
+await teste("Auto de horas: o mapa do subempreiteiro preenche a grelha, avisa das diferenças e pede o valor/hora", async () => {
+  const [e] = await db`insert into empresas (nome, e_subempreiteiro) values ('Volt Sul', true) returning id`;
+  const [rui] = await db`insert into colaboradores (nome, empresa_id, perfil, perfil_codigo) values ('Rui Paz', ${e.id}, 'colaborador', 'COLABORADOR') returning id`;
+  await prod.goto(`${BASE}/autos-horas/novo`); await prod.selectOption("#obra_id", spark.id); await prod.selectOption("#empresa_id", e.id);
+  const pdf = { name: "horas nov.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\nteste") };
+  await prod.setInputFiles("input[aria-label='Mapa de horas a ler']", pdf);
+  await ok(prod, "Dia 28 pouco legível."); await ok(prod, "diz 24 horas e a grelha tem 23,5");
+  assert(await prod.inputValue("#inicio") === "2026-10-26" && await prod.inputValue("#fim") === "2026-11-25", "período");
+  await prod.click("button:has-text('Guardar auto')"); await ok(prod, "Falta o valor/hora de Rui Paz.");
+  await prod.fill("input[aria-label='Valor por hora de Rui Paz']", "abc"); await prod.click("button:has-text('Guardar auto')"); await ok(prod, "Não percebo o número");
+  await prod.fill("input[aria-label='Valor por hora de Rui Paz']", "16,5"); await prod.fill("input[aria-label='Rui Paz, 2026-10-27']", "8"); await foto(prod, "auto-grelha");
+  await prod.waitForSelector("text=a grelha tem", { state: "detached" }).catch(() => {});
+  await prod.click("button:has-text('Guardar auto')"); await prod.waitForURL(/\/autos-horas\/[0-9a-f-]{36}$/); auto = prod.url().split("/").pop(); await foto(prod, "auto");
+  const l = await db`select data, funcionario, colaborador_id, horas::float8 h, valor_hora::float8 v from autos_horas_linhas where auto_id = ${auto} order by data, ordem`;
+  assert(l.length === 3 && l[0].colaborador_id === rui.id && l[0].v === 16.5 && l[2].h === 8, JSON.stringify(l));
+  const pasta = `${RAIZ}/03_AUTOS_MEDIÇÃO/32_SUBEMPREITEIROS/2026-11 NOV/Volt Sul`;
+  const f = await folha(`${pasta}/IE117 - Spark_NOV26_Volt Sul.xlsx`); assert(f.sheet === "Auto" && f.data.some((x) => x.includes("TOTAL") && x.includes(24) && x.includes(376)), "Excel");
+  assert(await ficheiro(`${pasta}/horas nov.pdf`), "mapa por arquivar");
+});
+
+await teste("Auto de horas: as mesmas horas não entram em dois autos; validado não se altera e reabre-se", async () => {
+  const dados = { obra_id: spark.id };
+  const [a] = await db`select empresa_id from autos_horas where id = ${auto}`;
+  await prod.goto(`${BASE}/autos-horas/novo`); await prod.selectOption("#obra_id", dados.obra_id); await prod.selectOption("#empresa_id", a.empresa_id);
+  await prod.fill("#inicio", "2026-10-26"); await prod.fill("#fim", "2026-10-30"); await prod.click("button:has-text('+ Funcionário')");
+  await prod.fill("input[aria-label='Nome do funcionário']", "RUI PAZ"); await prod.fill("input[placeholder='€/hora']", "16"); await prod.fill("input[aria-label='RUI PAZ, 2026-10-26']", "4");
+  await prod.click("button:has-text('Guardar auto')"); await ok(prod, "já tem horas de 26/10/2026 noutro auto desta obra");
+  await prod.goto(`${BASE}/autos-horas/${auto}`); await prod.click("button:has-text('Validar auto')"); await prod.waitForSelector("text=Validado por");
+  assert(!(await prod.locator("a:text-is('Alterar')").count()) && !(await prod.locator("button:has-text('Apagar auto')").count()), "altera validado");
+  await prod.click("button:has-text('Reabrir')"); await prod.click("button:has-text('Sim, reabrir')"); await prod.click("a:text-is('Alterar')");
+  await prod.fill("input[aria-label='Ana Sá, 2026-10-27']", "2,5"); await prod.click("button:has-text('Guardar alterações')"); await prod.waitForURL(new RegExp(`${auto}$`)); await ok(prod, "26,5");
+  assert((await prod.request.get(`${BASE}/autos-horas/${auto}/excel`)).headers()["content-type"] === MIME, "descarregar");
+  assert((await estado()).ficheiros.filter((x) => x.caminho.includes("_NOV26_")).length === 1, "Excel repetido");
+  await prod.goto(`${BASE}/autos-horas`); await prod.waitForSelector("td:has-text('Volt Sul')"); await foto(prod, "autos");
+});
+
+await teste("Auto de horas: traz as horas lançadas na app; quem não tem permissão não entra", async () => {
+  const [a] = await db`select empresa_id from autos_horas where id = ${auto}`; const [rui] = await db`select id from colaboradores where nome = 'Rui Paz'`;
+  await db`insert into registos_horas (data, tipo, obra_id, colaborador_id, h_normal, h_extra, custo_hora) values ('2026-12-01', 'obra', ${spark.id}, ${rui.id}, 8, 2, 15)`;
+  await prod.goto(`${BASE}/autos-horas/novo`); await prod.selectOption("#obra_id", spark.id); await prod.selectOption("#empresa_id", a.empresa_id);
+  await prod.fill("#inicio", "2026-12-01"); await prod.fill("#fim", "2026-12-31"); await prod.click("button:has-text('Trazer as horas')");
+  await prod.waitForSelector("input[aria-label='Rui Paz, 2026-12-01']"); assert(await prod.inputValue("input[aria-label='Rui Paz, 2026-12-01']") === "10", "horas");
+  assert(await prod.inputValue("input[aria-label='Valor por hora de Rui Paz']") === "15", "valor");
+  await colab.goto(`${BASE}/autos-horas/${auto}`); assert(!colab.url().includes("autos-horas"), "colaborador entra");
+});
+
 await teste("Segredo errado: mensagem clara", async () => {
   await db`insert into configuracoes (chave, valor, segredo) values ('m365_client_secret', 'errado', true)`;
   await prod.goto(`${BASE}/orcamentos/${await orcamento("H2P903", "Segredo")}`);

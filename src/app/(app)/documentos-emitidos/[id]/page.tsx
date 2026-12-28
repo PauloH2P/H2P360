@@ -9,13 +9,13 @@ import {
   obterDoc, obterGuia, podeDoc,
 } from "@/lib/dados/docs";
 import { listaMatriculas } from "@/lib/dados/viaturas";
-import { ambito } from "@/lib/permissoes";
-import { NATUREZAS, TIPOS_ENTIDADE, dataHoraLocal, linhaMorada, numeroDoc, totaisDoc } from "@/lib/documentos";
+import { ambito, podeTipoDoc } from "@/lib/permissoes";
+import { NATUREZAS, SEGUINTE, TIPOS_ENTIDADE, dataHoraLocal, linhaMorada, numeroDoc, totaisDoc } from "@/lib/documentos";
 import { euro, pct, qtd } from "@/lib/compras";
 import { dataPt } from "@/lib/tipos";
 import { EstadoDoc } from "@/components/Compras";
 import { Totais } from "@/components/NovoDocumento";
-import { BotaoDoc, EditarLinha, FormCodigoAt, FormDocumento, FormImportarLinhas, FormImportarXls, FormLinhaDoc } from "@/components/FormsDocs";
+import { BotaoDoc, EditarLinha, FormCodigoAt, FormDocumento, FormImportarLinhas, FormImportarXls, FormLinhaDoc, FormTransformar } from "@/components/FormsDocs";
 
 export default async function DocumentoPage({ params }: PageProps<"/documentos-emitidos/[id]">) {
   const { id } = await params;
@@ -31,6 +31,10 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
     ? await Promise.all([linhasPendentes(s, id), listarArtigos({}), codigosUnidades(), listarTipos(), listarSeries(),
         d.natureza === "requisicao" ? obrasParaEscolher(s) : listaObras(), listaFornecedoresAtivos(), listaClientes(), listaMoradasAtivas(), listaResponsaveis()])
     : [[], [], [], [], [], [], [], [], [], []];
+  const seguinte = SEGUINTE[d.natureza];
+  const transformar = seguinte && d.estado !== "anulado" && linhas.some((l) => l.qtd_pendente > 0)
+    && (await listarTipos(true)).some((t) => t.natureza === seguinte && podeTipoDoc(s, t.id, "criar")) ? seguinte : null;
+  const paraTransformar = transformar && d.estado === "fechado" && !d.fornecedor_id ? await listaFornecedoresAtivos() : undefined;
   const campos = { documento_id: d.id };
   const n = numeroDoc(d.tipo_codigo, d.serie, d.numero);
   const ivaPadrao = linhas.at(-1)?.iva_pct ?? 23;
@@ -55,6 +59,18 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
           {d.estado !== "anulado" && !temDestinos && podeDoc(s, d, "anular") && <BotaoDoc acao="estado" campos={{ ...campos, para: "anular" }} texto="Anular" sec confirmar="Anular este documento?" />}
         </div>
       </div>
+
+      {transformar && (
+        <section className="cartao space-y-2 print:hidden">
+          <h2 className="font-semibold">Transformar em {NATUREZAS[transformar].toLowerCase()}</h2>
+          {d.estado === "fechado" ? (
+            <>
+              <FormTransformar documentoId={d.id} para={NATUREZAS[transformar]} fornecedores={paraTransformar} />
+              <p className="text-xs text-muted">Leva as quantidades pendentes. O que retirar do novo documento volta a ficar pendente aqui{transformar === "encomenda" && ", para encomendar a outro fornecedor"}.</p>
+            </>
+          ) : <p className="text-sm text-muted">Feche este documento para o transformar.</p>}
+        </section>
+      )}
 
       {transporte && d.estado !== "anulado" && (
         <section className="cartao space-y-2">

@@ -8,10 +8,12 @@ import { euro } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { Cabecalho, Campo, Escolha, Pilula, hojePt } from "@/components/Campos";
 import { leituraConfigurada } from "@/lib/leitura-ia";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { ExcelSharepoint } from "@/components/ExcelSharepoint";
 import { FormAcao } from "@/components/FormAcao";
 import { PedirPropostas } from "@/components/PedirPropostas";
 import { PropostaMapa } from "@/components/PropostaMapa";
-import { adjudicarMapa, anularAdjudicacao, apagarMapa, encomendarMapa, guardarMapa, retirarProposta } from "../../fluxo-acoes";
+import { adjudicarMapa, anularAdjudicacao, apagarMapa, atualizarExcelMapa, encomendarMapa, guardarMapa, retirarProposta } from "../../fluxo-acoes";
 
 const num = (v: number, c = 2) => v.toLocaleString("pt-PT", { minimumFractionDigits: c, maximumFractionDigits: 4 });
 
@@ -23,7 +25,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
   const aberto = !m.proposta_id;
   const editar = podeTodos(s, "mapas", "editar");
   const aprovar = podeTodos(s, "mapas", "aprovar");
-  const [linhas, propostas, fornecedores, sp, leituraAtiva] = await Promise.all([linhasMapa(id), propostasMapa(id), editar && aberto ? fornecedoresParaMapa(id, m.familia) : [], searchParams, leituraConfigurada()]);
+  const [linhas, propostas, fornecedores, sp, leituraAtiva, sharepoint] = await Promise.all([linhasMapa(id), propostasMapa(id), editar && aberto ? fornecedoresParaMapa(id, m.familia) : [], searchParams, leituraConfigurada(), sharepointConfigurado()]);
   const aPreencher = editar && aberto ? propostas.find((p) => p.id === sp.precos) : undefined;
   const comPreco = propostas.filter((p) => p.total);
   // Só as propostas completas concorrem ao total mais baixo.
@@ -37,6 +39,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
         {m.proposta_id ? <Pilula cor="ok">Adjudicado a {m.fornecedor}</Pilula> : <Pilula cor="aviso">Por adjudicar</Pilula>}
       </Cabecalho>
       <p className="text-sm text-muted">Obra {m.obra} · {m.obra_nome} · {TIPOS_MAPA[m.tipo]} · {m.n_linhas} artigos</p>
+      {(sharepoint || m.excel_link) && <ExcelSharepoint id={id} registo={m} acao={editar && sharepoint ? atualizarExcelMapa : undefined} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {([["Venda", m.venda], ["Seco", m.seco], [`Objetivo (−${num(m.objetivo_pct, 0)} %)`, m.objetivo], ["Compra", m.compra]] as const).map(([t, v]) => (
@@ -50,7 +53,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
       {editar && aberto && <PedirPropostas mapaId={id} fornecedores={[...fornecedores]} hoje={hojePt()} aberto={!propostas.length} />}
 
       {editar && aberto && propostas.length > 0 && (
-        <PropostaMapa key={aPreencher?.id ?? ""} mapaId={id} linhas={[...linhas]} propostas={[...propostas]} inicial={aPreencher?.id} hoje={hojePt()} leituraAtiva={leituraAtiva} />
+        <PropostaMapa key={aPreencher?.id ?? ""} mapaId={id} linhas={[...linhas]} propostas={[...propostas]} inicial={aPreencher?.id} hoje={hojePt()} leituraAtiva={leituraAtiva} arquivar={sharepoint} />
       )}
 
       <section className="cartao overflow-x-auto p-0">

@@ -31,7 +31,10 @@ export const ORIGENS: Record<Natureza, Natureza[]> = {
 };
 export const origensDe = (natureza: string): Natureza[] => (eNatureza(natureza) ? ORIGENS[natureza] : []);
 
-/** ENC 2026/0001 */
+/** O passo seguinte do circuito de compras, para o botão que transforma um documento noutro. */
+export const SEGUINTE: Partial<Record<string, Natureza>> = { requisicao: "encomenda", encomenda: "fatura" };
+
+/** ENC IT120/0005, ou GT 2026/0001 nos tipos que não levam a obra no número. */
 export const numeroDoc = (codigo: string | null, serie: string, numero: number) =>
   `${codigo || "DOC"} ${serie}/${String(numero).padStart(4, "0")}`;
 

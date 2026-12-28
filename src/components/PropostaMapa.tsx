@@ -2,10 +2,12 @@
 
 import { useRef, useState } from "react";
 import { guardarPrecos, lerPropostaMapa, type ResultadoProposta } from "@/app/(app)/fluxo-acoes";
+import type { Resultado } from "@/app/(app)/acoes";
 import type { LinhaMapa, PropostaMapa as Proposta } from "@/lib/dados/mapas";
 import { EXTENSOES_LEITURA } from "@/lib/documentos";
 import { numeroCelula } from "@/lib/fluxo";
 import { euro } from "@/lib/obras";
+import { MAX_BYTES_QAS } from "@/lib/qas";
 import { FormAcao } from "./FormAcao";
 
 const dec = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
@@ -14,8 +16,8 @@ const campos = (p: Proposta | undefined, hoje: string) => ({ data: p?.data_recec
 const textos = (precos: Record<string, number>) => Object.fromEntries(Object.entries(precos).map(([k, v]) => [k, dec(v)]));
 
 /** Escolhe-se o fornecedor, larga-se a proposta e os preços ficam preenchidos para rever. Só grava em "Guardar proposta". */
-export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leituraAtiva }: {
-  mapaId: string; linhas: LinhaMapa[]; propostas: Proposta[]; inicial?: string; hoje: string; leituraAtiva: boolean;
+export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leituraAtiva, arquivar }: {
+  mapaId: string; linhas: LinhaMapa[]; propostas: Proposta[]; inicial?: string; hoje: string; leituraAtiva: boolean; arquivar: boolean;
 }) {
   const [id, setId] = useState(inicial ?? "");
   const atual = propostas.find((p) => p.id === id);
@@ -25,6 +27,8 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
   const [arrastar, setArrastar] = useState(false);
   const [erro, setErro] = useState("");
   const [lida, setLida] = useState<Extract<ResultadoProposta, { origem: string }> | null>(null);
+  // Ficheiro largado: vai para a pasta da família no SharePoint ao guardar.
+  const [ficheiro, setFicheiro] = useState<File | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
 
   const mostrar = (p: Proposta | undefined) => { setId(p?.id ?? ""); setF(campos(p, hoje)); setPrecos(textos(p?.precos ?? {})); };
@@ -38,11 +42,12 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
     const p = propostas.find((x) => x.id === novo);
     // Proposta lida antes de se saber de quem é: aplica-se ao fornecedor escolhido.
     if (p && lida && !id) aplicar(lida, p);
-    else { setLida(null); setErro(""); mostrar(p); }
+    else { if (id) setFicheiro(null); setLida(null); setErro(""); mostrar(p); }
   };
   async function ler(ficheiro: File) {
-    setErro(""); setLida(null);
-    if (ficheiro.size > 5 * 1024 * 1024) { setErro("O ficheiro tem mais de 5 MB."); return; }
+    setErro(""); setLida(null); setFicheiro(null);
+    if (ficheiro.size > MAX_BYTES_QAS) { setErro("O ficheiro tem mais de 4 MB."); return; }
+    if (arquivar) setFicheiro(ficheiro);
     setLendo(true);
     try {
       const fd = new FormData();
@@ -58,6 +63,13 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
     } finally {
       setLendo(false);
     }
+  }
+
+  async function guardar(estado: Resultado, fd: FormData): Promise<Resultado> {
+    if (ficheiro) fd.set("ficheiro", ficheiro);
+    const { arquivado, ...r } = await guardarPrecos(estado, fd);
+    if (arquivado) { setFicheiro(null); setF((x) => ({ ...x, link: arquivado })); }
+    return r;
   }
 
   const soma = linhas.reduce((t, l) => t + Math.round(l.quantidade * (numeroCelula(precos[l.id]) ?? 0) * 100) / 100, 0);
@@ -89,6 +101,9 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
         </div>
       </div>
       {erro && <p className="text-sm text-negative" role="alert">{erro}</p>}
+      {ficheiro && !lendo && (
+        <p className="text-sm">Ao guardar a proposta, «{ficheiro.name}» fica arquivado na pasta da família no SharePoint. <button type="button" className="text-muted underline" onClick={() => setFicheiro(null)}>Não arquivar</button></p>
+      )}
       {lida && (
         <div className="space-y-1 rounded-md border border-warning bg-warning-tint p-3 text-sm" role="status">
           <p className="font-semibold">Preços encontrados para {n} de {linhas.length} linhas{lida.fornecedor_lido && ` · ${lida.fornecedor_lido}`}. Confirme antes de guardar.</p>
@@ -101,7 +116,7 @@ export function PropostaMapa({ mapaId, linhas, propostas, inicial, hoje, leitura
       )}
 
       {atual && (
-        <FormAcao key={atual.id} acao={guardarPrecos} botao="Guardar proposta" className="grid gap-3 sm:grid-cols-4">
+        <FormAcao key={atual.id} acao={guardar} botao="Guardar proposta" className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="mapa_id" value={mapaId} /><input type="hidden" name="proposta_id" value={atual.id} />
           <div><label className="rotulo" htmlFor="data_rececao">Data de receção *</label><input id="data_rececao" name="data_rececao" type="date" required value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} className="campo" /></div>
           <div><label className="rotulo" htmlFor="valor">Valor global (€)</label><input id="valor" name="valor" inputMode="decimal" value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value })} className="campo" /></div>

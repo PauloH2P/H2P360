@@ -107,7 +107,7 @@ let reqId;
 await teste("Requisição: criar, linhas (artigo pela referência e texto livre), fechar", async () => {
   const [o] = await db`select id from obras where codigo = 'IE117'`;
   reqId = await novoDoc(prod, "REQ · Requisição de material", o.id);
-  await ok(prod, "REQ 2026/0001");
+  await ok(prod, "REQ IE117/0001");
   await fechar(prod); await ok(prod, "não tem linhas");
   await prod.fill("#l-referencia", "CAB-3G2,5"); await prod.fill("#l-quantidade", "100");
   await prod.click("button:has-text('Adicionar linha')"); await ok(prod, "Linha acrescentada.");
@@ -161,7 +161,7 @@ await teste("Guia de transporte: duplicar não leva o código da AT nem a hora, 
 await teste("Encomenda: importar da requisição, editar desconto, remover linha, fechar", async () => {
   const [o] = await db`select id from obras where codigo = 'IE117'`;
   encId = await novoDoc(prod, "ENC · Nota de encomenda", o.id, "Fornecedor Teste Lda");
-  await ok(prod, "ENC 2026/0001");
+  await ok(prod, "ENC IE117/0001");
   await abrir(prod, "Importar linhas de outro documento");
   await prod.click("button:text-is('Importar linhas')"); await ok(prod, "2 linha(s) importada(s).");
   const cabo = prod.locator("tr:has-text('Cabo H07V 3G2,5')");
@@ -236,17 +236,38 @@ await teste("Custos por obra: comprometido, mão de obra e margem", async () => 
   return t.match(/[\d ]+ € \([\d,]+ %\)/)?.[0];
 });
 
+await teste("Transformar: requisição em encomenda (só o pendente) e encomenda em fatura de compra", async () => {
+  await prod.goto(`${BASE}/documentos-emitidos/${reqId}`);
+  await prod.selectOption("#tr-fornecedor", { label: "Fornecedor Teste Lda" });
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/transformar.png` });
+  await prod.click("button:has-text('Transformar em encomenda')");
+  await prod.waitForURL((u) => /documentos-emitidos\/[0-9a-f-]{36}$/.test(u.pathname) && !u.pathname.endsWith(reqId));
+  await ok(prod, "ENC IE117/0002");
+  const linha = prod.locator("tr:has-text('Caixa de derivação')");
+  assert(await prod.locator("tr:has(button:text-is('Remover'))").count() === 1 && (await linha.textContent()).includes("REQ IE117/0001"), "devia trazer só a caixa pendente");
+  await ok(prod, "Feche este documento para o transformar.");
+  await linha.locator("summary:has-text('Editar')").click(); await linha.locator("input[name=preco_unitario]").fill("2,5"); await linha.locator("button:has-text('Guardar')").click();
+  await linha.locator("text=10,00 €").first().waitFor();
+  await fechar(prod); await prod.waitForSelector("h1 >> text=Fechado");
+  await prod.click("button:has-text('Transformar em fatura de compra')");
+  await ok(prod, "FF IE117/0002");
+  await prod.goto(`${BASE}/documentos-emitidos/${reqId}`); await prod.waitForSelector("h1 >> text=Fechado");
+  assert(!(await prod.locator("button:has-text('Transformar em')").count()), "requisição satisfeita ainda se transforma");
+  const [n] = await db`select count(*)::int n from documentos d join conf_documentos c on c.id = d.tipo_documento_id where c.codigo = 'FF' and d.fornecedor_id is not null`;
+  assert(n.n === 2, `faturas: ${n.n}`);
+});
+
 await teste("Lista, filtros e exportação de documentos", async () => {
   await prod.goto(`${BASE}/documentos-emitidos?natureza=encomenda`);
-  await prod.locator("table >> text=ENC 2026/0001").waitFor();
-  assert(!(await prod.locator("table >> text=REQ 2026/0001").count()), "filtro por natureza");
+  await prod.locator("table >> text=ENC IE117/0001").waitFor();
+  assert(!(await prod.locator("table >> text=REQ IE117/0001").count()), "filtro por natureza");
   const r = await prod.request.get(`${BASE}/documentos-emitidos/exportar?natureza=encomenda`);
   const csv = await r.text();
-  assert(r.status() === 200 && csv.includes("ENC 2026/0001;") && csv.includes("76,50"), csv.slice(0, 200));
+  assert(r.status() === 200 && csv.includes("ENC IE117/0001;") && csv.includes("76,50"), csv.slice(0, 200));
   await prod.goto(`${BASE}/documentos-emitidos/${encId}/imprimir`);
   await prod.waitForSelector("text=Nota de encomenda");
   const folha = await prod.textContent(".folha");
-  for (const x of ["H2Plus Energy", "Fornecedor Teste Lda", "É obrigatório que a fatura contenha o número ENC 2026/0001", "financeiro@h2p.pt", "TOTAL DOCUMENTO", "76,50"]) assert(folha.includes(x), `falta na encomenda impressa: ${x}`);
+  for (const x of ["H2Plus Energy", "Fornecedor Teste Lda", "É obrigatório que a fatura contenha o número ENC IE117/0001", "financeiro@h2p.pt", "TOTAL DOCUMENTO", "76,50"]) assert(folha.includes(x), `falta na encomenda impressa: ${x}`);
   if (SHOTS) {
     await prod.screenshot({ path: `${SHOTS}/imprimir.png`, fullPage: true });
     await prod.goto(`${BASE}/documentos-emitidos`);
@@ -267,14 +288,14 @@ const enc = await sessao("encarregado@teste.pt");
 await teste("Encarregado: só os seus documentos, sem fornecedores nem custos", async () => {
   await enc.goto(`${BASE}/documentos-emitidos`);
   await enc.waitForSelector("h1:has-text('Documentos')");
-  assert(!(await enc.locator("text=ENC 2026/0001").count()), "vê a encomenda da Produção");
+  assert(!(await enc.locator("text=ENC IE117/0001").count()), "vê a encomenda da Produção");
   const r = await enc.goto(`${BASE}/documentos-emitidos/${encId}`);
   assert(r.status() === 404, `documento de outro: ${r.status()}`);
   await enc.goto(`${BASE}/fornecedores`); assert(!enc.url().includes("/fornecedores"), "entrou em fornecedores");
   await enc.goto(`${BASE}/custos`); assert(!enc.url().includes("/custos"), "entrou em custos");
   await enc.goto(`${BASE}/conf-documentos`); assert(!enc.url().includes("/conf-documentos"), "entrou em conf. documentos");
   const ex = await enc.request.get(`${BASE}/documentos-emitidos/exportar`, { maxRedirects: 0 });
-  assert(ex.status() !== 200 || !(await ex.text()).includes("ENC 2026/0001"), "exportou documento de outro");
+  assert(ex.status() !== 200 || !(await ex.text()).includes("ENC IE117/0001"), "exportou documento de outro");
 });
 
 const colab = await sessao("colab@teste.pt");
@@ -290,8 +311,8 @@ await teste("Colaborador: cria a sua requisição numa obra onde está, não vê
   await colab.click("button:has-text('Guardar documento')"); await colab.waitForURL(/\/documentos-emitidos\/[0-9a-f-]{36}$/);
   await colab.waitForSelector("td:has-text('Luvas')");
   await colab.goto(`${BASE}/documentos-emitidos`);
-  assert(!(await colab.locator("text=ENC 2026/0001").count()), "colaborador vê encomendas");
-  assert(await colab.locator("table >> text=REQ 2026/0002").count() === 1, "não vê a sua requisição");
+  assert(!(await colab.locator("text=ENC IE117/0001").count()), "colaborador vê encomendas");
+  assert(await colab.locator("table >> text=REQ IE117/0002").count() === 1, "não vê a sua requisição");
   const r = await colab.goto(`${BASE}/documentos-emitidos/${reqId}`);
   assert(r.status() === 404, `requisição de outro: ${r.status()}`);
 });

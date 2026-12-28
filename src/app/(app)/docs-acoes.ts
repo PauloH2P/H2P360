@@ -9,7 +9,7 @@ import { dentroDoLimite } from "@/lib/seguranca/limites";
 import { mensagemErro } from "@/lib/dados/erros";
 import {
   adicionarLinhaBD, anularDocBD, atualizarDocBD, atualizarLinhaBD, criarDocBD, duplicarDocBD, fecharDocBD, guardarSerieBD, guardarTipoBD,
-  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, registarCodigoAtBD, removerLinhaBD,
+  importarLinhasBD, importarXlsBD, listaClientes, listaFornecedoresAtivos, reabrirDocBD, registarCodigoAtBD, removerLinhaBD, transformarDocBD,
 } from "@/lib/dados/docs";
 import { listaObras } from "@/lib/dados/compras";
 import {
@@ -345,6 +345,16 @@ export async function duplicarDocumento(_: Resultado, fd: FormData): Promise<Res
   redirect(`/documentos-emitidos/${novo}`);
 }
 
+/** Cria o documento seguinte do circuito com as quantidades pendentes e abre-o. */
+export async function transformarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
+  const v = lerForm(z.object({ documento_id: uuid, fornecedor_id: uuidOpc }), fd);
+  if (!v.ok) return { erro: v.erro };
+  let novo = "";
+  const r = await noDoc(fd, async (s, id) => { novo = await transformarDocBD(s, id, v.dados.fornecedor_id); }, "Documento criado.");
+  if (r.erro) return r;
+  redirect(`/documentos-emitidos/${novo}`);
+}
+
 // ---------- Conf. Documentos e Séries ----------
 
 const esquemaTipo = z.object({
@@ -357,6 +367,7 @@ const esquemaTipo = z.object({
   movimenta_stock: simNao,
   permite_template: simNao,
   obriga_morada_descarga: simNao,
+  numero_com_obra: simNao,
   ativo: ativoSel,
   ordem: z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : Number(v)), z.number().int().min(0).max(9999)),
 });

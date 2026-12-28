@@ -16,7 +16,7 @@ export const ePerfil = (v: unknown): v is Perfil => typeof v === "string" && v i
 
 /** Um módulo por página (as páginas e as ações que cada uma usa estão em menu.ts). Os documentos têm permissões por tipo: ver TipoDoc abaixo. */
 export const MODULOS = [
-  "comercial", "propostas", "clientes", "fornecedores", "obras", "distribuicao", "mapas", "horas", "bobines", "moradas",
+  "comercial", "propostas", "clientes", "fornecedores", "obras", "distribuicao", "mapas", "horas", "autos_horas", "bobines", "moradas",
   "empresas", "trabalhadores", "qas", "frota", "equipamentos", "compras", "autos", "analise", "custos",
   "artigos", "familias", "utilizadores", "conf_documentos", "emails_padrao", "series", "tipos_documento", "unidades_medida",
   "fatores_horas", "menus", "niveis", "seguranca", "configuracoes",
