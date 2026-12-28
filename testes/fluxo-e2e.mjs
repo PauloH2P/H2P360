@@ -309,7 +309,7 @@ await teste("QR code: a câmara lê a etiqueta", async () => {
 
 await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
-  assert(await admin.locator("tr:has(input[name=itens])").count() === 30, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 31, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
   await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar páginas')"); await ok(admin, "Páginas de Encarregado guardadas.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");
