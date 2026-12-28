@@ -15,7 +15,14 @@ http.createServer((req, res) => {
       res.writeHead(400, { "content-type": "application/json" });
       return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low" } }));
     }
-    const leitura = qas ? { de_quem: null, tipo_codigo: null, trabalhador_nome: null, trabalhador_nif: null, empresa_nome: null, empresa_nif: null, obra: null,
+    const horas = b.includes("Mapa de horas de um subempreiteiro");
+    const leitura = horas ? {
+      empresa_nome: "VOLT SUL", obra: "IE117", inicio: "2026-10-26", fim: "2026-11-25", total_horas: 24, total_valor: 340, avisos: ["Dia 28 pouco legível."],
+      funcionarios: [
+        { nome: "rui paz", valor_hora: null, dias: [{ data: "2026-10-26", horas: 8 }, { data: "2026-10-27", horas: 7.5 }] },
+        { nome: "Ana Sá", valor_hora: 14, dias: [{ data: "2026-10-26", horas: 8 }] },
+      ],
+    } : qas ? { de_quem: null, tipo_codigo: null, trabalhador_nome: null, trabalhador_nif: null, empresa_nome: null, empresa_nif: null, obra: null,
       descricao: null, data_emissao: null, data_validade: null, avisos: [], ...JSON.parse(doQas) } : mapa ? {
       fornecedor_nome: "CABOS SUL", fornecedor_nif: null, numero_documento: "S-12", total_sem_iva: 370, observacoes: "Entrega 5 dias",
       linhas: [{ n: 1, preco_unitario: 1.3 }, { n: 2, preco_unitario: 4.8 }, { n: 99, preco_unitario: 1 }], sem_correspondencia: ["Portes"], avisos: ["Confirmar marca."],

@@ -11,6 +11,7 @@ export type Mapa = {
   id: string; obra_id: string; obra: string; obra_nome: string; familia: string; familia_nome: string; tipo: TipoMapa; objetivo_pct: number;
   n_linhas: number; venda: number; seco: number; objetivo: number; n_propostas: number; n_recebidas: number; proposta_id: string | null;
   fornecedor: string | null; compra: number | null; data_adjudicacao: string | null; encomenda_id: string | null; observacoes: string | null; criado_em: string;
+  excel_link: string | null; excel_em: string | null; excel_erro: string | null;
 };
 
 /** Mapas comparativos com os totais. É também a listagem COMPRAS (uma linha por mapa). */
@@ -21,7 +22,8 @@ export function listarMapas(f: { id?: string; obraId?: string; familia?: string;
            m.objetivo_pct::float8 as objetivo_pct, t.n_linhas, t.venda::float8 as venda, t.seco::float8 as seco, t.objetivo::float8 as objetivo,
            (select count(*)::int from propostas_fornecedor p where p.mapa_id = m.id) as n_propostas,
            (select count(*)::int from propostas_fornecedor p where p.mapa_id = m.id and p.data_rececao is not null) as n_recebidas,
-           m.proposta_id, fo.nome as fornecedor, m.valor_compra::float8 as compra, m.data_adjudicacao, m.encomenda_id, m.observacoes, m.criado_em
+           m.proposta_id, fo.nome as fornecedor, m.valor_compra::float8 as compra, m.data_adjudicacao, m.encomenda_id, m.observacoes, m.criado_em,
+           m.excel_link, m.excel_em, m.excel_erro
       from mapas m
       join obras o on o.id = m.obra_id
       join familias fa on fa.codigo = m.familia_codigo
@@ -58,23 +60,25 @@ export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: s
     from fornecedores f where f.ativo and not exists (select 1 from propostas_fornecedor p where p.mapa_id = ${id} and p.fornecedor_id = f.id)
    order by 4 desc, f.nome`;
 
-/** Um mapa por família, com as linhas do orçamento. Não mexe nos mapas que já existem na obra. */
+/** Um mapa por família, com as linhas do orçamento. Devolve os ids dos mapas criados. Não mexe nos mapas que já existem na obra. */
 export async function criarMapasBD(obraId: string, tipo: TipoMapa, objetivo: number, linhas: LinhaMapaXls[], por: string) {
   const porFamilia = new Map<string, LinhaMapaXls[]>();
   for (const l of linhas) porFamilia.set(l.familia, [...(porFamilia.get(l.familia) ?? []), l]);
   const familias = [...porFamilia.keys()].sort();
   return sql.begin(async (tx) => {
+    const ids: string[] = [];
     const ja = await tx<{ f: string }[]>`select familia_codigo as f from mapas where obra_id = ${obraId} and tipo = ${tipo} and familia_codigo = any(${familias})`;
     if (ja.length) throw new ErroApp(`Esta obra já tem mapas de: ${ja.map((x) => x.f).join(", ")}. Apague-os primeiro se quiser importar de novo.`);
     // Famílias que só existem no Excel entram com o código como nome (o nome acerta-se em Famílias).
     await tx`insert into familias (codigo, nome) select f, f from unnest(${familias}::text[]) f on conflict (codigo) do nothing`;
     for (const f of familias) {
       const [m] = await tx<{ id: string }[]>`insert into mapas ${tx({ obra_id: obraId, familia_codigo: f, tipo, objetivo_pct: objetivo, criado_por: por })} returning id`;
+      ids.push(m.id);
       const rows = porFamilia.get(f)!.map(({ artigo, descricao, unidade, quantidade, venda_unit, seco_unit }, i) =>
         ({ mapa_id: m.id, ordem: (i + 1) * 10, artigo, descricao, unidade, quantidade, venda_unit, seco_unit }));
       for (let i = 0; i < rows.length; i += 500) await tx`insert into mapa_linhas ${tx(rows.slice(i, i + 500))}`;
     }
-    return familias.length;
+    return ids;
   });
 }
 
@@ -119,6 +123,10 @@ export async function guardarPrecosBD(mapaId: string, propostaId: string, d: { d
     const rows = [...precos].filter(([l]) => validas.has(l)).map(([linha_id, preco_unitario]) => ({ proposta_id: propostaId, linha_id, preco_unitario }));
     for (let i = 0; i < rows.length; i += 500) await tx`insert into proposta_precos ${tx(rows.slice(i, i + 500))}`;
   });
+}
+
+export async function guardarLinkPropostaBD(propostaId: string, link: string) {
+  await sql`update propostas_fornecedor set link = ${link} where id = ${propostaId}`;
 }
 
 export async function retirarPropostaBD(mapaId: string, propostaId: string) {
