@@ -39,3 +39,18 @@ body {
   .tabela th:last-child { @apply rounded-tr-md; }
   .tabela td { @apply border-b border-line px-3 py-2; }
 }
+
+/* Documentos impressos (FolhaDocumento): A4, com o rodapé no fundo da folha e as páginas numeradas pelo browser. */
+.folha {
+  display: flex; flex-direction: column; margin-inline: auto; max-width: 210mm; min-height: 297mm; padding: 12mm;
+  background: #fff; font-family: Arial, "Liberation Sans", sans-serif; font-size: 11px; line-height: 1.4;
+}
+@page documento {
+  size: A4; margin: 12mm 12mm 15mm;
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 10px Arial, sans-serif; }
+}
+@media print {
+  .folha { page: documento; max-width: none; min-height: 268mm; padding: 0; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main:has(.folha) { padding: 0; }
+  main:has(.folha) > div { max-width: none; }
+}

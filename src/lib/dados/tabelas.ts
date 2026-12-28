@@ -63,10 +63,19 @@ export async function guardarMoradaBD(id: string | null, d: DadosMorada): Promis
 // ---------- Configurações ----------
 
 const PASTAS = "Pastas no SharePoint, por menu";
+const IMPRESSAO = "Impressão de documentos";
 const LIGACAO = "Ligação ao SharePoint · Microsoft 365";
 
-/** Chaves conhecidas. As pastas são caminhos do site GESTAO; vazio usa o proposto (padrao). Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
+/** Chaves conhecidas. As pastas são caminhos do site GESTAO; vazio usa o proposto (padrao), tal como nos textos de impressão. Os segredos guardam-se mas nunca são lidos para o browser: só se sabe se estão definidos. */
 export const CONFIGURACOES = {
+  impressao_email: { seccao: IMPRESSAO, rotulo: "Email da empresa", segredo: false, padrao: "geral@h2p.pt",
+    ajuda: "Aparece por baixo da morada. O nome, o NIF e a morada vêm da ficha da H2P em Empresas." },
+  impressao_capital: { seccao: IMPRESSAO, rotulo: "Capital social", segredo: false, padrao: "210 000,00 €", ajuda: "Aparece como «CS: …»." },
+  impressao_alvara: { seccao: IMPRESSAO, rotulo: "Alvará", segredo: false, padrao: "Alvará nº 103001 - PUB", ajuda: "Linha completa, tal como sai impressa." },
+  impressao_certificacoes: { seccao: IMPRESSAO, rotulo: "Certificações", segredo: false, padrao: "Certificação pela IMPIC, DGEG, ITED, ANPC e PSP",
+    ajuda: "Linha completa, tal como sai impressa." },
+  impressao_email_faturas: { seccao: IMPRESSAO, rotulo: "Email para receber faturas", segredo: false, padrao: "financeiro@h2p.pt",
+    ajuda: "Usado no aviso a vermelho das encomendas a fornecedores." },
   pasta_orcamentos: { seccao: PASTAS, rotulo: "COMERCIAL › Orçamentos", segredo: false, padrao: "1_COMERCIAL/1.1 - ORÇAMENTOS",
     ajuda: "Uma pasta por orçamento, com o número no início do nome. Também procura dentro de H2P_1-250, H2P_251-500, etc." },
   pasta_obras: { seccao: PASTAS, rotulo: "PRODUÇÃO › Obras", segredo: false, padrao: "2_PRODUCAO/2.1_IE",

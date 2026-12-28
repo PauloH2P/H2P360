@@ -142,8 +142,8 @@ await teste("Guia de transporte: da requisição, carga e hora obrigatórias, c�
   if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-ficha.png`, fullPage: true });
   await prod.goto(`${BASE}/documentos-emitidos/${gtId}/imprimir`);
   const t = await prod.textContent("main");
-  for (const x of ["Remetente", "Destinatário", "NIF 501442600", "Armazém GT", "Rua do Armazém 1", "Estaleiro GT", "02/01/2099 às 08:30", "AA-00-BB", "12345678901", "Calha metálica"]) assert(t.includes(x), `falta na impressão: ${x}`);
-  assert(!t.includes("€") && !t.includes("Sem código da AT"), "impressão com preços ou aviso a mais");
+  for (const x of ["Remetente", "Destinatário", "NIF: 501442600", "Armazém GT", "Rua do Armazém 1", "Estaleiro GT", "02/01/2099 às 08:30", "AA-00-BB", "12345678901", "Calha metálica"]) assert(t.includes(x), `falta na impressão: ${x}`);
+  assert(!/Pr\. Unitário|Total Líquido|TOTAIS/.test(t) && !t.includes("Sem código da AT"), "impressão com preços ou aviso a mais");
   if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-impressa.png`, fullPage: true });
   await prod.goto(`${BASE}/documentos-emitidos?q=12345678901`); await ok(prod, "AT 12345678901");
   if (SHOTS) await prod.screenshot({ path: `${SHOTS}/guia-lista.png` });
@@ -245,6 +245,8 @@ await teste("Lista, filtros e exportação de documentos", async () => {
   assert(r.status() === 200 && csv.includes("ENC 2026/0001;") && csv.includes("76,50"), csv.slice(0, 200));
   await prod.goto(`${BASE}/documentos-emitidos/${encId}/imprimir`);
   await prod.waitForSelector("text=Nota de encomenda");
+  const folha = await prod.textContent(".folha");
+  for (const x of ["H2Plus Energy", "Fornecedor Teste Lda", "É obrigatório que a fatura contenha o número ENC 2026/0001", "financeiro@h2p.pt", "TOTAL DOCUMENTO", "76,50"]) assert(folha.includes(x), `falta na encomenda impressa: ${x}`);
   if (SHOTS) {
     await prod.screenshot({ path: `${SHOTS}/imprimir.png`, fullPage: true });
     await prod.goto(`${BASE}/documentos-emitidos`);
