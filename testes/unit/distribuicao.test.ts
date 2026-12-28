@@ -21,11 +21,12 @@ describe("distribuição por obra", () => {
     expect(diasALargar("2027-01-09", true)).toEqual(["2027-01-09"]);
   });
   it("arrastar um cartão leva os dias da mesma pessoa, obra e semana", () => {
-    const a = (id: string, data: string, obra_id = "o", colaborador_id = "c") => ({ id, data, obra_id, colaborador_id });
-    const l = [a("1", "2027-01-04"), a("2", "2027-01-06"), a("3", "2027-01-11"), a("4", "2027-01-04", "x"), a("5", "2027-01-05", "o", "y"), a("6", "2027-01-09")];
+    const a = (id: string, data: string, obra_id = "o", colaborador_id: string | null = "c", empresa_id: string | null = null) => ({ id, data, obra_id, colaborador_id, empresa_id });
+    const l = [a("1", "2027-01-04"), a("2", "2027-01-06"), a("3", "2027-01-11"), a("4", "2027-01-04", "x"), a("5", "2027-01-05", "o", "y"), a("6", "2027-01-09"), a("7", "2027-01-04", "o", null, "e"), a("8", "2027-01-05", "o", null, "e")];
     expect(alocacoesDoCartao(l, l[0], true).map((x) => x.id)).toEqual(["1", "2"]);
     expect(alocacoesDoCartao(l, l[0], false).map((x) => x.id)).toEqual(["1"]);
     expect(alocacoesDoCartao(l, l[5], true).map((x) => x.id)).toEqual(["6"]);
+    expect(alocacoesDoCartao(l, l[6], true).map((x) => x.id)).toEqual(["7", "8"]);
   });
   it("nome curto", () => {
     expect(nomeCurto("  Lucas de Castro  Metzner ")).toBe("Lucas Metzner");

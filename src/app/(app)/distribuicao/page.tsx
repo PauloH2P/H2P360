@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigir } from "@/lib/auth";
 import { podeNaObra } from "@/lib/dados/obras";
-import { listarAlocacoes, obrasDistribuicao, pessoasDistribuicao } from "@/lib/dados/distribuicao";
+import { empresasDistribuicao, listarAlocacoes, obrasDistribuicao, pessoasDistribuicao } from "@/lib/dados/distribuicao";
 import { eFimDeSemana, maisDias, segundaDe, semanasDesde } from "@/lib/distribuicao";
 import { hojePt } from "@/components/Campos";
 import { GrelhaDistribuicao } from "@/components/GrelhaDistribuicao";
@@ -15,7 +15,7 @@ export default async function DistribuicaoPage({ searchParams }: PageProps<"/dis
   const de = segundaDe(pedida);
   const n = sp.semanas === "1" ? 1 : sp.semanas === "4" ? 4 : 2;
   const ate = maisDias(de, n * 7 - 1);
-  const [alocacoes, obras, pessoas] = await Promise.all([listarAlocacoes(de, ate), obrasDistribuicao(de, ate), pessoasDistribuicao(de, ate)]);
+  const [alocacoes, obras, pessoas, empresas] = await Promise.all([listarAlocacoes(de, ate), obrasDistribuicao(de, ate), pessoasDistribuicao(de, ate), empresasDistribuicao(de, ate)]);
   // O fim de semana só ocupa espaço quando é pedido, ou quando já lá está alguém.
   const temFds = alocacoes.some((a) => eFimDeSemana(a.data));
   const fds = sp.fds === "1" || temFds;
@@ -39,7 +39,7 @@ export default async function DistribuicaoPage({ searchParams }: PageProps<"/dis
           {!temFds && <Link href={url({ fds: !fds })} className="btn-sec">{fds ? "Esconder fim de semana" : "Mostrar fim de semana"}</Link>}
         </div>
       </div>
-      <GrelhaDistribuicao key={`${de}-${n}`} semanas={semanasDesde(de, n, fds)} hoje={hoje} alocacoes={[...alocacoes]} pessoas={[...pessoas]}
+      <GrelhaDistribuicao key={`${de}-${n}`} semanas={semanasDesde(de, n, fds)} hoje={hoje} alocacoes={[...alocacoes]} pessoas={[...pessoas]} empresas={[...empresas]}
         obras={obras.map((o) => ({ id: o.id, codigo: o.codigo, nome: o.nome, estado: o.estado, editavel: ["em_curso", "em_preparacao"].includes(o.estado) && podeNaObra(s, o, "editar") }))} />
     </div>
   );

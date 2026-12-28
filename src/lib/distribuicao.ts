@@ -35,10 +35,13 @@ export function nomeCurto(nome: string): string {
 
 export const semAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export type Alocacao = { id: string; data: string; obra_id: string; colaborador_id: string };
-/** O que muda de sítio ao arrastar um cartão: esse dia, ou os dias dessa pessoa nessa obra e semana. */
+/** Um cartão num dia: de um funcionário ou de uma empresa inteira (só um dos dois ids vem preenchido). */
+export type Alocacao = { id: string; data: string; obra_id: string; colaborador_id: string | null; empresa_id: string | null };
+export const mesmoCartao = (a: Pick<Alocacao, "colaborador_id" | "empresa_id">, b: Pick<Alocacao, "colaborador_id" | "empresa_id">) =>
+  a.colaborador_id === b.colaborador_id && a.empresa_id === b.empresa_id;
+/** O que muda de sítio ao arrastar um cartão: esse dia, ou os dias desse funcionário ou empresa nessa obra e semana. */
 export function alocacoesDoCartao(todas: Alocacao[], a: Alocacao, semanaInteira: boolean): Alocacao[] {
   if (!semanaInteira || eFimDeSemana(a.data)) return [a];
   const s = segundaDe(a.data);
-  return todas.filter((x) => x.colaborador_id === a.colaborador_id && x.obra_id === a.obra_id && segundaDe(x.data) === s && !eFimDeSemana(x.data));
+  return todas.filter((x) => mesmoCartao(x, a) && x.obra_id === a.obra_id && segundaDe(x.data) === s && !eFimDeSemana(x.data));
 }

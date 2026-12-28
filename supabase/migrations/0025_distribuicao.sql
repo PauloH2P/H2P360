@@ -1,16 +1,21 @@
 -- Distribuição dos funcionários pelas obras (pedido do Paulo, 2026-12-27): quem está previsto em cada obra, dia a dia.
+-- Cada linha é um funcionário ou uma empresa inteira (serve também para subempreiteiros sem funcionários registados).
 -- É o plano; as horas feitas continuam em registos_horas. A mesma pessoa pode estar em duas obras no mesmo dia (a app avisa).
 create table if not exists public.distribuicao_obras (
   id uuid primary key default gen_random_uuid(),
   data date not null,
-  colaborador_id uuid not null references public.colaboradores(id) on delete cascade,
+  colaborador_id uuid references public.colaboradores(id) on delete cascade,
+  empresa_id uuid references public.empresas(id) on delete cascade,
   obra_id uuid not null references public.obras(id) on delete cascade,
   criado_em timestamptz not null default now(),
   criado_por uuid references public.colaboradores(id) on delete set null,
-  unique (data, colaborador_id, obra_id)
+  check (num_nonnulls(colaborador_id, empresa_id) = 1),
+  unique (data, colaborador_id, obra_id),
+  unique (data, empresa_id, obra_id)
 );
 create index if not exists distribuicao_obras_obra on public.distribuicao_obras (obra_id, data);
 create index if not exists distribuicao_obras_colab on public.distribuicao_obras (colaborador_id);
+create index if not exists distribuicao_obras_empresa on public.distribuicao_obras (empresa_id);
 alter table public.distribuicao_obras enable row level security;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'h2p360_app') then

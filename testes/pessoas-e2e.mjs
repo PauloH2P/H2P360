@@ -137,6 +137,27 @@ await teste("Trabalhador de subempreiteiro só entra em obras da sua empresa; en
   await prod.locator("aside li button:has-text('Joaquim Sub')").dragTo(cel("IE200", SEG));
   await ate(async () => (await plano(trabId)).length === 5, "não gravou na obra da empresa");
   await db`delete from distribuicao_obras`;
+  // Vários escolhidos: arrastar um leva-os todos.
+  await prod.reload();
+  for (const n of ["Colab Teste", "Outro Colab"]) await prod.click(`aside li button:has-text('${n}')`);
+  await ok(prod, "Colab Teste e Outro Colab");
+  await prod.locator("aside li button:has-text('Outro Colab')").dragTo(cel("IE200", SEG));
+  await ate(async () => (await plano(COLAB)).length === 5 && (await plano("44444444-4444-4444-4444-444444444444")).length === 5, "não gravou os dois");
+  // A empresa inteira: um só cartão, atribui a empresa à obra e conta para os seus funcionários.
+  const daEmpresa = () => db`select o.codigo from distribuicao_obras d join obras o on o.id = d.obra_id where d.empresa_id = ${sub.id}`;
+  await prod.locator("aside button[title='Sub Teste Lda · Empresa inteira']").dragTo(cel("IE211", SEG));
+  await ate(async () => (await daEmpresa()).length === 5, "não gravou a empresa");
+  assert((await db`select 1 from obra_empresas where obra_id = ${obraB.id} and empresa_id = ${sub.id}`).length === 1, "empresa não atribuída à obra");
+  await prod.waitForSelector("aside li:has-text('Joaquim Sub'):has-text('5 d')");
+  await prod.reload();
+  await cel("IE211", SEG).locator("button[aria-label='Ver os funcionários de Sub Teste Lda']").click();
+  await cel("IE211", SEG).locator("li:has-text('Joaquim Sub')").waitFor();
+  if (process.env.SHOTS) await prod.screenshot({ path: `${process.env.SHOTS}/distribuicao-cartoes.png` });
+  await cel("IE211", SEG).locator("[draggable=true]").dragTo(cel("IE200", SEG));
+  await ate(async () => { const r = await daEmpresa(); return r.length === 5 && r.every((x) => x.codigo === "IE200"); }, "não moveu a empresa");
+  await db`delete from obra_empresas where obra_id = ${obraB.id}`;
+  await db`delete from obra_trabalhadores where colaborador_id = '44444444-4444-4444-4444-444444444444'`; // os testes seguintes contam a equipa
+  await db`delete from distribuicao_obras`;
   for (const e of ["encarregado@teste.pt", "colab@teste.pt"]) {
     const p = await sessao(e); await p.goto(`${BASE}/distribuicao`);
     assert(!new URL(p.url()).pathname.startsWith("/distribuicao"), `${e} abriu a grelha`); await p.context().close();
