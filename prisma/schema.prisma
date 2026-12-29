@@ -17,8 +17,8 @@ model artigos {
   id                  String              @id @default(uuid()) @db.UniqueIdentifier
   referencia          String              @unique @db.NVarChar(450)
   designacao          String              @db.NVarChar(1000)
-  familia_codigo      String?             @db.NVarChar(450)
-  unidade             String              @default("un") @db.NVarChar(450)
+  familia_codigo      String?             @db.NVarChar(60)
+  unidade             String              @default("un") @db.NVarChar(60)
   preco_custo         Decimal?            @db.Decimal(12, 4)
   preco_atualizado_em DateTime?           @db.Date
   visivel_app         Boolean             @default(true)
@@ -60,7 +60,7 @@ model autos {
   notas          String?        @db.NVarChar(Max)
   criado_em      DateTime       @default(now()) @db.DateTime2
   criado_por     String?        @db.UniqueIdentifier
-  tipo           String         @default("contratual") @db.NVarChar(450)
+  tipo           String         @default("contratual") @db.NVarChar(60)
   auto_linhas    auto_linhas[]
   colaboradores  colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   obras          obras          @relation(fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -101,7 +101,7 @@ model autos_horas {
 model autos_horas_linhas {
   auto_id        String         @db.UniqueIdentifier
   data           DateTime       @db.Date
-  funcionario    String         @db.NVarChar(450)
+  funcionario    String         @db.NVarChar(200)
   colaborador_id String?        @db.UniqueIdentifier
   ordem          Int
   horas          Decimal        @db.Decimal(5, 2)
@@ -145,7 +145,7 @@ model colaboradores {
   ativo                                                                          Boolean                     @default(true)
   created_at                                                                     DateTime                    @default(now()) @db.DateTime2
   updated_at                                                                     DateTime                    @default(now()) @updatedAt @db.DateTime2
-  perfil_codigo                                                                  String                      @default("COLABORADOR") @db.NVarChar(450)
+  perfil_codigo                                                                  String                      @default("COLABORADOR") @db.NVarChar(60)
   custo_hora                                                                     Decimal?                    @db.Decimal(8, 2)
   categoria                                                                      String?                     @db.NVarChar(1000)
   empresa_id                                                                     String                      @db.UniqueIdentifier
@@ -240,8 +240,8 @@ model compras_historico {
   id               String         @id @default(uuid()) @db.UniqueIdentifier
   linha            Int            @unique
   obra_id          String         @db.UniqueIdentifier
-  familia_codigo   String         @db.NVarChar(450)
-  tipo             String         @default("material") @db.NVarChar(1000)
+  familia_codigo   String         @db.NVarChar(60)
+  tipo             String         @default("material") @db.NVarChar(60)
   venda            Decimal?       @db.Decimal(14, 2)
   seco             Decimal?       @db.Decimal(14, 2)
   objetivo         Decimal?       @db.Decimal(14, 2)
@@ -264,7 +264,7 @@ model compras_historico {
 
 model conf_documentos {
   id                     String                   @id @default(uuid()) @db.UniqueIdentifier
-  codigo                 String?                  @db.NVarChar(450)
+  codigo                 String?                  @db.NVarChar(60)
   nome                   String                   @db.NVarChar(1000)
   tipo_entidade          String                   @db.NVarChar(1000)
   natureza               String                   @default("outro") @db.NVarChar(1000)
@@ -311,7 +311,7 @@ model contas {
 model contrato_linhas {
   id          String        @id @default(uuid()) @db.UniqueIdentifier
   obra_id     String        @db.UniqueIdentifier
-  tipo        String        @default("contratual") @db.NVarChar(450)
+  tipo        String        @default("contratual") @db.NVarChar(60)
   ordem       Int
   artigo      String?       @db.NVarChar(1000)
   descricao   String        @db.NVarChar(Max)
@@ -391,7 +391,7 @@ model documentos_linhas {
   referencia                                                                                String?                      @db.NVarChar(1000)
   designacao                                                                                String                       @db.NVarChar(1000)
   quantidade                                                                                Decimal                      @default(0) @db.Decimal(14, 3)
-  unidade                                                                                   String                       @default("un") @db.NVarChar(450)
+  unidade                                                                                   String                       @default("un") @db.NVarChar(60)
   preco_unitario                                                                            Decimal                      @default(0) @db.Decimal(14, 4)
   desconto_pct                                                                              Decimal                      @default(0) @db.Decimal(5, 2)
   iva_pct                                                                                   Decimal                      @default(23) @db.Decimal(5, 2)
@@ -419,7 +419,7 @@ model documentos_linhas_ligacoes {
 
 model documentos_obra {
   id              String          @id @default(uuid()) @db.UniqueIdentifier
-  tipo_codigo     String          @db.NVarChar(450)
+  tipo_codigo     String          @db.NVarChar(60)
   obra_id         String          @db.UniqueIdentifier
   descricao       String?         @db.NVarChar(Max)
   link            String?         @db.NVarChar(1000)
@@ -438,7 +438,7 @@ model documentos_obra {
 
 model documentos_subempreiteiro {
   id              String          @id @default(uuid()) @db.UniqueIdentifier
-  tipo_codigo     String          @db.NVarChar(450)
+  tipo_codigo     String          @db.NVarChar(60)
   empresa_id      String          @db.UniqueIdentifier
   descricao       String?         @db.NVarChar(Max)
   link            String?         @db.NVarChar(1000)
@@ -457,7 +457,7 @@ model documentos_subempreiteiro {
 
 model documentos_trabalhador {
   id                                                                 String          @id @default(uuid()) @db.UniqueIdentifier
-  tipo_codigo                                                        String          @db.NVarChar(450)
+  tipo_codigo                                                        String          @db.NVarChar(60)
   colaborador_id                                                     String          @db.UniqueIdentifier
   descricao                                                          String?         @db.NVarChar(Max)
   link                                                               String?         @db.NVarChar(1000)
@@ -475,7 +475,7 @@ model documentos_trabalhador {
 }
 
 model emails_padrao {
-  codigo         String         @id @db.NVarChar(450)
+  codigo         String         @id @db.NVarChar(60)
   assunto        String         @db.NVarChar(1000)
   corpo          String         @db.NVarChar(1000)
   atualizado_em  DateTime       @default(now()) @updatedAt @db.DateTime2
@@ -525,7 +525,7 @@ model estrutura_mensal {
 
 model eventos_seguranca {
   id             BigInt         @id @default(autoincrement())
-  tipo           String         @db.NVarChar(450)
+  tipo           String         @db.NVarChar(60)
   nivel          String         @default("info") @db.NVarChar(1000)
   colaborador_id String?        @db.UniqueIdentifier
   email          String?        @db.NVarChar(1000)
@@ -556,7 +556,7 @@ model eventos_viatura {
 }
 
 model familias {
-  codigo               String                 @id @db.NVarChar(450)
+  codigo               String                 @id @db.NVarChar(60)
   nome                 String                 @db.NVarChar(1000)
   ativa                Boolean                @default(true)
   created_at           DateTime               @default(now()) @db.DateTime2
@@ -579,7 +579,7 @@ model faturas_venda {
   id            String   @id @default(uuid()) @db.UniqueIdentifier
   toconline_id  String?  @db.NVarChar(450)
   numero        String   @unique @db.NVarChar(450)
-  tipo          String   @db.NVarChar(1000)
+  tipo          String   @db.NVarChar(60)
   data          DateTime @db.Date
   cliente_nome  String?  @db.NVarChar(1000)
   cliente_nif   String?  @db.NVarChar(1000)
@@ -623,7 +623,7 @@ model ferramentas {
 
 model fornecedor_familias {
   fornecedor_id  String       @db.UniqueIdentifier
-  familia_codigo String       @db.NVarChar(450)
+  familia_codigo String       @db.NVarChar(60)
   familias       familias     @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
   fornecedores   fornecedores @relation(fields: [fornecedor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -661,7 +661,7 @@ model guias_transporte {
   morada_carga_id        String?                 @db.UniqueIdentifier
   inicio_transporte      DateTime?               @db.DateTime2
   matricula              String?                 @db.NVarChar(1000)
-  at_codigo              String?                 @db.NVarChar(1000)
+  at_codigo              String?                 @db.NVarChar(60)
   at_registado_em        DateTime?               @db.DateTime2
   at_registado_por       String?                 @db.UniqueIdentifier
   colaboradores          colaboradores?          @relation(fields: [at_registado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -694,8 +694,8 @@ model mapa_linhas {
 model mapas {
   id                                                           String                 @id @default(uuid()) @db.UniqueIdentifier
   obra_id                                                      String                 @db.UniqueIdentifier
-  familia_codigo                                               String                 @db.NVarChar(450)
-  tipo                                                         String                 @default("material") @db.NVarChar(450)
+  familia_codigo                                               String                 @db.NVarChar(60)
+  tipo                                                         String                 @default("material") @db.NVarChar(60)
   objetivo_pct                                                 Decimal                @default(10) @db.Decimal(5, 2)
   proposta_id                                                  String?                @db.UniqueIdentifier
   data_adjudicacao                                             DateTime?              @db.Date
@@ -720,7 +720,7 @@ model mapas {
 }
 
 model menu_areas {
-  codigo     String       @id @db.NVarChar(450)
+  codigo     String       @id @db.NVarChar(60)
   rotulo     String       @db.NVarChar(1000)
   titulo     String       @db.NVarChar(1000)
   ordem      Int          @default(0)
@@ -730,10 +730,10 @@ model menu_areas {
 
 model menu_itens {
   id            String     @id @default(uuid()) @db.UniqueIdentifier
-  area_codigo   String     @db.NVarChar(450)
+  area_codigo   String     @db.NVarChar(60)
   rotulo        String     @db.NVarChar(1000)
   pagina        String?    @db.NVarChar(450)
-  modulo        String     @db.NVarChar(1000)
+  modulo        String     @db.NVarChar(60)
   ordem         Int        @default(0)
   visivel       Boolean    @default(true)
   atualizado_em DateTime   @default(now()) @updatedAt @db.DateTime2
@@ -769,7 +769,7 @@ model moradas_carga_descarga {
 model movimentos_bobine {
   id                                          String         @id @default(uuid()) @db.UniqueIdentifier
   bobine_id                                   String         @db.UniqueIdentifier
-  tipo                                        String         @db.NVarChar(1000)
+  tipo                                        String         @db.NVarChar(60)
   de_obra_id                                  String?        @db.UniqueIdentifier
   para_obra_id                                String?        @db.UniqueIdentifier
   data                                        DateTime       @default(now()) @db.Date
@@ -872,7 +872,7 @@ model obra_trabalhos_mais {
 
 model obras {
   id                                                      String                   @id @default(uuid()) @db.UniqueIdentifier
-  codigo                                                  String                   @unique @db.NVarChar(450)
+  codigo                                                  String                   @unique @db.NVarChar(60)
   nome                                                    String                   @db.NVarChar(1000)
   cliente_id                                              String?                  @db.UniqueIdentifier
   dono_obra_id                                            String?                  @db.UniqueIdentifier
@@ -966,7 +966,7 @@ model orcamentos {
 }
 
 model perfis {
-  codigo                String                  @id @db.NVarChar(450)
+  codigo                String                  @id @db.NVarChar(60)
   nome                  String                  @db.NVarChar(1000)
   descricao             String?                 @db.NVarChar(Max)
   ordem                 Int                     @default(0)
@@ -976,17 +976,17 @@ model perfis {
 }
 
 model permissoes {
-  perfil_codigo String @db.NVarChar(450)
-  modulo        String @db.NVarChar(450)
-  acao          String @db.NVarChar(450)
-  ambito        String @db.NVarChar(1000)
+  perfil_codigo String @db.NVarChar(60)
+  modulo        String @db.NVarChar(60)
+  acao          String @db.NVarChar(60)
+  ambito        String @db.NVarChar(60)
   perfis        perfis @relation(fields: [perfil_codigo], references: [codigo], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([perfil_codigo, modulo, acao])
 }
 
 model permissoes_documentos {
-  perfil_codigo     String          @db.NVarChar(450)
+  perfil_codigo     String          @db.NVarChar(60)
   conf_documento_id String          @db.UniqueIdentifier
   ativo             Boolean         @default(false)
   ver               String?         @db.NVarChar(1000)
@@ -1017,7 +1017,7 @@ model propostas_fornecedor {
   fornecedor_id                                 String            @db.UniqueIdentifier
   orcamento_id                                  String?           @db.UniqueIdentifier
   mapa_id                                       String?           @db.UniqueIdentifier
-  familia_codigo                                String?           @db.NVarChar(450)
+  familia_codigo                                String?           @db.NVarChar(60)
   data_pedido                                   DateTime          @default(now()) @db.Date
   data_rececao                                  DateTime?         @db.Date
   valor                                         Decimal?          @db.Decimal(14, 2)
@@ -1040,7 +1040,7 @@ model propostas_fornecedor {
 model registos_horas {
   id                                                         String         @id @default(uuid()) @db.UniqueIdentifier
   data                                                       DateTime       @db.Date
-  tipo                                                       String         @default("obra") @db.NVarChar(1000)
+  tipo                                                       String         @default("obra") @db.NVarChar(60)
   obra_id                                                    String?        @db.UniqueIdentifier
   colaborador_id                                             String         @db.UniqueIdentifier
   h_normal                                                   Decimal        @default(0) @db.Decimal(4, 2)
@@ -1091,7 +1091,7 @@ model sessoes {
 }
 
 model tipos_documento {
-  codigo                    String                      @id @db.NVarChar(450)
+  codigo                    String                      @id @db.NVarChar(60)
   nome                      String                      @db.NVarChar(1000)
   aplica_a                  String                      @db.NVarChar(1000)
   tem_validade              Boolean                     @default(true)
@@ -1107,7 +1107,7 @@ model tipos_documento {
 model tokens_password {
   token_hash                                                  String         @id @db.NVarChar(450)
   colaborador_id                                              String         @db.UniqueIdentifier
-  tipo                                                        String         @db.NVarChar(1000)
+  tipo                                                        String         @db.NVarChar(60)
   criado_em                                                   DateTime       @default(now()) @db.DateTime2
   expira_em                                                   DateTime       @db.DateTime2
   usado_em                                                    DateTime?      @db.DateTime2
@@ -1119,7 +1119,7 @@ model tokens_password {
 }
 
 model unidades_medida {
-  codigo            String              @id @db.NVarChar(450)
+  codigo            String              @id @db.NVarChar(60)
   designacao        String              @db.NVarChar(1000)
   artigos           artigos[]
   documentos_linhas documentos_linhas[]

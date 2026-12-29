@@ -10,7 +10,7 @@
 //
 // Conversões:
 //   uuid -> UniqueIdentifier · timestamptz -> DateTime2 (UTC) · enum -> VarChar(30)
-//   text -> NVarChar(450) se fizer parte de chave/índice, senão NVarChar(Max) para notas/descrições, NVarChar(1000) no resto
+//   text -> NVarChar(60) em códigos (codigo, modulo, tipo…), NVarChar(450) se fizer parte de chave/índice, senão NVarChar(Max) para notas/descrições, NVarChar(1000) no resto
 //   text[] -> NVarChar(Max) com uma lista JSON · jsonb -> NVarChar(Max) com JSON
 //   gen_random_uuid() -> uuid() · CURRENT_DATE -> now() · colunas calculadas -> calculadas pela app
 //   UNIQUE em colunas opcionais e índices parciais/expressões -> prisma/sqlserver-extra.sql (índices filtrados),
@@ -34,6 +34,7 @@ for (const m of src.matchAll(/^enum (\w+) \{([^}]*)\}/gm)) {
 }
 
 const TEXTO_LONGO = /(notas|descricao|detalhe|observac|texto|conteudo|motivo|mensagem|morada|condicoes)/;
+const CODIGO = /^(codigo|modulo|acao|ambito|tipo|\w+_codigo)$/;
 const extra = []; // SQL a correr depois da migração Prisma
 const out = [];
 
@@ -44,6 +45,15 @@ for (const bloco of blocos) {
   if (!mm) continue;
   const modelo = mm[1];
   const linhas = bloco.split("\n").filter((l) => !/^\/\/\/ This (table|model) contains/.test(l));
+
+  // campos que apontam para um código (artigos.unidade -> unidades_medida.codigo): têm de ter o mesmo tamanho
+  const apontaCodigo = new Set();
+  for (const l of linhas) {
+    const r = l.match(/fields: \[([^\]]*)\], references: \[([^\]]*)\]/);
+    if (!r) continue;
+    const refs = r[2].split(",").map((c) => c.trim());
+    r[1].split(",").forEach((c, i) => CODIGO.test(refs[i]) && apontaCodigo.add(c.trim()));
+  }
 
   // campos que entram em chaves/índices (não podem ser NVarChar(Max))
   // campos com índices de expressão no Postgres (lower(nome)…), que o db pull não vê: ver prisma/sqlserver-extra.sql
@@ -111,7 +121,10 @@ for (const bloco of blocos) {
       tipo = "String";
       resto += " @db.NVarChar(Max)";
     } else if (tipo === "String" && !/@db\./.test(resto)) {
-      if (indexados.has(nome)) resto += " @db.NVarChar(450)";
+      // Códigos curtos: as chaves do SQL Server têm limite (900 bytes na PK, 1700 nos índices), 2 bytes por letra
+      if (CODIGO.test(nome) || apontaCodigo.has(nome)) resto += " @db.NVarChar(60)";
+      else if (nome === "funcionario") resto += " @db.NVarChar(200)"; // faz parte da PK de autos_horas_linhas
+      else if (indexados.has(nome)) resto += " @db.NVarChar(450)";
       else if (TEXTO_LONGO.test(nome)) resto += " @db.NVarChar(Max)";
       else resto += " @db.NVarChar(1000)";
     }

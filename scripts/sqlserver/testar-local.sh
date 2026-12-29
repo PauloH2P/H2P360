@@ -11,10 +11,14 @@ until docker exec h2p360-mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -C -U 
 S="docker exec -i h2p360-mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -C -b -I -W -h -1"
 A="-U h2p360_app -P $APP -d H2P360_DEV"
 (cd "$DIR" && npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script 2>/dev/null) > /tmp/h2p360_ddl.sql
-for f in "$DIR/scripts/sqlserver/00-criar-bd-dev.sql" /tmp/h2p360_ddl.sql "$DIR/prisma/sqlserver-indices.sql" "$DIR/prisma/sqlserver-extra.sql"; do
+E=(/tmp/h2p360_ddl.sql "$DIR/prisma/sqlserver-indices.sql" "$DIR/prisma/sqlserver-extra.sql")
+for f in "$DIR/scripts/sqlserver/00-criar-bd-dev.sql" "${E[@]}" "$DIR/scripts/sqlserver/limpar-bd-dev.sql" "${E[@]}"; do
   docker cp "$f" h2p360-mssql:/tmp/x.sql >/dev/null
-  if [[ $f == *00-criar* ]]; then $S -U sa -P $SA -i /tmp/x.sql -v BD=H2P360_DEV SENHA="$APP" >/dev/null; else $S $A -i /tmp/x.sql >/dev/null; fi
+  if [[ $f == *00-criar* ]]; then $S -U sa -P $SA -i /tmp/x.sql -v BD=H2P360_DEV SENHA="$APP" >/dev/null; else $S $A -i /tmp/x.sql | tee /tmp/h2p360_saida.txt >/dev/null; if grep -i "maximum key length" /tmp/h2p360_saida.txt; then echo "FALHA: chave demasiado comprida"; exit 1; fi; fi
   echo "ok: $(basename "$f")"
 done
 $S $A -i /dev/stdin < "$DIR/scripts/sqlserver/testes-regras.sql"
+# limpar-bd-dev.sql recusa apagar quando há dados (as regras acima deixaram registos)
+if $S $A -i /dev/stdin < "$DIR/scripts/sqlserver/limpar-bd-dev.sql" >/dev/null 2>&1; then echo "FALHA: apagou tabelas com dados"; exit 1; fi
+echo "ok: limpar-bd-dev recusa apagar tabelas com dados"
 docker rm -f h2p360-mssql >/dev/null
