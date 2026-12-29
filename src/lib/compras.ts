@@ -3,7 +3,7 @@
 export const UNIDADES = ["un", "m", "m2", "m3", "ml", "kg", "t", "l", "cx", "rolo", "cj", "vg", "h", "dia"] as const;
 
 /** Tipos de fornecedor (fornecedores.tipos): cada um pode ter vários. */
-export const TIPOS_FORNECEDOR = { fse: "FSE", material: "Material", mao_obra: "Mão de Obra" } as const;
+export const TIPOS_FORNECEDOR = { fse: "FSE", material: "Material", mao_obra: "Mão de Obra", equipamentos: "Equipamentos" } as const;
 export type TipoFornecedor = keyof typeof TIPOS_FORNECEDOR;
 export const eTipoFornecedor = (v: unknown): v is TipoFornecedor => typeof v === "string" && Object.hasOwn(TIPOS_FORNECEDOR, v);
 /** Só os tipos válidos, sem repetidos e sempre pela mesma ordem. */

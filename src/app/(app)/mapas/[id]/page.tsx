@@ -4,6 +4,7 @@ import { exigir } from "@/lib/auth";
 import { podeAlgumDoc, podeTodos } from "@/lib/permissoes";
 import { fornecedoresParaMapa, linhasMapa, obterMapa, propostasMapa } from "@/lib/dados/mapas";
 import { TIPOS_MAPA, diferenca } from "@/lib/fluxo";
+import { eMapaMO } from "@/lib/excel-mapa";
 import { euro } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
 import { Cabecalho, Campo, Escolha, Pilula, hojePt } from "@/components/Campos";
@@ -50,7 +51,7 @@ export default async function MapaPage({ params, searchParams }: PageProps<"/map
         ))}
       </div>
 
-      {editar && aberto && <PedirPropostas mapaId={id} fornecedores={[...fornecedores]} hoje={hojePt()} aberto={!propostas.length} />}
+      {editar && aberto && <PedirPropostas mapaId={id} tipo={eMapaMO(m) ? "mao_obra" : "material"} fornecedores={[...fornecedores]} hoje={hojePt()} aberto={!propostas.length} />}
 
       {editar && aberto && propostas.length > 0 && (
         <PropostaMapa key={aPreencher?.id ?? ""} mapaId={id} linhas={[...linhas]} propostas={[...propostas]} inicial={aPreencher?.id} hoje={hojePt()} leituraAtiva={leituraAtiva} arquivar={sharepoint} />

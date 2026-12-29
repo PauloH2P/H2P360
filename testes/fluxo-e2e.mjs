@@ -152,13 +152,18 @@ await teste("Eliminar um mapa na listagem: pede confirmação e mantém o filtro
 });
 
 await teste("Pedir propostas, preencher preços, comparar e adjudicar", async () => {
+  await db`update fornecedores set tipos = '{material}' where id = ${f1.id}`; // o outro fica sem tipo
   await prod.goto(`${BASE}/mapas/${mapa}`);
-  const eml = [];
+  const eml = [], tipoF = "[aria-label='Tipo de fornecedor']", caixa = (n) => prod.locator(`details label:has-text('${n}')`).count();
+  assert(await prod.inputValue(tipoF) === "material" && await caixa("Cabos Norte") === 1 && await caixa("Cabos Sul") === 0, "não começou no tipo do mapa");
+  await prod.selectOption(tipoF, "sem"); assert(await caixa("Cabos Norte") === 0 && await caixa("Cabos Sul") === 1, "filtro sem tipo");
+  await prod.selectOption(tipoF, "equipamentos"); assert(await caixa("Cabos") === 0, "filtro equipamentos");
+  await prod.selectOption(tipoF, "material");
   prod.on("download", async (d) => eml.push([d.suggestedFilename(), readFileSync(await d.path(), "utf8")]));
   await prod.fill("#pesquisa-fornecedor", "nórte cab"); // pesquisa sem acentos nem ordem
   assert(await prod.locator("details input[type=checkbox]").count() === 1, "pesquisa não filtrou");
   await prod.click("label:has-text('Cabos Norte')");
-  await prod.fill("#pesquisa-fornecedor", "sul"); await prod.click("label:has-text('Cabos Sul')");
+  await prod.fill("#pesquisa-fornecedor", "sul"); await prod.click("button:has-text('Ver nos outros tipos')"); await prod.click("label:has-text('Cabos Sul')");
   await foto(prod, "pedir-propostas");
   await prod.click("button:has-text('Registar pedidos')"); await prod.waitForSelector("th:has-text('Cabos Sul')");
   for (let i = 0; i < 40 && eml.length < 2; i++) await prod.waitForTimeout(200);

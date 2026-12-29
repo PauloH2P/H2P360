@@ -1,9 +1,12 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { TIPOS_FORNECEDOR, type TipoFornecedor } from "@/lib/compras";
 import { pedirPropostasMapa, type ResultadoPedidos } from "@/app/(app)/fluxo-acoes";
 
-type Fornecedor = { id: string; nome: string; email: string | null; da_familia: boolean };
+type Fornecedor = { id: string; nome: string; email: string | null; tipos: TipoFornecedor[]; da_familia: boolean };
+type Filtro = TipoFornecedor | "sem" | "";
+const doTipo = (f: Fornecedor, t: Filtro) => !t || (t === "sem" ? !f.tipos.length : f.tipos.includes(t));
 const simples = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Abre os rascunhos um a um; o browser pode pedir autorização para vários ficheiros seguidos. */
@@ -15,9 +18,11 @@ function descarregar(urls: string[]) {
   }, i * 600));
 }
 
-export function PedirPropostas({ mapaId, fornecedores, hoje, aberto }: { mapaId: string; fornecedores: Fornecedor[]; hoje: string; aberto: boolean }) {
+export function PedirPropostas({ mapaId, tipo: tipoMapa, fornecedores, hoje, aberto }: { mapaId: string; tipo: TipoFornecedor; fornecedores: Fornecedor[]; hoje: string; aberto: boolean }) {
   const [visivel, setVisivel] = useState(aberto);
   const [q, setQ] = useState("");
+  // Começa no tipo do mapa; se nenhum fornecedor o tiver, mostra todos.
+  const [tipo, setTipo] = useState<Filtro>(() => (fornecedores.some((f) => doTipo(f, tipoMapa)) ? tipoMapa : ""));
   const [escolhidos, setEscolhidos] = useState<Fornecedor[]>([]);
   const [estado, acao, pendente] = useActionState<ResultadoPedidos, FormData>(async (a, fd) => {
     const r = await pedirPropostasMapa(a, fd);
@@ -28,7 +33,8 @@ export function PedirPropostas({ mapaId, fornecedores, hoje, aberto }: { mapaId:
     return r;
   }, {});
   const palavras = simples(q).split(/\s+/).filter(Boolean);
-  const lista = fornecedores.filter((f) => palavras.every((p) => simples(f.nome).includes(p)));
+  const encontrados = fornecedores.filter((f) => palavras.every((p) => simples(f.nome).includes(p)));
+  const lista = encontrados.filter((f) => doTipo(f, tipo));
   const alternar = (f: Fornecedor) => setEscolhidos((e) => (e.some((x) => x.id === f.id) ? e.filter((x) => x.id !== f.id) : [...e, f]));
   const semEmail = escolhidos.filter((f) => !f.email);
 
@@ -40,8 +46,15 @@ export function PedirPropostas({ mapaId, fornecedores, hoje, aberto }: { mapaId:
         {escolhidos.map((f) => <input key={f.id} type="hidden" name="fornecedores" value={f.id} />)}
         <div className="space-y-2 sm:col-span-2">
           <label className="rotulo" htmlFor="pesquisa-fornecedor">Fornecedores *</label>
-          <input id="pesquisa-fornecedor" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar fornecedor…" autoComplete="off" className="campo"
+          <div className="flex flex-wrap gap-2">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as Filtro)} aria-label="Tipo de fornecedor" className="campo w-48">
+            <option value="">Todos os tipos</option>
+            {Object.entries(TIPOS_FORNECEDOR).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+            <option value="sem">Sem tipo</option>
+          </select>
+          <input id="pesquisa-fornecedor" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar fornecedor…" autoComplete="off" className="campo min-w-40 flex-1"
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (lista.length === 1) { alternar(lista[0]); setQ(""); } } }} />
+          </div>
           {escolhidos.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {escolhidos.map((f) => (
@@ -64,7 +77,11 @@ export function PedirPropostas({ mapaId, fornecedores, hoje, aberto }: { mapaId:
                 </fieldset>
               );
             })}
-            {!lista.length && <p className="text-muted">Nenhum fornecedor encontrado.</p>}
+            {!lista.length && (
+              <p className="text-muted">Nenhum fornecedor encontrado{tipo && " neste tipo"}.{" "}
+                {tipo && encontrados.length > 0 && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setTipo("")}>Ver nos outros tipos ({encontrados.length})</button>}
+              </p>
+            )}
           </div>
         </div>
         <div>
