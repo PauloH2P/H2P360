@@ -14,7 +14,7 @@ datasource db {
 }
 
 model artigos {
-  id                  String              @id @default(uuid()) @db.UniqueIdentifier
+  id                  String              @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   referencia          String              @unique @db.NVarChar(450)
   designacao          String              @db.NVarChar(1000)
   familia_codigo      String?             @db.NVarChar(60)
@@ -23,8 +23,8 @@ model artigos {
   preco_atualizado_em DateTime?           @db.Date
   visivel_app         Boolean             @default(true)
   ativo               Boolean             @default(true)
-  created_at          DateTime            @default(now()) @db.DateTime2
-  updated_at          DateTime            @default(now()) @updatedAt @db.DateTime2
+  created_at          DateTime            @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at          DateTime            @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   marca               String?             @db.NVarChar(1000)
   preco1              Decimal?            @db.Decimal(14, 4)
   preco2              Decimal?            @db.Decimal(14, 4)
@@ -48,7 +48,7 @@ model auto_linhas {
 }
 
 model autos {
-  id             String         @id @default(uuid()) @db.UniqueIdentifier
+  id             String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   obra_id        String         @db.UniqueIdentifier
   numero         Int
   mes            DateTime       @db.Date
@@ -58,7 +58,7 @@ model autos {
   data_aprovacao DateTime?      @db.Date
   n_fatura       String?        @db.NVarChar(1000)
   notas          String?        @db.NVarChar(Max)
-  criado_em      DateTime       @default(now()) @db.DateTime2
+  criado_em      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por     String?        @db.UniqueIdentifier
   tipo           String         @default("contratual") @db.NVarChar(60)
   auto_linhas    auto_linhas[]
@@ -70,7 +70,7 @@ model autos {
 }
 
 model autos_horas {
-  id                                                    String               @id @default(uuid()) @db.UniqueIdentifier
+  id                                                    String               @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   obra_id                                               String               @db.UniqueIdentifier
   empresa_id                                            String               @db.UniqueIdentifier
   inicio                                                DateTime             @db.Date
@@ -86,7 +86,7 @@ model autos_horas {
   excel_erro                                            String?              @db.NVarChar(1000)
   validado_em                                           DateTime?            @db.DateTime2
   validado_por                                          String?              @db.UniqueIdentifier
-  criado_em                                             DateTime             @default(now()) @db.DateTime2
+  criado_em                                             DateTime             @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                            String?              @db.UniqueIdentifier
   colaboradores_autos_horas_criado_porTocolaboradores   colaboradores?       @relation("autos_horas_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   empresas                                              empresas             @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -114,18 +114,18 @@ model autos_horas_linhas {
 }
 
 model bobines {
-  id                String              @id @default(uuid()) @db.UniqueIdentifier
+  id                String              @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   matricula         String              @db.NVarChar(450)
   descricao         String?             @db.NVarChar(Max)
   fornecedor_id     String              @db.UniqueIdentifier
   obra_id           String?             @db.UniqueIdentifier
-  data_entrada      DateTime            @default(now()) @db.Date
+  data_entrada      DateTime            @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   data_saida        DateTime?           @db.Date
   doc_tipo          String?             @db.NVarChar(1000)
   doc_numero        String?             @db.NVarChar(1000)
   doc_saida         String?             @db.NVarChar(1000)
   notas             String?             @db.NVarChar(Max)
-  criado_em         DateTime            @default(now()) @db.DateTime2
+  criado_em         DateTime            @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por        String?             @db.UniqueIdentifier
   colaboradores     colaboradores?      @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   fornecedores      fornecedores        @relation(fields: [fornecedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -137,14 +137,14 @@ model bobines {
 }
 
 model colaboradores {
-  id                                                                             String                      @id @default(uuid()) @db.UniqueIdentifier
+  id                                                                             String                      @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   nome                                                                           String                      @db.NVarChar(1000)
   email                                                                          String?                     @db.NVarChar(450)
   telefone                                                                       String?                     @db.NVarChar(1000)
   perfil                                                                         String                      @default("colaborador") @db.VarChar(30) // admin | colaborador
   ativo                                                                          Boolean                     @default(true)
-  created_at                                                                     DateTime                    @default(now()) @db.DateTime2
-  updated_at                                                                     DateTime                    @default(now()) @updatedAt @db.DateTime2
+  created_at                                                                     DateTime                    @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at                                                                     DateTime                    @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   perfil_codigo                                                                  String                      @default("COLABORADOR") @db.NVarChar(60)
   custo_hora                                                                     Decimal?                    @db.Decimal(8, 2)
   categoria                                                                      String?                     @db.NVarChar(1000)
@@ -205,7 +205,11 @@ model colaboradores {
   eventos_seguranca                                                              eventos_seguranca[]
   eventos_viatura                                                                eventos_viatura[]
   fatores_horas                                                                  fatores_horas[]
+  ferias_ferias_colaborador_idTocolaboradores                                    ferias[]                    @relation("ferias_colaborador_idTocolaboradores")
+  ferias_ferias_criado_porTocolaboradores                                        ferias[]                    @relation("ferias_criado_porTocolaboradores")
   ferramentas                                                                    ferramentas[]
+  formacao_trabalhadores                                                         formacao_trabalhadores[]
+  formacoes                                                                      formacoes[]
   guias_transporte                                                               guias_transporte[]
   mapas                                                                          mapas[]
   movimentos_bobine                                                              movimentos_bobine[]
@@ -237,7 +241,7 @@ model colaboradores {
 }
 
 model compras_historico {
-  id               String         @id @default(uuid()) @db.UniqueIdentifier
+  id               String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   linha            Int            @unique
   obra_id          String         @db.UniqueIdentifier
   familia_codigo   String         @db.NVarChar(60)
@@ -251,7 +255,7 @@ model compras_historico {
   fornecedor_texto String?        @db.NVarChar(Max)
   observacoes      String?        @db.NVarChar(Max)
   anulado          Boolean        @default(false)
-  importado_em     DateTime       @default(now()) @db.DateTime2
+  importado_em     DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   importado_por    String?        @db.UniqueIdentifier
   familias         familias       @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
   fornecedores     fornecedores?  @relation(fields: [fornecedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -263,7 +267,7 @@ model compras_historico {
 }
 
 model conf_documentos {
-  id                     String                   @id @default(uuid()) @db.UniqueIdentifier
+  id                     String                   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   codigo                 String?                  @db.NVarChar(60)
   nome                   String                   @db.NVarChar(1000)
   tipo_entidade          String                   @db.NVarChar(1000)
@@ -292,7 +296,7 @@ model configuracoes {
   chave          String         @id @db.NVarChar(450)
   valor          String?        @db.NVarChar(1000)
   segredo        Boolean        @default(false)
-  atualizado_em  DateTime       @default(now()) @updatedAt @db.DateTime2
+  atualizado_em  DateTime       @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   atualizado_por String?        @db.UniqueIdentifier
   colaboradores  colaboradores? @relation(fields: [atualizado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
@@ -302,14 +306,14 @@ model contas {
   password_hash        String        @db.NVarChar(1000)
   falhas_seguidas      Int           @default(0)
   bloqueada_ate        DateTime?     @db.DateTime2
-  password_alterada_em DateTime      @default(now()) @db.DateTime2
+  password_alterada_em DateTime      @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   ultimo_acesso        DateTime?     @db.DateTime2
-  criada_em            DateTime      @default(now()) @db.DateTime2
+  criada_em            DateTime      @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   colaboradores        colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model contrato_linhas {
-  id          String        @id @default(uuid()) @db.UniqueIdentifier
+  id          String        @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   obra_id     String        @db.UniqueIdentifier
   tipo        String        @default("contratual") @db.NVarChar(60)
   ordem       Int
@@ -327,17 +331,17 @@ model contrato_linhas {
 model dashboard_preferencias {
   colaborador_id String        @id @db.UniqueIdentifier
   indicadores    String        @default("[]") @db.NVarChar(Max) // lista JSON de String
-  atualizado_em  DateTime      @default(now()) @updatedAt @db.DateTime2
+  atualizado_em  DateTime      @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   colaboradores  colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model distribuicao_obras {
-  id                                                             String         @id @default(uuid()) @db.UniqueIdentifier
+  id                                                             String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   data                                                           DateTime       @db.Date
   colaborador_id                                                 String?        @db.UniqueIdentifier
   empresa_id                                                     String?        @db.UniqueIdentifier
   obra_id                                                        String         @db.UniqueIdentifier
-  criado_em                                                      DateTime       @default(now()) @db.DateTime2
+  criado_em                                                      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                                     String?        @db.UniqueIdentifier
   colaboradores_distribuicao_obras_colaborador_idTocolaboradores colaboradores? @relation("distribuicao_obras_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_distribuicao_obras_criado_porTocolaboradores     colaboradores? @relation("distribuicao_obras_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -350,11 +354,11 @@ model distribuicao_obras {
 }
 
 model documentos {
-  id                                                     String                  @id @default(uuid()) @db.UniqueIdentifier
+  id                                                     String                  @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   tipo_documento_id                                      String                  @db.UniqueIdentifier
   serie_id                                               String                  @db.UniqueIdentifier
   numero                                                 Int
-  data                                                   DateTime                @default(now()) @db.Date
+  data                                                   DateTime                @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   cliente_id                                             String?                 @db.UniqueIdentifier
   fornecedor_id                                          String?                 @db.UniqueIdentifier
   obra_id                                                String                  @db.UniqueIdentifier
@@ -364,8 +368,8 @@ model documentos {
   estado                                                 String                  @default("aberto") @db.NVarChar(1000)
   fechado_em                                             DateTime?               @db.DateTime2
   criado_por                                             String?                 @db.UniqueIdentifier
-  created_at                                             DateTime                @default(now()) @db.DateTime2
-  updated_at                                             DateTime                @default(now()) @updatedAt @db.DateTime2
+  created_at                                             DateTime                @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at                                             DateTime                @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   empresas                                               empresas?               @relation(fields: [cliente_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_documentos_criado_porTocolaboradores     colaboradores?          @relation("documentos_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   fornecedores                                           fornecedores?           @relation(fields: [fornecedor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -384,7 +388,7 @@ model documentos {
 }
 
 model documentos_linhas {
-  id                                                                                        String                       @id @default(uuid()) @db.UniqueIdentifier
+  id                                                                                        String                       @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   documento_id                                                                              String                       @db.UniqueIdentifier
   ordem                                                                                     Int                          @default(0)
   artigo_id                                                                                 String?                      @db.UniqueIdentifier
@@ -395,7 +399,7 @@ model documentos_linhas {
   preco_unitario                                                                            Decimal                      @default(0) @db.Decimal(14, 4)
   desconto_pct                                                                              Decimal                      @default(0) @db.Decimal(5, 2)
   iva_pct                                                                                   Decimal                      @default(23) @db.Decimal(5, 2)
-  total_liquido                                                                             Decimal?                     @db.Decimal(14, 2) // calculado pela app (no Postgres: round(((quantidade * preco_unitario) * ((1)::numeric - (desconto_pct / (100)::numeric))), 2))
+  total_liquido                                                                             Decimal?                     @db.Decimal(14, 2) // coluna calculada: ver prisma/sqlserver-extra.sql
   artigos                                                                                   artigos?                     @relation(fields: [artigo_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   documentos                                                                                documentos                   @relation(fields: [documento_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   unidades_medida                                                                           unidades_medida              @relation(fields: [unidade], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
@@ -418,7 +422,7 @@ model documentos_linhas_ligacoes {
 }
 
 model documentos_obra {
-  id              String          @id @default(uuid()) @db.UniqueIdentifier
+  id              String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   tipo_codigo     String          @db.NVarChar(60)
   obra_id         String          @db.UniqueIdentifier
   descricao       String?         @db.NVarChar(Max)
@@ -427,8 +431,9 @@ model documentos_obra {
   data_emissao    DateTime?       @db.Date
   data_validade   DateTime?       @db.Date
   notas           String?         @db.NVarChar(Max)
-  criado_em       DateTime        @default(now()) @db.DateTime2
+  criado_em       DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por      String?         @db.UniqueIdentifier
+  ativo           Boolean         @default(true)
   colaboradores   colaboradores?  @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   obras           obras           @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   tipos_documento tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
@@ -437,7 +442,7 @@ model documentos_obra {
 }
 
 model documentos_subempreiteiro {
-  id              String          @id @default(uuid()) @db.UniqueIdentifier
+  id              String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   tipo_codigo     String          @db.NVarChar(60)
   empresa_id      String          @db.UniqueIdentifier
   descricao       String?         @db.NVarChar(Max)
@@ -446,8 +451,9 @@ model documentos_subempreiteiro {
   data_emissao    DateTime?       @db.Date
   data_validade   DateTime?       @db.Date
   notas           String?         @db.NVarChar(Max)
-  criado_em       DateTime        @default(now()) @db.DateTime2
+  criado_em       DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por      String?         @db.UniqueIdentifier
+  ativo           Boolean         @default(true)
   colaboradores   colaboradores?  @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   empresas        empresas        @relation(fields: [empresa_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   tipos_documento tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
@@ -456,7 +462,7 @@ model documentos_subempreiteiro {
 }
 
 model documentos_trabalhador {
-  id                                                                 String          @id @default(uuid()) @db.UniqueIdentifier
+  id                                                                 String          @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   tipo_codigo                                                        String          @db.NVarChar(60)
   colaborador_id                                                     String          @db.UniqueIdentifier
   descricao                                                          String?         @db.NVarChar(Max)
@@ -465,8 +471,9 @@ model documentos_trabalhador {
   data_emissao                                                       DateTime?       @db.Date
   data_validade                                                      DateTime?       @db.Date
   notas                                                              String?         @db.NVarChar(Max)
-  criado_em                                                          DateTime        @default(now()) @db.DateTime2
+  criado_em                                                          DateTime        @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                                         String?         @db.UniqueIdentifier
+  ativo                                                              Boolean         @default(true)
   colaboradores_documentos_trabalhador_colaborador_idTocolaboradores colaboradores   @relation("documentos_trabalhador_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_documentos_trabalhador_criado_porTocolaboradores     colaboradores?  @relation("documentos_trabalhador_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tipos_documento                                                    tipos_documento @relation(fields: [tipo_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
@@ -478,13 +485,13 @@ model emails_padrao {
   codigo         String         @id @db.NVarChar(60)
   assunto        String         @db.NVarChar(1000)
   corpo          String         @db.NVarChar(1000)
-  atualizado_em  DateTime       @default(now()) @updatedAt @db.DateTime2
+  atualizado_em  DateTime       @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   atualizado_por String?        @db.UniqueIdentifier
   colaboradores  colaboradores? @relation(fields: [atualizado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model empresas {
-  id                                               String                      @id @default(uuid()) @db.UniqueIdentifier
+  id                                               String                      @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   nome                                             String                      @db.NVarChar(450)
   nif                                              String?                     @db.NVarChar(450)
   morada                                           String?                     @db.NVarChar(Max)
@@ -500,7 +507,7 @@ model empresas {
   custo_hora                                       Decimal?                    @db.Decimal(8, 2)
   ativa                                            Boolean                     @default(true)
   notas                                            String?                     @db.NVarChar(Max)
-  criado_em                                        DateTime                    @default(now()) @db.DateTime2
+  criado_em                                        DateTime                    @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                       String?                     @db.UniqueIdentifier
   e_propria                                        Boolean                     @default(false)
   autos_horas                                      autos_horas[]
@@ -518,7 +525,7 @@ model empresas {
 model estrutura_mensal {
   mes           DateTime       @id @db.Date
   valor         Decimal        @db.Decimal(14, 2)
-  importado_em  DateTime       @default(now()) @db.DateTime2
+  importado_em  DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   importado_por String?        @db.UniqueIdentifier
   colaboradores colaboradores? @relation(fields: [importado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
@@ -532,7 +539,7 @@ model eventos_seguranca {
   ip             String?        @db.NVarChar(1000)
   user_agent     String?        @db.NVarChar(1000)
   detalhe        String?        @db.NVarChar(Max) // JSON
-  created_at     DateTime       @default(now()) @db.DateTime2
+  created_at     DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   colaboradores  colaboradores? @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([created_at(sort: Desc)], map: "eventos_seguranca_data")
@@ -543,12 +550,12 @@ model eventos_viatura {
   id            BigInt         @id @default(autoincrement())
   viatura_id    String         @db.UniqueIdentifier
   tipo          String         @db.VarChar(30) // km | revisao | inspecao | reparacao | pneus | avaria | seguro | iuc | nota
-  data          DateTime       @default(now()) @db.Date
+  data          DateTime       @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   km            Int?
   custo         Decimal?       @db.Decimal(10, 2)
   descricao     String?        @db.NVarChar(Max)
   criado_por    String?        @db.UniqueIdentifier
-  created_at    DateTime       @default(now()) @db.DateTime2
+  created_at    DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   colaboradores colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   viaturas      viaturas       @relation(fields: [viatura_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -559,7 +566,7 @@ model familias {
   codigo               String                 @id @db.NVarChar(60)
   nome                 String                 @db.NVarChar(1000)
   ativa                Boolean                @default(true)
-  created_at           DateTime               @default(now()) @db.DateTime2
+  created_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   artigos              artigos[]
   compras_historico    compras_historico[]
   fornecedor_familias  fornecedor_familias[]
@@ -570,13 +577,13 @@ model familias {
 model fatores_horas {
   campo          String         @id @db.NVarChar(450)
   fator          Decimal        @db.Decimal(4, 2)
-  atualizado_em  DateTime       @default(now()) @updatedAt @db.DateTime2
+  atualizado_em  DateTime       @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   atualizado_por String?        @db.UniqueIdentifier
   colaboradores  colaboradores? @relation(fields: [atualizado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model faturas_venda {
-  id            String   @id @default(uuid()) @db.UniqueIdentifier
+  id            String   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   toconline_id  String?  @db.NVarChar(450)
   numero        String   @unique @db.NVarChar(450)
   tipo          String   @db.NVarChar(60)
@@ -589,15 +596,30 @@ model faturas_venda {
   anulada       Boolean  @default(false)
   obra_id       String?  @db.UniqueIdentifier
   obra_origem   String?  @db.NVarChar(1000)
-  atualizado_em DateTime @default(now()) @updatedAt @db.DateTime2
+  atualizado_em DateTime @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   obras         obras?   @relation(fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([data], map: "faturas_venda_data")
   @@index([obra_id], map: "faturas_venda_obra")
 }
 
+model ferias {
+  id                                                 String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  colaborador_id                                     String         @db.UniqueIdentifier
+  data_inicio                                        DateTime       @db.Date
+  data_fim                                           DateTime       @db.Date
+  notas                                              String?        @db.NVarChar(Max)
+  criado_em                                          DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  criado_por                                         String?        @db.UniqueIdentifier
+  colaboradores_ferias_colaborador_idTocolaboradores colaboradores  @relation("ferias_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  colaboradores_ferias_criado_porTocolaboradores     colaboradores? @relation("ferias_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([colaborador_id, data_inicio], map: "ferias_colab")
+  @@index([data_inicio, data_fim], map: "ferias_datas")
+}
+
 model ferramentas {
-  id                    String                  @id @default(uuid()) @db.UniqueIdentifier
+  id                    String                  @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   n_inventario          String?                 @db.NVarChar(450)
   marca                 String?                 @db.NVarChar(1000)
   prefixo               String?                 @db.NVarChar(1000)
@@ -612,13 +634,40 @@ model ferramentas {
   estado                String                  @default("ativa") @db.VarChar(30) // ativa | avariada | em_reparacao | abatida | perdida
   colaborador_id        String?                 @db.UniqueIdentifier
   atribuida_em          DateTime?               @db.DateTime2
-  created_at            DateTime                @default(now()) @db.DateTime2
-  updated_at            DateTime                @default(now()) @updatedAt @db.DateTime2
+  created_at            DateTime                @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at            DateTime                @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   colaboradores         colaboradores?          @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   movimentos_ferramenta movimentos_ferramenta[]
 
   @@index([categoria])
   @@index([colaborador_id])
+}
+
+model formacao_trabalhadores {
+  formacao_id    String        @db.UniqueIdentifier
+  colaborador_id String        @db.UniqueIdentifier
+  colaboradores  colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  formacoes      formacoes     @relation(fields: [formacao_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([formacao_id, colaborador_id])
+  @@index([colaborador_id], map: "formacao_trabalhadores_colab")
+}
+
+model formacoes {
+  id                     String                   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  nome                   String                   @db.NVarChar(1000)
+  data_inicio            DateTime                 @db.Date
+  data_fim               DateTime                 @db.Date
+  horas                  Decimal                  @db.Decimal(6, 2)
+  formador               String                   @db.NVarChar(1000)
+  certificado            Boolean                  @default(false)
+  notas                  String?                  @db.NVarChar(Max)
+  criado_em              DateTime                 @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  criado_por             String?                  @db.UniqueIdentifier
+  formacao_trabalhadores formacao_trabalhadores[]
+  colaboradores          colaboradores?           @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([data_inicio], map: "formacoes_data")
 }
 
 model fornecedor_familias {
@@ -632,7 +681,7 @@ model fornecedor_familias {
 }
 
 model fornecedores {
-  id                   String                 @id @default(uuid()) @db.UniqueIdentifier
+  id                   String                 @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   codigo_erp           String?                @db.NVarChar(450)
   nome                 String                 @db.NVarChar(450)
   nif                  String?                @db.NVarChar(450)
@@ -646,8 +695,8 @@ model fornecedores {
   condicoes_pagamento  String?                @db.NVarChar(Max)
   ativo                Boolean                @default(true)
   notas                String?                @db.NVarChar(Max)
-  created_at           DateTime               @default(now()) @db.DateTime2
-  updated_at           DateTime               @default(now()) @updatedAt @db.DateTime2
+  created_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   tipos                String                 @default("[]") @db.NVarChar(Max) // lista JSON de String
   bobines              bobines[]
   compras_historico    compras_historico[]
@@ -671,12 +720,12 @@ model guias_transporte {
 
 model limites_pedidos {
   chave         String   @id @db.NVarChar(450)
-  janela_inicio DateTime @default(now()) @db.DateTime2
+  janela_inicio DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   contagem      Int      @default(0)
 }
 
 model mapa_linhas {
-  id              String            @id @default(uuid()) @db.UniqueIdentifier
+  id              String            @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   mapa_id         String            @db.UniqueIdentifier
   ordem           Int               @default(0)
   artigo          String?           @db.NVarChar(1000)
@@ -692,7 +741,7 @@ model mapa_linhas {
 }
 
 model mapas {
-  id                                                           String                 @id @default(uuid()) @db.UniqueIdentifier
+  id                                                           String                 @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   obra_id                                                      String                 @db.UniqueIdentifier
   familia_codigo                                               String                 @db.NVarChar(60)
   tipo                                                         String                 @default("material") @db.NVarChar(60)
@@ -702,7 +751,7 @@ model mapas {
   valor_compra                                                 Decimal?               @db.Decimal(14, 2)
   encomenda_id                                                 String?                @db.UniqueIdentifier
   observacoes                                                  String?                @db.NVarChar(Max)
-  criado_em                                                    DateTime               @default(now()) @db.DateTime2
+  criado_em                                                    DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                                   String?                @db.UniqueIdentifier
   excel_id                                                     String?                @db.NVarChar(1000)
   excel_link                                                   String?                @db.NVarChar(1000)
@@ -729,14 +778,14 @@ model menu_areas {
 }
 
 model menu_itens {
-  id            String     @id @default(uuid()) @db.UniqueIdentifier
+  id            String     @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   area_codigo   String     @db.NVarChar(60)
   rotulo        String     @db.NVarChar(1000)
   pagina        String?    @db.NVarChar(450)
   modulo        String     @db.NVarChar(60)
   ordem         Int        @default(0)
   visivel       Boolean    @default(true)
-  atualizado_em DateTime   @default(now()) @updatedAt @db.DateTime2
+  atualizado_em DateTime   @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   perfis        String     @default("[\"ADMIN\"]") @db.NVarChar(Max) // lista JSON de String
   menu_areas    menu_areas @relation(fields: [area_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
 
@@ -744,7 +793,7 @@ model menu_itens {
 }
 
 model moradas_carga_descarga {
-  id               String             @id @default(uuid()) @db.UniqueIdentifier
+  id               String             @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   descricao        String             @db.NVarChar(Max)
   morada           String?            @db.NVarChar(Max)
   localidade       String?            @db.NVarChar(1000)
@@ -758,7 +807,7 @@ model moradas_carga_descarga {
   observacoes      String?            @db.NVarChar(Max)
   obra_id          String?            @db.UniqueIdentifier
   ativo            Boolean            @default(true)
-  criado_em        DateTime           @default(now()) @db.DateTime2
+  criado_em        DateTime           @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   documentos       documentos[]
   guias_transporte guias_transporte[]
   obras            obras?             @relation(fields: [obra_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -767,14 +816,14 @@ model moradas_carga_descarga {
 }
 
 model movimentos_bobine {
-  id                                          String         @id @default(uuid()) @db.UniqueIdentifier
+  id                                          String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   bobine_id                                   String         @db.UniqueIdentifier
   tipo                                        String         @db.NVarChar(60)
   de_obra_id                                  String?        @db.UniqueIdentifier
   para_obra_id                                String?        @db.UniqueIdentifier
-  data                                        DateTime       @default(now()) @db.Date
+  data                                        DateTime       @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   notas                                       String?        @db.NVarChar(Max)
-  criado_em                                   DateTime       @default(now()) @db.DateTime2
+  criado_em                                   DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                  String?        @db.UniqueIdentifier
   bobines                                     bobines        @relation(fields: [bobine_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   colaboradores                               colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -792,7 +841,7 @@ model movimentos_ferramenta {
   para_colaborador_id                                                    String?        @db.UniqueIdentifier
   notas                                                                  String?        @db.NVarChar(Max)
   criado_por                                                             String?        @db.UniqueIdentifier
-  created_at                                                             DateTime       @default(now()) @db.DateTime2
+  created_at                                                             DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   colaboradores_movimentos_ferramenta_criado_porTocolaboradores          colaboradores? @relation("movimentos_ferramenta_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_movimentos_ferramenta_de_colaborador_idTocolaboradores   colaboradores? @relation("movimentos_ferramenta_de_colaborador_idTocolaboradores", fields: [de_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ferramentas                                                            ferramentas    @relation(fields: [ferramenta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -804,14 +853,14 @@ model movimentos_ferramenta {
 model movimentos_viatura {
   id                                                                  BigInt         @id @default(autoincrement())
   viatura_id                                                          String         @db.UniqueIdentifier
-  data                                                                DateTime       @default(now()) @db.DateTime2
+  data                                                                DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   de_colaborador_id                                                   String?        @db.UniqueIdentifier
   para_colaborador_id                                                 String?        @db.UniqueIdentifier
   para_texto                                                          String?        @db.NVarChar(Max)
   km                                                                  Int?
   notas                                                               String?        @db.NVarChar(Max)
   criado_por                                                          String?        @db.UniqueIdentifier
-  created_at                                                          DateTime       @default(now()) @db.DateTime2
+  created_at                                                          DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   colaboradores_movimentos_viatura_criado_porTocolaboradores          colaboradores? @relation("movimentos_viatura_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_movimentos_viatura_de_colaborador_idTocolaboradores   colaboradores? @relation("movimentos_viatura_de_colaborador_idTocolaboradores", fields: [de_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_movimentos_viatura_para_colaborador_idTocolaboradores colaboradores? @relation("movimentos_viatura_para_colaborador_idTocolaboradores", fields: [para_colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -823,7 +872,7 @@ model movimentos_viatura {
 model nif_cache {
   nif           String   @id @db.NVarChar(450)
   dados         String   @db.NVarChar(Max) // JSON
-  consultado_em DateTime @default(now()) @db.DateTime2
+  consultado_em DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
 }
 
 model obra_empresas {
@@ -831,7 +880,7 @@ model obra_empresas {
   empresa_id       String   @db.UniqueIdentifier
   trabalhos        String?  @db.NVarChar(1000)
   valor_contratado Decimal? @db.Decimal(14, 2)
-  criado_em        DateTime @default(now()) @db.DateTime2
+  criado_em        DateTime @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   empresas         empresas @relation(fields: [empresa_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   obras            obras    @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -842,7 +891,7 @@ model obra_trabalhadores {
   obra_id                                                        String         @db.UniqueIdentifier
   colaborador_id                                                 String         @db.UniqueIdentifier
   funcao                                                         String?        @db.NVarChar(1000)
-  criado_em                                                      DateTime       @default(now()) @db.DateTime2
+  criado_em                                                      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                                     String?        @db.UniqueIdentifier
   colaboradores_obra_trabalhadores_colaborador_idTocolaboradores colaboradores  @relation("obra_trabalhadores_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_obra_trabalhadores_criado_porTocolaboradores     colaboradores? @relation("obra_trabalhadores_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -853,16 +902,16 @@ model obra_trabalhadores {
 }
 
 model obra_trabalhos_mais {
-  id             String         @id @default(uuid()) @db.UniqueIdentifier
+  id             String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   obra_id        String         @db.UniqueIdentifier
   numero         Int
   descricao      String         @db.NVarChar(Max)
   valor          Decimal        @db.Decimal(14, 2)
-  data           DateTime       @default(now()) @db.Date
+  data           DateTime       @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   estado         String         @default("por_aprovar") @db.NVarChar(1000)
   data_aprovacao DateTime?      @db.Date
   notas          String?        @db.NVarChar(Max)
-  criado_em      DateTime       @default(now()) @db.DateTime2
+  criado_em      DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por     String?        @db.UniqueIdentifier
   colaboradores  colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   obras          obras          @relation(fields: [obra_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -871,7 +920,7 @@ model obra_trabalhos_mais {
 }
 
 model obras {
-  id                                                      String                   @id @default(uuid()) @db.UniqueIdentifier
+  id                                                      String                   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   codigo                                                  String                   @unique @db.NVarChar(60)
   nome                                                    String                   @db.NVarChar(1000)
   cliente_id                                              String?                  @db.UniqueIdentifier
@@ -889,7 +938,7 @@ model obras {
   margem_prevista_pct                                     Decimal?                 @db.Decimal(5, 2)
   pasta_sharepoint                                        String?                  @db.NVarChar(1000)
   notas                                                   String?                  @db.NVarChar(Max)
-  criado_em                                               DateTime                 @default(now()) @db.DateTime2
+  criado_em                                               DateTime                 @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                              String?                  @db.UniqueIdentifier
   codigo_postal                                           String?                  @db.NVarChar(1000)
   autos                                                   autos[]
@@ -920,7 +969,7 @@ model obras {
 }
 
 model orcamento_versoes {
-  id            String         @id @default(uuid()) @db.UniqueIdentifier
+  id            String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   orcamento_id  String         @db.UniqueIdentifier
   versao        Int
   valor         Decimal?       @db.Decimal(14, 2)
@@ -928,7 +977,7 @@ model orcamento_versoes {
   data_envio    DateTime?      @db.Date
   adjudicada    Boolean        @default(false)
   notas         String?        @db.NVarChar(Max)
-  criado_em     DateTime       @default(now()) @db.DateTime2
+  criado_em     DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por    String?        @db.UniqueIdentifier
   colaboradores colaboradores? @relation(fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
   orcamentos    orcamentos     @relation(fields: [orcamento_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -937,19 +986,19 @@ model orcamento_versoes {
 }
 
 model orcamentos {
-  id                                                     String                 @id @default(uuid()) @db.UniqueIdentifier
+  id                                                     String                 @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   numero                                                 String                 @unique @db.NVarChar(450)
   nome                                                   String                 @db.NVarChar(1000)
   cliente_id                                             String                 @db.UniqueIdentifier
   pedido_por                                             String?                @db.NVarChar(1000)
-  data_pedido                                            DateTime               @default(now()) @db.Date
+  data_pedido                                            DateTime               @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   data_limite                                            DateTime?              @db.Date
   responsavel_id                                         String?                @db.UniqueIdentifier
   estado                                                 String                 @default("elaboracao") @db.NVarChar(1000)
   pasta_sharepoint                                       String?                @db.NVarChar(1000)
   obra_id                                                String?                @db.UniqueIdentifier
   notas                                                  String?                @db.NVarChar(Max)
-  criado_em                                              DateTime               @default(now()) @db.DateTime2
+  criado_em                                              DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                             String?                @db.UniqueIdentifier
   local_obra                                             String?                @db.NVarChar(1000)
   tipo_obra                                              String?                @db.NVarChar(1000)
@@ -1013,17 +1062,17 @@ model proposta_precos {
 }
 
 model propostas_fornecedor {
-  id                                            String            @id @default(uuid()) @db.UniqueIdentifier
+  id                                            String            @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   fornecedor_id                                 String            @db.UniqueIdentifier
   orcamento_id                                  String?           @db.UniqueIdentifier
   mapa_id                                       String?           @db.UniqueIdentifier
   familia_codigo                                String?           @db.NVarChar(60)
-  data_pedido                                   DateTime          @default(now()) @db.Date
+  data_pedido                                   DateTime          @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
   data_rececao                                  DateTime?         @db.Date
   valor                                         Decimal?          @db.Decimal(14, 2)
   link                                          String?           @db.NVarChar(1000)
   notas                                         String?           @db.NVarChar(Max)
-  criado_em                                     DateTime          @default(now()) @db.DateTime2
+  criado_em                                     DateTime          @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                    String?           @db.UniqueIdentifier
   mapas_mapas_proposta_idTopropostas_fornecedor mapas[]           @relation("mapas_proposta_idTopropostas_fornecedor")
   proposta_precos                               proposta_precos[]
@@ -1038,7 +1087,7 @@ model propostas_fornecedor {
 }
 
 model registos_horas {
-  id                                                         String         @id @default(uuid()) @db.UniqueIdentifier
+  id                                                         String         @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   data                                                       DateTime       @db.Date
   tipo                                                       String         @default("obra") @db.NVarChar(60)
   obra_id                                                    String?        @db.UniqueIdentifier
@@ -1056,7 +1105,7 @@ model registos_horas {
   obs                                                        String?        @db.NVarChar(1000)
   custo_hora                                                 Decimal?       @db.Decimal(8, 2)
   custo                                                      Decimal?       @db.Decimal(12, 2)
-  criado_em                                                  DateTime       @default(now()) @db.DateTime2
+  criado_em                                                  DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   criado_por                                                 String?        @db.UniqueIdentifier
   colaboradores_registos_horas_colaborador_idTocolaboradores colaboradores  @relation("registos_horas_colaborador_idTocolaboradores", fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   colaboradores_registos_horas_criado_porTocolaboradores     colaboradores? @relation("registos_horas_criado_porTocolaboradores", fields: [criado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1067,7 +1116,7 @@ model registos_horas {
 }
 
 model series {
-  id                     String                   @id @default(uuid()) @db.UniqueIdentifier
+  id                     String                   @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   nome                   String                   @unique @db.NVarChar(450)
   data_inicio            DateTime?                @db.Date
   data_fim               DateTime?                @db.Date
@@ -1079,9 +1128,9 @@ model series {
 model sessoes {
   token_hash     String        @id @db.NVarChar(450)
   colaborador_id String        @db.UniqueIdentifier
-  criada_em      DateTime      @default(now()) @db.DateTime2
+  criada_em      DateTime      @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   expira_em      DateTime      @db.DateTime2
-  ultimo_uso     DateTime      @default(now()) @db.DateTime2
+  ultimo_uso     DateTime      @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   ip             String?       @db.NVarChar(1000)
   user_agent     String?       @db.NVarChar(1000)
   colaboradores  colaboradores @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1108,7 +1157,7 @@ model tokens_password {
   token_hash                                                  String         @id @db.NVarChar(450)
   colaborador_id                                              String         @db.UniqueIdentifier
   tipo                                                        String         @db.NVarChar(60)
-  criado_em                                                   DateTime       @default(now()) @db.DateTime2
+  criado_em                                                   DateTime       @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   expira_em                                                   DateTime       @db.DateTime2
   usado_em                                                    DateTime?      @db.DateTime2
   criado_por                                                  String?        @db.UniqueIdentifier
@@ -1126,7 +1175,7 @@ model unidades_medida {
 }
 
 model viaturas {
-  id                 String               @id @default(uuid()) @db.UniqueIdentifier
+  id                 String               @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
   matricula          String               @unique @db.NVarChar(450)
   marca              String?              @db.NVarChar(1000)
   modelo             String?              @db.NVarChar(1000)
@@ -1143,8 +1192,8 @@ model viaturas {
   localizacao        String?              @db.NVarChar(1000)
   atribuida_em       DateTime?            @db.DateTime2
   notas              String?              @db.NVarChar(Max)
-  created_at         DateTime             @default(now()) @db.DateTime2
-  updated_at         DateTime             @default(now()) @updatedAt @db.DateTime2
+  created_at         DateTime             @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at         DateTime             @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   eventos_viatura    eventos_viatura[]
   movimentos_viatura movimentos_viatura[]
   colaboradores      colaboradores?       @relation(fields: [colaborador_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

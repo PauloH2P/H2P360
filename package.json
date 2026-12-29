@@ -17,6 +17,7 @@
     "@kenjiuno/msgreader": "1.29.0",
     "bcryptjs": "^3.0.3",
     "jsqr": "^1.4.0",
+    "mssql": "^12.8.9",
     "next": "^16.5.3",
     "nodemailer": "^10.6.8",
     "postal-mime": "4.2.1",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4.3.5",
+    "@types/mssql": "^12.3.2",
     "@types/node": "^22.20.8",
     "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.6",

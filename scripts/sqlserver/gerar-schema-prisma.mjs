@@ -12,7 +12,7 @@
 //   uuid -> UniqueIdentifier · timestamptz -> DateTime2 (UTC) · enum -> VarChar(30)
 //   text -> NVarChar(60) em códigos (codigo, modulo, tipo…), NVarChar(450) se fizer parte de chave/índice, senão NVarChar(Max) para notas/descrições, NVarChar(1000) no resto
 //   text[] -> NVarChar(Max) com uma lista JSON · jsonb -> NVarChar(Max) com JSON
-//   gen_random_uuid() -> uuid() · CURRENT_DATE -> now() · colunas calculadas -> calculadas pela app
+//   gen_random_uuid() -> newid() · now() -> sysutcdatetime() · colunas calculadas -> prisma/sqlserver-extra.sql
 //   UNIQUE em colunas opcionais e índices parciais/expressões -> prisma/sqlserver-extra.sql (índices filtrados),
 //   porque no SQL Server um UNIQUE normal só aceita um NULL.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -133,15 +133,17 @@ for (const bloco of blocos) {
       .replace(/@db\.Uuid\b/, "@db.UniqueIdentifier")
       .replace(/@db\.Timestamptz\(\d\)/, "@db.DateTime2")
       .replace(/@db\.Timestamp\(\d\)/, "@db.DateTime2")
-      .replace('@default(dbgenerated("gen_random_uuid()"))', "@default(uuid())")
-      .replace('@default(dbgenerated("CURRENT_DATE"))', "@default(now())");
+      .replace('@default(dbgenerated("gen_random_uuid()"))', '@default(dbgenerated("newid()"))')
+      // CURRENT_TIMESTAMP (o que o Prisma usa para now()) é a hora local do servidor; as datas da app são todas em UTC
+      .replace('@default(dbgenerated("CURRENT_DATE"))', '@default(dbgenerated("CAST(sysutcdatetime() AS date)"))')
+      .replace("@default(now())", '@default(dbgenerated("sysutcdatetime()"))');
 
     // triggers set_updated_at do Postgres -> @updatedAt (o Prisma atualiza a data em cada update)
     if (/^(updated_at|atualizado_em)$/.test(nome) && tipo === "DateTime" && !/@updatedAt/.test(resto)) resto += " @updatedAt";
 
     const calc = resto.match(/\s*@default\(dbgenerated\("(.*?)"\)\)/);
-    if (calc) {
-      comentarios.push(`calculado pela app (no Postgres: ${calc[1]})`);
+    if (calc && !/^(newid\(\)|sysutcdatetime\(\)|CAST\(sysutcdatetime\(\) AS date\))$/.test(calc[1])) {
+      comentarios.push("coluna calculada: ver prisma/sqlserver-extra.sql");
       resto = resto.replace(calc[0], "");
     }
 
@@ -224,7 +226,40 @@ datasource db {
 const destino = process.argv[3];
 writeFileSync(destino, cabecalho + "\n" + out.join("\n\n") + "\n");
 corrigirCiclos(destino);
+escreverEsquema(readFileSync(destino, "utf8"));
 process.stdout.write(extra.join("\n") + "\n");
+
+// Resumo do esquema para o tradutor de SQL (src/lib/bd/traduzir.ts): tipos por nome de coluna, colunas que podem
+// estar vazias, chaves únicas e colunas de "última alteração".
+function escreverEsquema(txt) {
+  const tipos = {}, nulaveis = new Set(), unicos = {}, atualizado = {}, json = new Set();
+  const conflito = new Set();
+  for (const m of txt.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)) {
+    const chaves = [];
+    for (const l of m[2].split("\n")) {
+      const comp = l.match(/^\s+@@(?:id|unique)\(\[([^\]]*)\]/);
+      if (comp) chaves.push(comp[1].split(",").map((c) => c.trim()));
+      const f = l.match(/^\s+(\w+)\s+(String|Int|BigInt|Decimal|Float|Boolean|DateTime)(\?)?\s*(.*)$/);
+      if (!f) continue;
+      const [, col, tipo, opc, resto] = f;
+      if (/@(id|unique)\b/.test(resto)) chaves.push([col]);
+      if (opc) nulaveis.add(col);
+      if (col === "updated_at") atualizado[m[1]] = col; // tabelas com o trigger set_updated_at
+      if (/\/\/ .*JSON/.test(resto)) json.add(col);
+      const t = /UniqueIdentifier/.test(resto) ? "uuid" : /@db\.Date\b(?!Time)/.test(resto) ? "data"
+        : tipo === "DateTime" ? "instante" : tipo === "Boolean" ? "bit" : tipo === "String" ? "texto" : "numero";
+      if (tipos[col] && tipos[col] !== t) conflito.add(col);
+      tipos[col] = t;
+    }
+    unicos[m[1]] = chaves;
+  }
+  for (const i of extra) {
+    const m = i.match(/^CREATE UNIQUE INDEX \[\w+\] ON \[dbo\]\.\[(\w+)\] \(([^)]*)\)/);
+    if (m) unicos[m[1]].push(m[2].split(",").map((c) => c.trim().replace(/[[\]]/g, "")));
+  }
+  for (const c of conflito) delete tipos[c];
+  writeFileSync("src/lib/bd/esquema.json", JSON.stringify({ tipos, nulaveis: [...nulaveis].sort(), json: [...json].sort(), unicos, atualizado }, null, 1) + "\n");
+}
 
 // Pede ao Prisma para validar e, enquanto houver "multiple paths", tira a cascata das linhas indicadas.
 function corrigirCiclos(ficheiro) {

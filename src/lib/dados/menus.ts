@@ -8,8 +8,7 @@ export const lerMenus = cache(async (): Promise<DadosMenu & { daBD: boolean }> =
   try {
     const [areas, itens] = await Promise.all([
       sql<AreaDados[]>`select codigo, rotulo, titulo, ordem, visivel from menu_areas`,
-      // perfis vem por jsonb para funcionar também antes da migração 0010 (sem a coluna dá null).
-      sql<ItemDados[]>`select id, area_codigo, rotulo, pagina, modulo, ordem, visivel, to_jsonb(m) -> 'perfis' as perfis from menu_itens m`,
+      sql<ItemDados[]>`select id, area_codigo, rotulo, pagina, modulo, ordem, visivel, perfis from menu_itens`,
     ]);
     if (areas.length) return { areas: [...areas], itens: [...itens], daBD: true };
   } catch (e) {

@@ -17,9 +17,14 @@ export const contarPorPerfil = () => sql<{ perfil: string; n: number }[]>`
 export async function guardarNiveisBD(perfil: Exclude<Perfil, "ADMIN">, itensMenu: string[], linhas: { modulo: Modulo; acao: Acao; ambito: Ambito }[], docs: PermissaoDoc[]) {
   await sql.begin(async (tx) => {
     // Quem vê: junta ou tira o perfil dos submenus visíveis que abrem uma página.
-    await tx`update menu_itens set atualizado_em = now(),
-                    perfis = case when id = any(${itensMenu}::uuid[]) then array_append(array_remove(perfis, ${perfil}), ${perfil}) else array_remove(perfis, ${perfil}) end
-              where pagina is not null and visivel`;
+    const itens = await tx<{ id: string; perfis: string[] }[]>`
+      select id, perfis from menu_itens where pagina is not null and visivel for update`;
+    for (const i of itens) {
+      const ver = itensMenu.includes(i.id);
+      if (ver === i.perfis.includes(perfil)) continue;
+      const perfis = ver ? [...i.perfis, perfil] : i.perfis.filter((p) => p !== perfil);
+      await tx`update menu_itens set atualizado_em = now(), perfis = ${perfis} where id = ${i.id}`;
+    }
     await tx`delete from permissoes where perfil_codigo = ${perfil} and modulo in ${tx([...MODULOS])}`;
     if (linhas.length) {
       await tx`insert into permissoes ${tx(linhas.map((l) => ({ perfil_codigo: perfil, ...l })), "perfil_codigo", "modulo", "acao", "ambito")}`;
