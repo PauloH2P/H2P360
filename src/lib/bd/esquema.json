@@ -15,6 +15,12 @@
   "preco1": "numero",
   "preco2": "numero",
   "preco3": "numero",
+  "artigo_id": "uuid",
+  "fornecedor_id": "uuid",
+  "referencia_fornecedor": "texto",
+  "preco": "numero",
+  "desconto_pct": "numero",
+  "atualizado_por": "uuid",
   "auto_id": "uuid",
   "linha_id": "uuid",
   "quantidade": "numero",
@@ -50,7 +56,6 @@
   "valor_hora": "numero",
   "matricula": "texto",
   "descricao": "texto",
-  "fornecedor_id": "uuid",
   "data_entrada": "data",
   "data_saida": "data",
   "doc_tipo": "texto",
@@ -113,7 +118,6 @@
   "chave": "texto",
   "segredo": "bit",
   "atualizado_em": "instante",
-  "atualizado_por": "uuid",
   "password_hash": "texto",
   "falhas_seguidas": "numero",
   "bloqueada_ate": "instante",
@@ -130,9 +134,7 @@
   "estado": "texto",
   "fechado_em": "instante",
   "documento_id": "uuid",
-  "artigo_id": "uuid",
   "preco_unitario": "numero",
-  "desconto_pct": "numero",
   "iva_pct": "numero",
   "total_liquido": "numero",
   "linha_origem_id": "uuid",
@@ -420,6 +422,7 @@
   "quantidade",
   "ref_produto",
   "referencia",
+  "referencia_fornecedor",
   "responsavel_id",
   "seco",
   "telefone",
@@ -459,6 +462,12 @@
    ],
    [
     "referencia"
+   ]
+  ],
+  "artigos_fornecedores": [
+   [
+    "artigo_id",
+    "fornecedor_id"
    ]
   ],
   "auto_linhas": [
@@ -893,15 +902,27 @@
   "viaturas": "updated_at"
  },
  "dependentes": {
-  "autos": [
+  "artigos": [
    [
-    "auto_linhas",
-    "auto_id",
+    "artigos_fornecedores",
+    "artigo_id",
     "c",
     0
+   ],
+   [
+    "documentos_linhas",
+    "artigo_id",
+    "n",
+    1
    ]
   ],
   "colaboradores": [
+   [
+    "artigos_fornecedores",
+    "atualizado_por",
+    "n",
+    1
+   ],
    [
     "autos",
     "criado_por",
@@ -1203,15 +1224,13 @@
     1
    ]
   ],
-  "autos_horas": [
+  "fornecedores": [
    [
-    "autos_horas_linhas",
-    "auto_id",
+    "artigos_fornecedores",
+    "fornecedor_id",
     "c",
     0
-   ]
-  ],
-  "fornecedores": [
+   ],
    [
     "compras_historico",
     "fornecedor_id",
@@ -1221,6 +1240,22 @@
    [
     "fornecedor_familias",
     "fornecedor_id",
+    "c",
+    0
+   ]
+  ],
+  "autos": [
+   [
+    "auto_linhas",
+    "auto_id",
+    "c",
+    0
+   ]
+  ],
+  "autos_horas": [
+   [
+    "autos_horas_linhas",
+    "auto_id",
     "c",
     0
    ]
@@ -1327,14 +1362,6 @@
     "empresa_id",
     "c",
     0
-   ]
-  ],
-  "artigos": [
-   [
-    "documentos_linhas",
-    "artigo_id",
-    "n",
-    1
    ]
   ],
   "documentos": [

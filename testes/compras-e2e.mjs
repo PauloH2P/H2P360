@@ -91,6 +91,83 @@ await teste("Tipos de fornecedor: vários na ficha, filtro e alteração de vár
   await db`delete from fornecedores where id = ${g.id}`;
 });
 
+const ler = async (p, url) => {
+  const r = await p.request.get(`${BASE}${url}`);
+  assert(r.status() === 200, `${url}: ${r.status()}`);
+  const { readSheet } = await import("read-excel-file/node");
+  return readSheet(await r.body());
+};
+const csv = (nome, linhas) => ({ name: nome, mimeType: "text/csv", buffer: Buffer.from(linhas.join("\n")) });
+
+await teste("Lista geral de artigos: Excel cria os novos, atualiza os que existem e não grava sem confirmar", async () => {
+  await prod.goto(`${BASE}/artigos`);
+  const f = csv("artigos.csv", ["Referência;Designação;Família;Unidade;Marca;Preço 1", "cab-3g2,5;;;;Cabelte;1,20", "TUBO-20;Tubo VD 20;ELE;m;;0,35", "ERRO-1;Artigo errado;NAOHA;m;;", ";Sem referência;;;;"]);
+  await prod.setInputFiles("input[aria-label='Excel de artigos']", f);
+  await ok(prod, "1 artigo novo · 1 artigo atualizado"); await ok(prod, "A família «NAOHA» não existe"); await ok(prod, "Linha 5: Falta a referência.");
+  assert(!(await db`select 1 from artigos where referencia = 'TUBO-20'`).length, "gravou antes de confirmar");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/artigos-importar.png`, fullPage: true });
+  await prod.click("button:text-is('Gravar')"); await ok(prod, "Gravado");
+  const [a] = await db`select designacao, familia_codigo, unidade, marca, preco1::float8 as preco1, preco_custo::float8 as preco_custo from artigos where referencia = 'CAB-3G2,5'`;
+  assert(a.designacao === "Cabo H07V 3G2,5" && a.familia_codigo === "ELE" && a.unidade === "m" && a.marca === "Cabelte" && a.preco1 === 1.2 && a.preco_custo === 0.85, JSON.stringify(a));
+  const x = await ler(prod, "/artigos/excel");
+  assert(x[0][0] === "Referência" && x.some((l) => l[0] === "TUBO-20" && l[2] === "ELE" && l[6] === 0.35), JSON.stringify(x));
+  // O Excel descarregado, sem alterações, não muda nada
+  const r = await prod.request.get(`${BASE}/artigos/excel`);
+  await prod.setInputFiles("input[aria-label='Excel de artigos']", { name: "Artigos_H2P.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await r.body() });
+  await prod.waitForSelector("text=/Artigos_H2P.xlsx: \\d+ sem alterações$/");
+});
+
+await teste("Preços por fornecedor: na ficha do artigo, em Excel com artigo novo, e Excel do fornecedor", async () => {
+  const [f] = await db`select id from fornecedores where nif = '501442600'`;
+  const [a] = await db`select id from artigos where referencia = 'CAB-3G2,5'`;
+  const [g] = await db`insert into fornecedores (nome, email) values ('Segundo Fornecedor Lda', 'b@b.pt') returning id`;
+  await prod.goto(`${BASE}/artigos/${a.id}`); await ok(prod, "Ainda sem preços de fornecedores.");
+  await prod.fill("#p-outro", "Segundo Fornecedor Lda"); await prod.fill("#p-preco", "0"); await prod.click("button:text-is('+ Preço')"); await ok(prod, "Indique o preço.");
+  await prod.fill("#p-preco", "0,9"); await prod.click("button:text-is('+ Preço')"); await prod.waitForSelector("tr:has-text('Segundo Fornecedor Lda') >> text=0,90 €");
+  await prod.goto(`${BASE}/fornecedores/${f.id}/artigos`); await ok(prod, "ainda não tem preços");
+  await prod.setInputFiles("input[aria-label='Excel de artigos']", csv("precos.csv", ["Referência H2P;Referência do fornecedor;Designação;Unidade;Preço;Desconto %",
+    "CAB-3G2,5;FT-100;Outro nome;m;1,00;30", ";FT-200;Disjuntor 16A;un;5,40;", "TUBO-20;;;;;"]));
+  await ok(prod, "Artigo novo sem família."); await ok(prod, "1 preço novo · 1 linha sem preço, ignorada");
+  await prod.selectOption("#imp-familia", "ELE"); await ok(prod, "1 artigo novo · 2 preços novos");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/fornecedor-importar.png`, fullPage: true });
+  await prod.click("button:text-is('Gravar')"); await ok(prod, "Gravado"); await prod.waitForSelector("td:has-text('Disjuntor 16A')");
+  const [n] = await db`select familia_codigo, designacao from artigos where referencia = 'FT-200'`;
+  assert(n.familia_codigo === "ELE", "artigo novo sem a família");
+  const [c] = await db`select designacao from artigos where id = ${a.id}`;
+  assert(c.designacao === "Cabo H07V 3G2,5", "a lista do fornecedor mudou a designação geral");
+  // Atualizar pela referência do fornecedor, na coluna Referência
+  await prod.setInputFiles("input[aria-label='Excel de artigos']", csv("precos2.csv", ["Referência;Preço", "ft-100;1,10", "FT-200;5,40"]));
+  await ok(prod, "1 preço atualizado · 1 sem alterações"); await prod.click("button:text-is('Gravar')"); await ok(prod, "Gravado");
+  const p = await db`select a.referencia, p.referencia_fornecedor r, p.preco::float8 as preco, p.desconto_pct::float8 as d from artigos_fornecedores p join artigos a on a.id = p.artigo_id where p.fornecedor_id = ${f.id} order by 1`;
+  assert(JSON.stringify([...p]) === JSON.stringify([{ referencia: "CAB-3G2,5", r: "FT-100", preco: 1.1, d: 30 }, { referencia: "FT-200", r: "FT-200", preco: 5.4, d: 0 }]), JSON.stringify(p));
+  // Editar e remover na tabela
+  await prod.click("button[aria-label='Editar CAB-3G2,5']"); await prod.fill("#p-preco", "1,2"); await prod.click("button:text-is('Guardar')"); await prod.waitForSelector("tr:has-text('FT-100') >> text=0,84 €");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/fornecedor-artigos.png`, fullPage: true });
+  const so = await ler(prod, `/fornecedores/${f.id}/artigos/excel`), todos = await ler(prod, `/fornecedores/${f.id}/artigos/excel?todos=1`);
+  assert(so.length === 3 && todos.some((l) => l[0] === "TUBO-20" && l[5] === null) && todos.some((l) => l[0] === "CAB-3G2,5" && l[1] === "FT-100" && l[5] === 1.2 && l[6] === 30), JSON.stringify([so, todos]));
+  await prod.goto(`${BASE}/artigos`); await prod.waitForSelector("tr:has-text('CAB-3G2,5') >> text=2 fornecedores");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/artigos.png`, fullPage: true });
+  await prod.goto(`${BASE}/artigos/${a.id}`);
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/artigo-precos.png`, fullPage: true });
+  await prod.click("button[aria-label='Remover o preço de Segundo Fornecedor Lda']"); await prod.click("button:text-is('Sim, remover')");
+  await prod.waitForSelector("td:has-text('Segundo Fornecedor Lda')", { state: "detached" });
+  await db`insert into artigos_fornecedores (artigo_id, fornecedor_id, preco) values (${a.id}, ${g.id}, 0.9)`;
+});
+
+await teste("Encomenda nova: o preço vem do fornecedor, muda com ele e não apaga o que se escreveu", async () => {
+  const [o] = await db`select id from obras where codigo = 'IE117'`;
+  const v = (campo, i) => prod.inputValue(`[aria-label='${campo} da linha ${i}']`);
+  const espera = async (campo, i, x) => { for (let k = 0; k < 40; k++) { if (await v(campo, i) === x) return; await prod.waitForTimeout(100); } throw new Error(`${campo} ${i}: ${await v(campo, i)} em vez de ${x}`); };
+  await prod.goto(`${BASE}/documentos-emitidos/novo?obra=${o.id}&natureza=encomenda`);
+  await prod.fill("[aria-label='Referência da linha 1']", "CAB-3G2,5"); await espera("Preço unitário", 1, "0,85"); await ok(prod, "último custo");
+  await prod.fill("#fornecedor", "Fornecedor Teste Lda"); await espera("Preço unitário", 1, "1,2"); await espera("Desconto", 1, "30");
+  await prod.click("button:text-is('+ Adicionar linha')"); await prod.fill("[aria-label='Referência da linha 2']", "FT-200"); await espera("Preço unitário", 2, "5,4");
+  await prod.fill("[aria-label='Preço unitário da linha 2']", "5");
+  await prod.fill("[aria-label='Quantidade da linha 1']", "10"); await prod.fill("[aria-label='Quantidade da linha 2']", "2");
+  if (SHOTS) await prod.screenshot({ path: `${SHOTS}/encomenda-precos.png`, fullPage: true });
+  await prod.fill("#fornecedor", "Segundo Fornecedor Lda"); await espera("Preço unitário", 1, "0,9"); await espera("Desconto", 1, "0"); await espera("Preço unitário", 2, "5");
+});
+
 // O novo documento grava-se com pelo menos uma linha: cria com uma linha provisória e tira-a logo, para os testes seguintes partirem de um documento vazio.
 const novoDoc = async (p, tipo, obraId, fornecedor) => {
   await p.goto(`${BASE}/documentos-emitidos/novo?obra=${obraId}`);
@@ -104,6 +181,9 @@ const novoDoc = async (p, tipo, obraId, fornecedor) => {
 const abrir = (p, titulo) => p.locator(`details:has(summary:has-text("${titulo}"))`).evaluate((e) => { e.open = true; });
 const fechar = async (p) => { await p.click("button:has-text('Fechar documento')"); await p.click("button:has-text('Sim, fechar documento')"); };
 let reqId;
+// Os totais dos testes seguintes partem do último preço de custo.
+await db`delete from artigos_fornecedores`;
+await db`delete from limites_pedidos`; // os testes de cima gastam parte das 60 alterações por minuto
 await teste("Requisição: criar, linhas (artigo pela referência e texto livre), fechar", async () => {
   const [o] = await db`select id from obras where codigo = 'IE117'`;
   reqId = await novoDoc(prod, "REQ · Requisição de material", o.id);
@@ -257,6 +337,25 @@ await teste("Transformar: requisição em encomenda (só o pendente) e encomenda
   assert(n.n === 2, `faturas: ${n.n}`);
 });
 
+await teste("Requisição passa a encomenda e linhas novas ficam com o preço do fornecedor", async () => {
+  const [o] = await db`select id from obras where codigo = 'IE117'`;
+  const [f] = await db`select id from fornecedores where nif = '501442600'`;
+  const [a] = await db`select id from artigos where referencia = 'CAB-3G2,5'`;
+  await db`insert into artigos_fornecedores (artigo_id, fornecedor_id, referencia_fornecedor, preco, desconto_pct) values (${a.id}, ${f.id}, 'FT-100', 1.2, 30)`;
+  await novoDoc(prod, "REQ · Requisição de material", o.id);
+  await prod.fill("#l-referencia", "CAB-3G2,5"); await prod.fill("#l-quantidade", "10"); await prod.click("button:has-text('Adicionar linha')"); await ok(prod, "Linha acrescentada.");
+  await fechar(prod); await prod.waitForSelector("h1 >> text=Fechado");
+  await prod.selectOption("#tr-fornecedor", { label: "Fornecedor Teste Lda" }); const req = prod.url();
+  await prod.click("button:has-text('Transformar em encomenda')"); await prod.waitForURL((u) => u.href !== req);
+  await prod.waitForSelector("tr:has-text('Cabo H07V 3G2,5') >> text=8,40 €");
+  await prod.fill("#l-referencia", "ft-100"); await ok(prod, "do fornecedor"); await prod.fill("#l-quantidade", "1"); await prod.click("button:has-text('Adicionar linha')"); await ok(prod, "Linha acrescentada.");
+  const id = prod.url().split("/").pop();
+  const l = await db`select artigo_id, preco_unitario::float8 as p, desconto_pct::float8 as d from documentos_linhas where documento_id = ${id}`;
+  assert(l.length === 2 && l.every((x) => x.artigo_id === a.id && x.p === 1.2 && x.d === 30), JSON.stringify(l));
+  await db`delete from documentos_linhas_ligacoes where linha_destino_id in (select id from documentos_linhas where documento_id = ${id})`;
+  await db`delete from documentos where id = ${id}`; await db`delete from documentos where id = ${req.split("/").pop()}`;
+});
+
 await teste("Lista, filtros e exportação de documentos", async () => {
   await prod.goto(`${BASE}/documentos-emitidos?natureza=encomenda`);
   await prod.locator("table >> text=ENC IE117/0001").waitFor();
@@ -292,6 +391,9 @@ await teste("Encarregado: só os seus documentos, sem fornecedores nem custos", 
   const r = await enc.goto(`${BASE}/documentos-emitidos/${encId}`);
   assert(r.status() === 404, `documento de outro: ${r.status()}`);
   await enc.goto(`${BASE}/fornecedores`); assert(!enc.url().includes("/fornecedores"), "entrou em fornecedores");
+  const [f] = await db`select id from fornecedores where nif = '501442600'`;
+  const x = await enc.request.get(`${BASE}/fornecedores/${f.id}/artigos/excel`, { maxRedirects: 0 });
+  assert(x.status() !== 200, "descarregou os preços do fornecedor");
   await enc.goto(`${BASE}/custos`); assert(!enc.url().includes("/custos"), "entrou em custos");
   await enc.goto(`${BASE}/conf-documentos`); assert(!enc.url().includes("/conf-documentos"), "entrou em conf. documentos");
   const ex = await enc.request.get(`${BASE}/documentos-emitidos/exportar`, { maxRedirects: 0 });

@@ -206,12 +206,13 @@ export function FormDocumento({ d, tipos, series, obras, fornecedores, clientes,
 
 // ---------- Linhas ----------
 
-type ArtigoOpcao = { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null };
+type ArtigoOpcao = { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null; do_fornecedor?: { preco: number; desconto_pct: number; referencia: string | null } };
 
 export function FormLinhaDoc({ documentoId, artigos, unidades, ivaPadrao = 23 }: { documentoId: string; artigos: ArtigoOpcao[]; unidades: string[]; ivaPadrao?: number }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(adicionarLinha, {});
   const [ref, setRef] = useState("");
-  const a = artigos.find((x) => x.referencia.toLowerCase() === ref.trim().toLowerCase());
+  const k = ref.trim().toLowerCase();
+  const a = artigos.find((x) => x.referencia.toLowerCase() === k) ?? (k ? artigos.find((x) => x.do_fornecedor?.referencia?.toLowerCase() === k) : undefined);
   return (
     <form onSubmit={semReiniciar(acao)} className="grid gap-2 sm:grid-cols-8">
       <input type="hidden" name="documento_id" value={documentoId} />
@@ -236,12 +237,12 @@ export function FormLinhaDoc({ documentoId, artigos, unidades, ivaPadrao = 23 }:
         </select>
       </div>
       <div className="sm:col-span-2">
-        <label className="rotulo" htmlFor="l-preco">Preço unit. (€)</label>
-        <input id="l-preco" name="preco_unitario" inputMode="decimal" placeholder={a?.preco_custo != null ? dec(a.preco_custo) : "0,00"} className="campo" />
+        <label className="rotulo" htmlFor="l-preco">Preço unit. (€){a?.do_fornecedor ? " · do fornecedor" : ""}</label>
+        <input id="l-preco" name="preco_unitario" inputMode="decimal" placeholder={a?.do_fornecedor ? dec(a.do_fornecedor.preco) : a?.preco_custo != null ? dec(a.preco_custo) : "0,00"} className="campo" />
       </div>
       <div>
         <label className="rotulo" htmlFor="l-desconto">Desc. %</label>
-        <input id="l-desconto" name="desconto_pct" inputMode="decimal" placeholder="0" className="campo" />
+        <input id="l-desconto" name="desconto_pct" inputMode="decimal" placeholder={dec(a?.do_fornecedor?.desconto_pct ?? 0)} className="campo" />
       </div>
       <div>
         <label className="rotulo" htmlFor="l-iva">IVA %</label>

@@ -14,26 +14,43 @@ datasource db {
 }
 
 model artigos {
-  id                  String              @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
-  referencia          String              @unique @db.NVarChar(450)
-  designacao          String              @db.NVarChar(1000)
-  familia_codigo      String?             @db.NVarChar(60)
-  unidade             String              @default("un") @db.NVarChar(60)
-  preco_custo         Decimal?            @db.Decimal(12, 4)
-  preco_atualizado_em DateTime?           @db.Date
-  visivel_app         Boolean             @default(true)
-  ativo               Boolean             @default(true)
-  created_at          DateTime            @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
-  updated_at          DateTime            @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
-  marca               String?             @db.NVarChar(1000)
-  preco1              Decimal?            @db.Decimal(14, 4)
-  preco2              Decimal?            @db.Decimal(14, 4)
-  preco3              Decimal?            @db.Decimal(14, 4)
-  familias            familias?           @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
-  unidades_medida     unidades_medida     @relation(fields: [unidade], references: [codigo], map: "artigos_unidade_fk", onDelete: NoAction, onUpdate: NoAction)
-  documentos_linhas   documentos_linhas[]
+  id                   String                 @id @default(dbgenerated("newid()")) @db.UniqueIdentifier
+  referencia           String                 @unique @db.NVarChar(450)
+  designacao           String                 @db.NVarChar(1000)
+  familia_codigo       String?                @db.NVarChar(60)
+  unidade              String                 @default("un") @db.NVarChar(60)
+  preco_custo          Decimal?               @db.Decimal(12, 4)
+  preco_atualizado_em  DateTime?              @db.Date
+  visivel_app          Boolean                @default(true)
+  ativo                Boolean                @default(true)
+  created_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
+  updated_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
+  marca                String?                @db.NVarChar(1000)
+  preco1               Decimal?               @db.Decimal(14, 4)
+  preco2               Decimal?               @db.Decimal(14, 4)
+  preco3               Decimal?               @db.Decimal(14, 4)
+  familias             familias?              @relation(fields: [familia_codigo], references: [codigo], onDelete: NoAction, onUpdate: NoAction)
+  unidades_medida      unidades_medida        @relation(fields: [unidade], references: [codigo], map: "artigos_unidade_fk", onDelete: NoAction, onUpdate: NoAction)
+  artigos_fornecedores artigos_fornecedores[]
+  documentos_linhas    documentos_linhas[]
 
   @@index([familia_codigo], map: "artigos_familia")
+}
+
+model artigos_fornecedores {
+  artigo_id             String         @db.UniqueIdentifier
+  fornecedor_id         String         @db.UniqueIdentifier
+  referencia_fornecedor String?        @db.NVarChar(1000)
+  preco                 Decimal        @db.Decimal(14, 4)
+  desconto_pct          Decimal        @default(0) @db.Decimal(5, 2)
+  preco_atualizado_em   DateTime       @default(dbgenerated("CAST(sysutcdatetime() AS date)")) @db.Date
+  atualizado_por        String?        @db.UniqueIdentifier
+  artigos               artigos        @relation(fields: [artigo_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  colaboradores         colaboradores? @relation(fields: [atualizado_por], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fornecedores          fornecedores   @relation(fields: [fornecedor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([artigo_id, fornecedor_id])
+  @@index([fornecedor_id], map: "artigos_fornecedores_fornecedor")
 }
 
 model auto_linhas {
@@ -180,6 +197,7 @@ model colaboradores {
   email_empresa                                                                  String?                     @db.NVarChar(1000)
   data_saida                                                                     DateTime?                   @db.Date
   contacto_empresa                                                               String?                     @db.NVarChar(1000)
+  artigos_fornecedores                                                           artigos_fornecedores[]
   autos                                                                          autos[]
   autos_horas_autos_horas_criado_porTocolaboradores                              autos_horas[]               @relation("autos_horas_criado_porTocolaboradores")
   autos_horas_autos_horas_validado_porTocolaboradores                            autos_horas[]               @relation("autos_horas_validado_porTocolaboradores")
@@ -698,6 +716,7 @@ model fornecedores {
   created_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @db.DateTime2
   updated_at           DateTime               @default(dbgenerated("sysutcdatetime()")) @updatedAt @db.DateTime2
   tipos                String                 @default("[]") @db.NVarChar(Max) // lista JSON de String
+  artigos_fornecedores artigos_fornecedores[]
   bobines              bobines[]
   compras_historico    compras_historico[]
   documentos           documentos[]

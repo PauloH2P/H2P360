@@ -3,6 +3,8 @@
 import { Fragment, startTransition, useActionState, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Resultado } from "@/app/(app)/acoes";
 import { criarDocumentoCompleto, lerFicheiroDocumento, linhasExcelNovo, type ResultadoLeitura } from "@/app/(app)/docs-acoes";
+import { precosParaDocumento, type PrecosDoc } from "@/app/(app)/compras-acoes";
+import { chaveRef } from "@/lib/artigos-excel";
 import { EXTENSOES_LEITURA, MAX_BYTES_LEITURA, seriePara, totaisDoc, totalLinha } from "@/lib/documentos";
 import { euro, pct } from "@/lib/compras";
 import { CamposTransporte, type SerieOpcao, type TipoOpcao } from "@/components/FormsDocs";
@@ -16,6 +18,8 @@ type Artigo = { id: string; referencia: string; designacao: string; unidade: str
 type Linha = {
   k: number; artigo_id: string | null; referencia: string; designacao: string; quantidade: string; unidade: string;
   preco_unitario: string; desconto_pct: string; iva_pct: string; lida?: boolean;
+  /** De onde veio o preço preenchido pela app; sai quando alguém o altera. */
+  origem?: "fornecedor" | "custo";
 };
 
 const num = (t: string): number => {
@@ -68,7 +72,7 @@ export function Pesquisa({ id, name, opcoes, valor, onChange, required, placehol
 export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, moradas, responsaveis, artigos, unidades, inicial, leituraAtiva, matriculas }: {
   tipos: TipoOpcao[]; series: SerieOpcao[]; obras: { id: string; codigo: string; nome: string }[]; fornecedores: Opcao[]; clientes: Opcao[];
   moradas: { id: string; descricao: string; obra_id: string | null }[]; responsaveis: Opcao[]; artigos: Artigo[]; unidades: string[];
-  inicial?: { tipo?: string; obra?: string; fornecedor?: string; eu?: string }; leituraAtiva: boolean; matriculas: string[];
+  inicial?: { tipo?: string; obra?: string; fornecedor?: string; precos?: PrecosDoc; eu?: string }; leituraAtiva: boolean; matriculas: string[];
 }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(criarDocumentoCompleto, {});
   const hojeIso = new Date().toISOString().slice(0, 10);
@@ -95,21 +99,55 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
   const validas = linhas.filter((l) => !linhaVazia(l));
   const totais = totaisDoc(validas.map((l) => ({ quantidade: num(l.quantidade), preco_unitario: num(l.preco_unitario), desconto_pct: num(l.desconto_pct), iva_pct: num(l.iva_pct) })));
 
+  // ---------- Preços do fornecedor escolhido ----------
+  const [precos, setPrecos] = useState<PrecosDoc>(inicial?.precos ?? []);
+  const [aProcurar, setAProcurar] = useState(false);
+  const pedido = useRef(0);
+  const artigoDe = (ref: string, ps: PrecosDoc) => {
+    const k = chaveRef(ref);
+    if (!k) return undefined;
+    const id = ps.find((p) => p.referencia_fornecedor && chaveRef(p.referencia_fornecedor) === k)?.artigo_id;
+    return porRef.get(k) ?? (id ? artigos.find((a) => a.id === id) : undefined);
+  };
+  /** Preço para uma linha: o do fornecedor ou, se ele não tiver, o último preço de custo. */
+  const precoDe = (a: Artigo, ps: PrecosDoc): Pick<Linha, "preco_unitario" | "desconto_pct" | "origem"> => {
+    const p = ps.find((x) => x.artigo_id === a.id);
+    return p ? { preco_unitario: dec(p.preco), desconto_pct: dec(p.desconto_pct), origem: "fornecedor" }
+      : { preco_unitario: dec(a.preco_custo), desconto_pct: "0", origem: a.preco_custo != null ? "custo" : undefined };
+  };
+  /** Troca de fornecedor: atualiza os preços que a app preencheu e deixa os que foram escritos à mão ou lidos de um ficheiro. */
+  async function mudarFornecedor(id: string) {
+    setFornecedorId(id);
+    const n = ++pedido.current;
+    setAProcurar(!!id);
+    const ps = id ? await precosParaDocumento(id).catch(() => [] as PrecosDoc) : [];
+    if (n !== pedido.current) return;
+    setAProcurar(false);
+    setPrecos(ps);
+    setLinhas((ls) => ls.map((l) => {
+      const a = l.artigo_id ? artigos.find((x) => x.id === l.artigo_id) : artigoDe(l.referencia, ps);
+      if (!a) return l;
+      const ligada = { ...l, artigo_id: a.id, designacao: l.designacao || a.designacao, lida: l.artigo_id ? l.lida : false };
+      return l.origem || !num(l.preco_unitario) ? { ...ligada, ...precoDe(a, ps) } : ligada;
+    }));
+  }
+
   const mudar = (k: number, x: Partial<Linha>) => setLinhas((ls) => ls.map((l) => (l.k === k ? { ...l, ...x } : l)));
   const mudarRef = (l: Linha, ref: string) => {
-    const a = porRef.get(ref.trim().toLowerCase());
+    const a = artigoDe(ref, precos);
     mudar(l.k, a
-      ? { referencia: ref, artigo_id: a.id, designacao: l.designacao || a.designacao, unidade: a.unidade, preco_unitario: l.preco_unitario || dec(a.preco_custo) }
+      ? { referencia: ref, artigo_id: a.id, designacao: l.designacao || a.designacao, unidade: a.unidade, ...(l.origem || !l.preco_unitario ? precoDe(a, precos) : {}) }
       : { referencia: ref, artigo_id: null });
   };
   /** Acrescenta linhas lidas de um ficheiro; se só houver a linha vazia inicial, substitui-a. */
   const acrescentar = (novas: { referencia: string | null; designacao: string; quantidade: number; unidade: string | null; preco_unitario: number; desconto_pct: number; iva_pct?: number | null }[], iva: string, lida: boolean) => {
     const conv = novas.map((n) => {
-      const a = n.referencia ? porRef.get(n.referencia.toLowerCase()) : undefined;
+      const a = n.referencia ? artigoDe(n.referencia, precos) : undefined;
       return novaLinha(iva, {
         artigo_id: a?.id ?? null, referencia: n.referencia ?? "", designacao: n.designacao, quantidade: dec(n.quantidade),
         unidade: (n.unidade && unidadesSet.get(n.unidade.toLowerCase())) || a?.unidade || "un", preco_unitario: dec(n.preco_unitario),
         desconto_pct: dec(n.desconto_pct || 0), iva_pct: n.iva_pct != null ? dec(n.iva_pct) : iva, lida: lida && !a,
+        ...(a && !n.preco_unitario ? precoDe(a, precos) : {}),
       });
     });
     setLinhas((ls) => [...ls.filter((l) => !linhaVazia(l)), ...conv]);
@@ -132,13 +170,14 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
       const r = await lerFicheiroDocumento(fd);
       if ("erro" in r) { setErroLeitura(r.erro); return; }
       setLeitura(r);
-      if (r.fornecedor_id && tipo?.tipo_entidade === "fornecedores") setFornecedorId(r.fornecedor_id);
       if (r.cliente_id && tipo?.tipo_entidade === "clientes") setClienteId(r.cliente_id);
       if (r.obra_id && !obraId) setObraId(r.obra_id);
       const extra = [r.numero_documento && `Doc. do fornecedor: ${r.numero_documento}${r.data ? ` de ${r.data.split("-").reverse().join("-")}` : ""}`, r.observacoes]
         .filter(Boolean).join("\n");
       if (extra) setObs((o) => (o ? `${o}\n${extra}` : extra).slice(0, 4000));
       acrescentar(r.linhas, ivaPadrao, true);
+      // Depois das linhas, para as ligar também pelas referências deste fornecedor
+      if (r.fornecedor_id && tipo?.tipo_entidade === "fornecedores") await mudarFornecedor(r.fornecedor_id);
     } catch {
       setErroLeitura("Não foi possível ler o ficheiro. Tente outra vez.");
     } finally {
@@ -248,7 +287,7 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
         </Campo>
         {tipo?.tipo_entidade === "fornecedores" && (
           <Campo id="fornecedor" rotulo="Fornecedor *">
-            <Pesquisa id="fornecedor" name="fornecedor_id" opcoes={opForn} valor={fornecedorId} onChange={setFornecedorId} required />
+            <Pesquisa id="fornecedor" name="fornecedor_id" opcoes={opForn} valor={fornecedorId} onChange={mudarFornecedor} required />
           </Campo>
         )}
         {tipo?.tipo_entidade === "clientes" && (
@@ -330,8 +369,9 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
                         {(unidades.includes(l.unidade) ? unidades : [l.unidade, ...unidades]).map((u) => <option key={u} value={u}>{u}</option>)}
                       </select>
                     </td>
-                    <td><input aria-label={`Preço unitário da linha ${i + 1}`} value={l.preco_unitario} onChange={(e) => mudar(l.k, { preco_unitario: e.target.value })} inputMode="decimal" placeholder="0,00" className={`campo w-24 ${l.preco_unitario.trim() && num(l.preco_unitario) === 0 ? "border-negative" : ""}`} /></td>
-                    <td><input aria-label={`Desconto da linha ${i + 1}`} value={l.desconto_pct} onChange={(e) => mudar(l.k, { desconto_pct: e.target.value })} inputMode="decimal" className="campo w-16" /></td>
+                    <td><input aria-label={`Preço unitário da linha ${i + 1}`} value={l.preco_unitario} onChange={(e) => mudar(l.k, { preco_unitario: e.target.value, origem: undefined })} inputMode="decimal" placeholder="0,00" className={`campo w-24 ${l.preco_unitario.trim() && num(l.preco_unitario) === 0 ? "border-negative" : ""}`} />
+                      {l.origem && <span className="block text-xs text-muted">{l.origem === "fornecedor" ? "do fornecedor" : "último custo"}</span>}</td>
+                    <td><input aria-label={`Desconto da linha ${i + 1}`} value={l.desconto_pct} onChange={(e) => mudar(l.k, { desconto_pct: e.target.value, origem: undefined })} inputMode="decimal" className="campo w-16" /></td>
                     <td><input aria-label={`IVA da linha ${i + 1}`} value={l.iva_pct} onChange={(e) => mudar(l.k, { iva_pct: e.target.value })} inputMode="decimal" className="campo w-16" /></td>
                     <td className="whitespace-nowrap text-right tabular-nums">{Number.isFinite(tl) ? euro(tl) : "—"}</td>
                     <td><button type="button" className="px-2 text-lg text-muted hover:text-negative" aria-label={`Remover linha ${i + 1}`} onClick={() => setLinhas((ls) => (ls.length > 1 ? ls.filter((x) => x.k !== l.k) : [novaLinha(ivaPadrao)]))}>×</button></td>
@@ -345,7 +385,7 @@ export function NovoDocumento({ tipos, series, obras, fornecedores, clientes, mo
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn" disabled={pendente || lendo || !seriesTipo.length}>{pendente ? "A guardar…" : "Guardar documento"}</button>
+        <button className="btn" disabled={pendente || lendo || aProcurar || !seriesTipo.length}>{pendente ? "A guardar…" : aProcurar ? "A procurar preços…" : "Guardar documento"}</button>
         <p className="text-xs text-muted">O número, o utilizador e a data/hora são registados ao guardar.</p>
         {(erroLocal || estado.erro) && <p className="w-full text-sm text-negative" role="alert">{erroLocal || estado.erro}</p>}
       </div>
