@@ -4,13 +4,13 @@
 // Precisa da BD de teste com as migrações até à 0013 (scripts/bd-teste-local.sh + testes/semear.sql).
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import postgres from "postgres";
+import { abrirBD, urlBD } from "./bd.mjs";
 
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
+const db = await abrirBD();
 const SHOTS = process.env.SHOTS;
 let falhas = 0;
 async function teste(nome, fn) {
@@ -18,7 +18,7 @@ async function teste(nome, fn) {
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:${process.env.PGPORT ?? 5433}/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: urlBD, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 
@@ -35,7 +35,7 @@ async function sessao(email) {
   }
   return p;
 }
-await db`truncate limites_pedidos`.catch(() => {});
+await db`delete from limites_pedidos`.catch(() => {});
 // Pedidos de cotação e guias estão desligados de origem (migração 0020): ligam-se aqui para testar o circuito completo.
 await db`update conf_documentos set ativo = true where codigo in ('PC', 'GR')`;
 // Obra de teste com 15 000 € de mão de obra

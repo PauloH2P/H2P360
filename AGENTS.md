@@ -15,3 +15,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Base de dados: Postgres e SQL Server
+
+A app vai passar para SQL Server e já corre nas duas bases de dados (`DATABASE_URL`). Escreva as consultas em SQL do Postgres com `sql` de `@/lib/db`: `src/lib/bd/traduzir.ts` traduz para T-SQL e `npm test` falha se não conhecer alguma coisa.
+
+- `group by` com todas as colunas do select; ids de várias linhas inseridas de uma vez fazem-se com `randomUUID()` (a ordem do `returning` não é garantida).
+- O que for mesmo diferente nas duas escreve-se com `porMotor()`.
+- Depois de uma migração nova: juntá-la à lista de `scripts/bd-teste-local.sh`, correr `scripts/sqlserver/gerar-schema-prisma.sh` e acertar as vistas e os triggers em `prisma/sqlserver-extra.sql`.
+- Testes: `testes/correr.sh` e `MOTOR=sqlserver testes/correr.sh`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Corre as suites e2e em paralelo (4 de cada vez), cada uma com a sua base de dados e porta.
 # Precisa de `npm run build` feito e do Postgres local (PGHOST/PGPORT/PGUSER). "a+b" corre b a seguir a a, na mesma base de dados.
-# Com MOTOR=sqlserver a app corre contra um SQL Server de testes em container (por agora só a suite seguranca está convertida).
+# Com MOTOR=sqlserver a app corre contra um SQL Server de testes em container.
 # Uso: testes/correr.sh [suite...]   ex.: testes/correr.sh fluxo compras+novo-documento
 set -uo pipefail
 cd "$(dirname "$0")/.."

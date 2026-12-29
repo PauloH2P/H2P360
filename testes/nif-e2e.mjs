@@ -5,20 +5,20 @@
 //   (depois de testes/preparar.sh e com a app a correr com NIFPT_API_KEY definida, pode ser falsa)
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import postgres from "postgres";
+import { abrirBD, urlBD } from "./bd.mjs";
 
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
+const db = await abrirBD();
 let falhas = 0;
 async function teste(nome, fn) {
   try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0]); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:${process.env.PGPORT ?? 5433}/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: urlBD, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 
@@ -34,7 +34,7 @@ async function sessao(email) {
   }
   return p;
 }
-await db`truncate limites_pedidos`.catch(() => {});
+await db`delete from limites_pedidos`.catch(() => {});
 const NIF = "509442013";
 const dados = { nif: NIF, nome: "Empresa NIF Teste, Lda", morada: "Rua das Flores, 10", codigo_postal: "4000-123", localidade: "Porto",
   email: "geral@nifteste.pt", telefone: "912 345 678", cae: "41200", atividade: "Construção", ativa: true };

@@ -13,7 +13,7 @@ export async function identificarBD(q: Quem, c: NonNullable<ReturnType<typeof le
      where id = ${"tipo" in c && c.tipo === "ferramentas" ? id : null}::uuid or upper(n_inventario) = ${cod} or upper(n_serie) = ${cod}
     union all
     select 'viaturas', id, colaborador_id from viaturas
-     where id = ${"tipo" in c && c.tipo === "viaturas" ? id : null}::uuid or regexp_replace(upper(matricula), '[^A-Z0-9]', '', 'g') = ${simples}
+     where id = ${"tipo" in c && c.tipo === "viaturas" ? id : null}::uuid or replace(replace(replace(upper(matricula), '-', ''), ' ', ''), '.', '') = ${simples}
     limit 10`;
   const l = linhas.find((x) => pode(q, x.tipo === "ferramentas" ? "equipamentos" : "frota", "ver", x.dono));
   return l ? `/${l.tipo}/${l.id}` : null;

@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import type { TipoFornecedor } from "@/lib/compras";
+import { lerTiposFornecedor, type TipoFornecedor } from "@/lib/compras";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
 
@@ -82,13 +82,18 @@ export async function guardarFornecedorBD(id: string | null, d: DadosFornecedor)
 
 /** Acrescenta ou retira tipos a vários fornecedores de uma vez, sem mexer nos outros tipos que já têm. */
 export async function marcarTiposFornecedoresBD(ids: string[], tipos: TipoFornecedor[], retirar: boolean) {
-  const r = await sql`
-    update fornecedores p set tipos = array(
-             select t.tipo from unnest(array['fse', 'material', 'mao_obra']) with ordinality t(tipo, n)
-              where ${retirar ? sql`t.tipo = any(p.tipos) and t.tipo <> all(${tipos}::text[])` : sql`t.tipo = any(p.tipos) or t.tipo = any(${tipos}::text[])`}
-              order by t.n)
-     where p.id = any(${ids}::uuid[])`;
-  return r.count;
+  return sql.begin(async (tx) => {
+    const atuais = await tx<{ id: string; tipos: string[] }[]>`select id, tipos from fornecedores where id = any(${ids}::uuid[]) for update`;
+    const grupos = new Map<string, { tipos: TipoFornecedor[]; ids: string[] }>(); // fornecedores que ficam com os mesmos tipos
+    for (const f of atuais) {
+      const novos = lerTiposFornecedor(retirar ? f.tipos.filter((t) => !(tipos as string[]).includes(t)) : [...f.tipos, ...tipos]);
+      const g = grupos.get(novos.join()) ?? { tipos: novos, ids: [] };
+      g.ids.push(f.id);
+      grupos.set(novos.join(), g);
+    }
+    for (const g of grupos.values()) await tx`update fornecedores set tipos = ${g.tipos} where id = any(${g.ids}::uuid[])`;
+    return atuais.length;
+  });
 }
 
 // ---------- Artigos ----------

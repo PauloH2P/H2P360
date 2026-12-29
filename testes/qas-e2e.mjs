@@ -3,22 +3,21 @@
 // Uso: testes/correr.sh qas
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import postgres from "postgres";
+import { abrirBD, urlBD } from "./bd.mjs";
 
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const BD = process.env.BD ?? "h2p360_teste";
 const SHOTS = process.env.SHOTS;
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: BD });
+const db = await abrirBD();
 let falhas = 0;
 async function teste(nome, fn) {
   try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0], (e.stack.match(/qas-e2e.mjs:\d+/g) || []).join(",")); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:${process.env.PGPORT ?? 5433}/${BD}`, APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: urlBD, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 const browser = await pw.chromium.launch();
@@ -76,7 +75,7 @@ await teste("Formações: vários trabalhadores de uma vez, com e sem certificad
   await prod.click("button:text-is('Guardar')"); await ok(prod, "Formação atualizada com 1 trabalhador."); await foto(prod, "formacoes");
   const [f] = await db`select horas::float8 h, certificado c, (select count(*)::int from formacao_trabalhadores) n from formacoes`; assert(f.h === 14 && !f.c && f.n === 1, JSON.stringify(f));
   await prod.goto(`${BASE}/formacoes?ano=2027&empresa=${h2p.id}`); await ok(prod, "Nenhuma formação em 2027 para a H2P.");
-  await prod.goto(`${BASE}/formacoes?ano=2027`); assert(/Lucas Metzner.*114/.test((await prod.locator("tr:has-text('Lucas Metzner'):has-text('Volt Norte')").textContent())), "horas da pessoa");
+  await prod.goto(`${BASE}/formacoes?ano=2027`); assert(/Lucas Metzner.*114/.test((await prod.locator("tr:has-text('Lucas Metzner'):has-text('Volt Norte')").textContent())), "horas da pessoa: " + await prod.locator("tr:has-text('Lucas Metzner')").allTextContents());
   await linha.locator("button:text-is('Apagar')").click(); await linha.locator("button:text-is('Sim, apagar')").click(); await linha.waitFor({ state: "detached" });
 });
 

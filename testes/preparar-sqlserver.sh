@@ -12,10 +12,13 @@ S="docker exec -i $C /opt/mssql-tools18/bin/sqlcmd -S localhost -C -b -I -W -h -
 for _ in $(seq 60); do $S -U sa -P $SA -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 2; done
 T=$(mktemp -d); trap 'rm -r "$T"' EXIT
 npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script 2>/dev/null >"$T/ddl.sql"
-for bd in "$@"; do
+uma() {
+  local bd=$1
   $S -U sa -P $SA -Q "IF DB_ID('$bd') IS NOT NULL BEGIN ALTER DATABASE [$bd] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$bd]; END" >/dev/null
   $S -U sa -P $SA -v BD="$bd" SENHA="$APP" -i /dev/stdin <scripts/sqlserver/00-criar-bd-dev.sql >/dev/null
   for f in "$T/ddl.sql" prisma/sqlserver-indices.sql prisma/sqlserver-extra.sql; do $S -U h2p360_app -P $APP -d "$bd" -i /dev/stdin <"$f" >/dev/null; done
   ORIGEM="postgres://h2p360_app:teste_local@localhost:$PGPORT/h2p360_teste" \
   DESTINO="sqlserver://localhost:$PORTA;database=$bd;user=h2p360_app;password={$APP};encrypt=true;trustServerCertificate=true" node scripts/sqlserver/copiar-dados.mjs | tail -1
-done
+}
+export -f uma; export C SA APP PORTA S T
+printf '%s\n' "$@" | xargs -P 3 -I{} bash -euo pipefail -c 'uma {}'

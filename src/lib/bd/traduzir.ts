@@ -20,16 +20,24 @@ type No = { t: "id" | "num" | "str" | "par" | "op" | "grupo"; v: string; f?: No[
 type Ctx = {
   /** Subconsulta: não pode ter ORDER BY sem limite. */
   dentro: boolean;
+  /** Expressões com subconsultas que um agregado não aceita: passam para um CROSS APPLY do select. */
+  aplicar?: string[];
+  /** Select que alimenta um insert: os nomes das colunas não contam. */
+  semMarca?: boolean;
   /** Em RETURNING: a tabela alterada passa a inserted/deleted. */
   retorno?: { nomes: Set<string>; pseudo: "inserted" | "deleted" };
+  /** Partilhado por toda a consulta: colunas com JSON feitas em subconsultas, e o tipo da última subconsulta traduzida. */
+  est: { json: Set<string>; tipo?: string; lista?: boolean };
 };
-type Operando = { sql: string; tipo?: string; intervalo?: { unidade: string; n: string } };
+type Operando = { sql: string; tipo?: string; lista?: boolean; intervalo?: { unidade: string; n: string } };
 
-const META = esquema as {
+const META = esquema as unknown as {
   tipos: Record<string, string>;
   nulaveis: string[];
+  json: string[];
   unicos: Record<string, string[][]>;
   atualizado: Record<string, string>;
+  dependentes: Record<string, [tabela: string, coluna: string, acao: "c" | "n", falta: 0 | 1][]>;
 };
 const NULAVEIS = new Set(META.nulaveis);
 
@@ -125,6 +133,7 @@ const TIPOS: Record<string, [sql: string, tipo: string]> = {
   int: ["int", "numero"], int4: ["int", "numero"], integer: ["int", "numero"], bigint: ["bigint", "numero"], int8: ["bigint", "numero"],
   float8: ["float", "numero"], float: ["float", "numero"], numeric: ["decimal(28, 8)", "numero"],
   text: ["nvarchar(max)", "texto"], uuid: ["uniqueidentifier", "uuid"], date: ["date", "data"],
+  jsonb: ["nvarchar(max)", "json"], json: ["nvarchar(max)", "json"],
   timestamp: ["datetime2", "instante"], timestamptz: ["datetime2", "instante"], boolean: ["bit", "bit"],
 };
 
@@ -136,6 +145,8 @@ function converter(o: Operando, tipo: string): Operando {
     if (o.tipo === "uuid") return { sql: `LOWER(CONVERT(nvarchar(36), ${o.sql}))`, tipo: "texto" };
     if (o.tipo === "data") return { sql: `CONVERT(nvarchar(10), ${o.sql}, 23)`, tipo: "texto" };
   }
+  // "2026-12-28T08:30": com o T o SQL Server exige os segundos
+  if (tipo === "timestamp") return { sql: `CAST(REPLACE(${o.sql}, 'T', ' ') AS datetime2)`, tipo: t[1] };
   return { sql: `CAST(${o.sql} AS ${t[0]})`, tipo: t[1] };
 }
 
@@ -221,6 +232,8 @@ function condicao(ns0: No[], c: Ctx): string {
     const j = dir.findIndex((n) => pal(n) === "and");
     return `${valor(esq, c)} ${N}BETWEEN ${valor(dir.slice(0, j), c)} AND ${valor(dir.slice(j + 1), c)}`;
   }
+  // Lista vazia: '{}' no Postgres, [] em JSON
+  if (op === "=" && texto(dir) === "'{}'" && esq.length === 1 && META.json.includes(ultimaParte(esq[0].v))) return `${valor(esq, c)} = N'[]'`;
   if (nao || !COMPARADORES.has(op)) throw new ErroTraducao(`«${texto(ns)}»`);
   // x = any(lista): a lista chega como texto JSON (parâmetro ou coluna)
   if (pal(dir[0]) === "any" && dir[1]?.t === "par" && dir.length === 2) {
@@ -228,6 +241,10 @@ function condicao(ns0: No[], c: Ctx): string {
     const f = dir[1].f!;
     if (eConsulta(f)) return `${valor(esq, c)} IN (${consulta(f, { ...c, dentro: true })})`;
     return `${valor(esq, c)} IN (SELECT ${lista(f, c)})`;
+  }
+  if (pal(dir[0]) === "all" && dir[1]?.t === "par" && dir.length === 2) {
+    if (op !== "<>" && op !== "!=") throw new ErroTraducao(`«${op} all»`);
+    return `${valor(esq, c)} NOT IN (SELECT ${lista(dir[1].f!, c)})`;
   }
   return `${valor(esq, c)} ${op === "!=" ? "<>" : op} ${valor(dir, c)}`;
 }
@@ -264,9 +281,12 @@ function operacao(ns0: No[], c: Ctx): Operando {
     let o: Operando;
     if (n.t === "num") o = n.v[0] === "$" ? { sql: `@p${n.v.slice(1)}` } : { sql: n.v, tipo: "numero" };
     else if (n.t === "str") o = { sql: `N${n.v}`, tipo: "texto" };
-    else if (n.t === "grupo") o = { sql: caso(n.f!, c) };
+    else if (n.t === "grupo") o = caso(n.f!, c);
     else if (n.t === "par") {
-      if (eConsulta(n.f!)) o = { sql: `(${consulta(n.f!, { ...c, dentro: true })})` };
+      if (eConsulta(n.f!)) {
+        const q = consulta(n.f!, { ...c, dentro: true });
+        o = { sql: `(${q})`, tipo: c.est.tipo, lista: c.est.lista };
+      }
       else {
         const x = operacao(n.f!, c);
         o = { ...x, sql: `(${x.sql})` };
@@ -291,7 +311,7 @@ function operacao(ns0: No[], c: Ctx): Operando {
           o = { ...o, sql: `${o.sql} OVER (${janela(ns[i + 1].f!, c)})` };
           i += 2;
         }
-      } else o = { sql: coluna(n.v, c), tipo: META.tipos[ultimaParte(n.v)] };
+      } else o = { sql: coluna(n.v, c), tipo: c.est.json.has(ultimaParte(n.v)) ? "json" : META.tipos[ultimaParte(n.v)] };
     } else throw new ErroTraducao(`«${texto(ns)}»`);
 
     while (eOp(ns[i], "::")) {
@@ -316,7 +336,7 @@ function operacao(ns0: No[], c: Ctx): Operando {
       if (n.v !== "+" && n.v !== "-") throw new ErroTraducao("intervalo");
       r = { sql: `DATEADD(${o.intervalo.unidade}, ${n.v === "-" ? `-(${o.intervalo.n})` : o.intervalo.n}, ${r.sql})`, tipo: r.tipo === "data" ? "data" : "instante" };
     } else if (n.v === "||") {
-      const t = (x: Operando) => (x.tipo === "texto" || !x.tipo ? x.sql : converter(x, "text").sql);
+      const t = (x: Operando) => (x.tipo === "texto" || (!x.tipo && /^@p\d+$/.test(x.sql)) ? x.sql : converter(x, "text").sql);
       r = { sql: `${t(r)} + ${t(o)}`, tipo: "texto" };
     } else if (r.tipo === "data" && n.v === "-" && o.tipo === "data") {
       r = { sql: `DATEDIFF(day, ${o.sql}, ${r.sql})`, tipo: "numero" };
@@ -327,8 +347,14 @@ function operacao(ns0: No[], c: Ctx): Operando {
   return r;
 }
 
-function caso(f: No[], c: Ctx): string {
+function caso(f: No[], c: Ctx): Operando {
   let out = "CASE";
+  let tipo: string | undefined;
+  const ramo = (x: No[]) => {
+    const o = operacao(x, c);
+    if (o.tipo === "json") tipo = "json";
+    return o.sql;
+  };
   let i = 0;
   const ate = (...ps: string[]) => {
     const a = i;
@@ -342,10 +368,48 @@ function caso(f: No[], c: Ctx): string {
     if (p === "when") {
       const cond = ate("then");
       i++;
-      out += ` WHEN ${base.length ? valor(cond, c) : condicao(cond, c)} THEN ${valor(ate("when", "else"), c)}`;
-    } else out += ` ELSE ${valor(ate(), c)}`;
+      out += ` WHEN ${base.length ? valor(cond, c) : condicao(cond, c)} THEN ${ramo(ate("when", "else"))}`;
+    } else out += ` ELSE ${ramo(ate())}`;
   }
-  return `${out} END`;
+  return { sql: `${out} END`, tipo };
+}
+
+/** Um valor escrito em JSON (para juntar listas com STRING_AGG). */
+function emJson(o: Operando): string {
+  if (o.tipo === "json") return o.sql;
+  if (o.tipo === "numero") return `CAST(${o.sql} AS nvarchar(max))`;
+  const t = o.tipo === "uuid" || o.tipo === "data" ? converter(o, "text").sql : o.tipo === "texto" ? o.sql : erro(`JSON de um valor do tipo ${o.tipo ?? "desconhecido"}`);
+  return `'"' + STRING_ESCAPE(CAST(${t} AS nvarchar(max)), 'json') + '"'`;
+}
+const juntarJson = (o: Operando, ordenar: string, distinto = false) => {
+  if (distinto) throw new ErroTraducao("agregado de lista com distinct");
+  return `'[' + STRING_AGG(CAST(${emJson(o)} AS nvarchar(max)), ',')${ordenar ? ` WITHIN GROUP (ORDER BY ${ordenar})` : ""} + ']'`;
+};
+
+/** O SQL Server não agrega expressões com subconsultas: calcula-se antes, linha a linha. */
+function aparte(o: Operando, c: Ctx): Operando {
+  if (!/\bSELECT\b/.test(o.sql) || !c.aplicar) return o;
+  const n = `j${c.aplicar.length}`;
+  c.aplicar.push(` CROSS APPLY (SELECT ${o.sql} AS [v]) AS [${n}]`);
+  return { ...o, sql: `[${n}].[v]` };
+}
+
+/** array(select x from … order by x) -> lista em JSON. */
+function listaDeConsulta(f: No[], c: Ctx): string {
+  const io = f.findIndex((n, k) => pal(n) === "order" && pal(f[k + 1]) === "by");
+  const base = io < 0 ? f : f.slice(0, io);
+  const q = consulta(base, { ...c, dentro: true });
+  const tipo = c.est.tipo;
+  let ordenar = "";
+  if (io >= 0) {
+    const o = texto(f.slice(io + 2));
+    const item = base.slice(pal(base[1]) === "distinct" ? 2 : 1);
+    const fim = item.findIndex((n) => pal(n) === "from");
+    if (o !== "1" && o !== texto(item.slice(0, fim))) throw new ErroTraducao("array(select …) ordenado por outra coluna");
+    ordenar = "[v]";
+  }
+  // O nome da coluna vem de fora, por isso a de dentro pode não ter nome
+  return `COALESCE((SELECT ${juntarJson({ sql: "[v]", tipo }, ordenar)} FROM (${q}) AS [q]([v])), '[]')`;
 }
 
 function janela(f: No[], c: Ctx): string {
@@ -372,12 +436,17 @@ const FORMATOS: Record<string, string> = { "yyyy-mm-dd": "yyyy-MM-dd", "yyyy-mm"
 /** Funções com o mesmo nome e os mesmos argumentos. */
 const IGUAIS: Record<string, string | undefined> = {
   coalesce: undefined, nullif: undefined, abs: "numero", floor: "numero", greatest: undefined, least: undefined, lower: "texto", upper: "texto",
-  replace: "texto", left: "texto", right: "texto", concat: "texto", row_number: "numero", rank: "numero", power: "numero",
+  replace: "texto", left: "texto", right: "texto", concat: "texto", concat_ws: "texto", row_number: "numero", rank: "numero", power: "numero",
 };
 
 function funcao(f: string, args: No[], c: Ctx): Operando {
   const a = args.length ? porVirgula(args) : [];
   const v = (k: number) => valor(a[k] ?? erro(`${f}() sem argumentos`), c);
+  if (f === "coalesce" && a.length === 2) {
+    const x = operacao(a[0], c);
+    // coalesce(array_agg(…), '{}'): a lista vazia do Postgres é [] em JSON
+    if (x.tipo === "json") return { sql: `COALESCE(${x.sql}, ${x.lista && texto(a[1]) === "'{}'" ? "'[]'" : v(1)})`, tipo: "json" };
+  }
   if (f in IGUAIS) return { sql: `${f.toUpperCase()}(${a.map((x) => valor(x, c)).join(", ")})`, tipo: IGUAIS[f] ?? (a.length ? operacao(a[0], c).tipo : undefined) };
   switch (f) {
     case "now": return { sql: "SYSUTCDATETIME()", tipo: "instante" };
@@ -410,6 +479,28 @@ function funcao(f: string, args: No[], c: Ctx): Operando {
       const fmt = FORMATOS[(a[1]?.[0]?.t === "str" ? a[1][0].v.slice(1, -1) : "").toLowerCase()] ?? erro(`to_char com o formato ${texto(a[1] ?? [])}`);
       return { sql: `FORMAT(${v(0)}, '${fmt}', 'en-US')`, tipo: "texto" };
     }
+    case "json_build_object": case "jsonb_build_object": {
+      const pares: string[] = [];
+      for (let k = 0; k < a.length; k += 2) {
+        const o = operacao(a[k + 1] ?? erro(f), c);
+        // Sem isto os uuid sairiam em maiúsculas
+        pares.push(`${v(k)}: ${o.tipo === "uuid" ? converter(o, "text").sql : o.tipo === "json" ? `JSON_QUERY(${o.sql})` : o.sql}`);
+      }
+      return { sql: `JSON_OBJECT(${pares.join(", ")})`, tipo: "json" };
+    }
+    case "json_agg": case "jsonb_agg": case "array_agg": {
+      const io = args.findIndex((n, k) => pal(n) === "order" && pal(args[k + 1]) === "by");
+      const x = io < 0 ? args : args.slice(0, io);
+      if (pal(x[0]) === "distinct") throw new ErroTraducao(`${f}(distinct)`);
+      return { sql: juntarJson(aparte(operacao(x, c), c), io < 0 ? "" : ordem(args.slice(io + 2), c, new Set())), tipo: "json", lista: f === "array_agg" };
+    }
+    case "jsonb_object_agg": case "json_object_agg": {
+      const k = operacao(a[0], c);
+      const chave = k.tipo === "uuid" ? converter(k, "text").sql : k.sql;
+      return { sql: `'{' + STRING_AGG(CAST('"' + STRING_ESCAPE(${chave}, 'json') + '":' + ${`COALESCE(${emJson(operacao(a[1], c))}, 'null')`} AS nvarchar(max)), ',') + '}'`, tipo: "json" };
+    }
+    case "json_array_length": case "jsonb_array_length": return { sql: `(SELECT COUNT(*) FROM OPENJSON(${v(0)}))`, tipo: "numero" };
+    case "array": return { sql: listaDeConsulta(args, c), tipo: "json" };
     case "string_agg": {
       const io = args.findIndex((n, k) => pal(n) === "order" && pal(args[k + 1]) === "by");
       const [x, sep] = porVirgula(io < 0 ? args : args.slice(0, io));
@@ -451,6 +542,8 @@ function ordem(ns: No[], c: Ctx, sinonimos: Set<string>, semVazios = false): str
   }).join(", ");
 }
 
+/** Prefixo no nome das colunas que levam JSON (a ligação tira-o). */
+export const MARCA_JSON = "json:";
 const CLAUSULAS = ["from", "where", "group", "having", "order", "limit", "offset", "for"];
 
 function consulta(ns: No[], c: Ctx): string {
@@ -489,22 +582,27 @@ function consulta(ns: No[], c: Ctx): string {
 }
 const parenteses = (n: No) => `(${porVirgula(n.f!).map((x) => nome(x[0].v)).join(", ")})`;
 
-function itemSelect(it: No[], c: Ctx): { expr: string; alias?: string; implicito?: string; ns: No[] } {
+function itemSelect(it: No[], c: Ctx): { expr: string; alias?: string; implicito?: string; ns: No[]; tipo?: string; lista?: boolean } {
   const k = juntarCase(it);
+  const val = (x: No[]) => {
+    const o = operacao(x, c);
+    return { expr: o.sql, tipo: o.tipo, lista: o.lista };
+  };
   const n = k.length;
-  if (n >= 3 && pal(k[n - 2]) === "as") return { expr: valor(k.slice(0, -2), c), alias: k[n - 1].v, ns: k.slice(0, -2) };
+  if (n >= 3 && pal(k[n - 2]) === "as") return { ...val(k.slice(0, -2)), alias: k[n - 1].v, ns: k.slice(0, -2) };
   if (n >= 2 && k[n - 1].t === "id" && k[n - 2].t !== "op" && !eLogico(k[n - 2]) && !["null", "true", "false"].includes(pal(k[n - 1]))) {
-    return { expr: valor(k.slice(0, -1), c), alias: k[n - 1].v, ns: k.slice(0, -1) };
+    return { ...val(k.slice(0, -1)), alias: k[n - 1].v, ns: k.slice(0, -1) };
   }
   if (n === 1 && eOp(k[0], "*")) return { expr: c.retorno ? `${c.retorno.pseudo}.*` : "*", ns: k };
   // Sem nome dado, o Postgres chama à coluna "perfil::text" perfil, e a count(*) count
   const implicito = n > 1 && k[0].t === "id" && (k[1].t === "par" ? k.length === 2 || eOp(k[2], "::") : eOp(k[1], "::")) &&
     k.slice(1).every((x) => x.t !== "op" || x.v === "::") ? ultimaParte(k[0].v) : undefined;
-  return { expr: valor(k, c), implicito, ns: k };
+  return { ...val(k), implicito, ns: k };
 }
 const escrever = (i: { expr: string; alias?: string; implicito?: string }) => `${i.expr}${i.alias ?? i.implicito ? ` AS ${nome((i.alias ?? i.implicito)!)}` : ""}`;
 
-function selecionar(ns0: No[], c: Ctx, uniao: boolean): string {
+function selecionar(ns0: No[], c0: Ctx, uniao: boolean): string {
+  const c: Ctx = { ...c0, aplicar: [] };
   const ns = juntarCase(ns0);
   const cl: Record<string, No[]> = {};
   let atual = "select";
@@ -519,9 +617,7 @@ function selecionar(ns0: No[], c: Ctx, uniao: boolean): string {
     } else cl[atual].push(ns[i]);
   }
   const distinto = pal(cl.select[0]) === "distinct";
-  if (distinto && pal(cl.select[1]) === "on") throw new ErroTraducao("distinct on");
-  const itens = porVirgula(distinto ? cl.select.slice(1) : cl.select).map((x) => itemSelect(x, c));
-
+  if (distinto && pal(cl.select[1]) === "on") return distintoEm(ns, cl, c);
   let trancar: Set<string> | "todas" | undefined;
   if (cl.for) {
     if (pal(cl.for[0]) !== "update") throw new ErroTraducao(`for ${texto(cl.for)}`);
@@ -529,9 +625,18 @@ function selecionar(ns0: No[], c: Ctx, uniao: boolean): string {
     else if (pal(cl.for[1]) === "of") trancar = new Set(porVirgula(cl.for.slice(2)).map((x) => (x.length === 1 ? pal(x[0]) : erro("for update of"))));
     else throw new ErroTraducao(`for ${texto(cl.for)}`);
   }
+  // O from primeiro: diz que colunas das subconsultas trazem JSON
+  const de = cl.from ? ` FROM ${origem(cl.from, c, trancar)}` : "";
+  const itens = porVirgula(distinto ? cl.select.slice(1) : cl.select).map((x) => itemSelect(x, c));
+  for (const i of itens) {
+    if (i.tipo !== "json") continue;
+    const n = i.alias ?? i.implicito ?? ultimaParte(i.ns[i.ns.length - 1].v);
+    if (c.dentro) c.est.json.add(n.toLowerCase());
+    else if (!c.semMarca) i.alias = MARCA_JSON + n.replace(/"/g, ""); // a ligação lê estas colunas como JSON e tira a marca
+  }
 
   let out = `SELECT ${distinto ? "DISTINCT " : ""}${itens.map(escrever).join(", ")}`;
-  if (cl.from) out += ` FROM ${origem(cl.from, c, trancar)}`;
+  out += de + c.aplicar!.join("");
   if (cl.where) out += ` WHERE ${condicao(cl.where, c)}`;
   if (cl.group) {
     // "group by 1" não existe no SQL Server: repete-se a expressão
@@ -549,11 +654,31 @@ function selecionar(ns0: No[], c: Ctx, uniao: boolean): string {
     out += ` ORDER BY ${ordem(cl.order, c, nomes, distinto || uniao)}`;
   }
   if (limitar) {
-    if (!cl.order) out += " ORDER BY (SELECT NULL)";
+    if (!cl.order) out += uniao ? " ORDER BY 1" : " ORDER BY (SELECT NULL)";
     out += ` OFFSET ${cl.offset ? valor(cl.offset, c) : "0"} ROWS`;
     if (cl.limit) out += ` FETCH NEXT ${valor(cl.limit, c)} ROWS ONLY`;
   }
+  c.est.tipo = itens[0].tipo;
+  c.est.lista = itens[0].lista;
   return out;
+}
+
+/** select distinct on (a) … order by a, b -> a primeira linha de cada a. */
+function distintoEm(ns: No[], cl: Record<string, No[]>, c: Ctx): string {
+  if (cl.group || cl.limit || cl.offset || cl.for || cl.select[2]?.t !== "par" || !cl.order) throw new ErroTraducao("distinct on");
+  const chaves = porVirgula(cl.select[2].f!);
+  const ord = porVirgula(cl.order);
+  if (!chaves.every((k, i) => texto(k) === texto(ord[i] ?? []))) throw new ErroTraducao("distinct on com outra ordem");
+  const cd = { ...c, dentro: true };
+  const de = origem(cl.from ?? erro("distinct on"), cd);
+  const itens = porVirgula(cl.select.slice(3)).map((x) => itemSelect(x, cd));
+  const nomes = itens.map((it, i) => (it.alias ?? it.implicito ?? (it.ns.length === 1 && it.ns[0].t === "id" ? ultimaParte(it.ns[0].v) : `c${i}`)).toLowerCase());
+  const resto = ord.slice(chaves.length);
+  const dentro = `SELECT ${itens.map((it, i) => `${it.expr} AS ${parte(nomes[i])}`).join(", ")}, ROW_NUMBER() OVER (PARTITION BY ${chaves.map((k) => valor(k, cd)).join(", ")} ORDER BY `
+    + `${resto.length ? resto.map((x) => ordem(x, cd, new Set())).join(", ") : "(SELECT NULL)"}) AS [__n]${` FROM ${de}`}${cl.where ? ` WHERE ${condicao(cl.where, cd)}` : ""}`;
+  c.est.tipo = itens[0].tipo;
+  c.est.lista = false;
+  return `SELECT ${nomes.map(parte).join(", ")} FROM (${dentro}) AS [__d] WHERE [__n] = 1`;
 }
 
 const JUNCOES = new Set(["join", "left", "right", "inner", "full", "cross", "outer"]);
@@ -618,6 +743,16 @@ function tabela(ns: No[], i0: number, c: Ctx, trancar?: Set<string> | "todas"): 
     const [p, ...cols] = porVirgula(ns[i++].f!);
     const cs = cols.map((x) => x[0].v.slice(1, -1));
     return [`OPENJSON(${valor(p, c)}) WITH (${cs.map((x) => `[${x}] nvarchar(max) '$."${x}"'`).join(", ")})`, i];
+  } else if (pal(n) === "unnest" && ns[i]?.t === "par") {
+    // Listas paralelas -> linhas. unnest(a::text[], b::text[]) n(x, y)
+    const ls = porVirgula(ns[i++].f!).map((x) => {
+      if (texto(x.slice(1)) !== ":: text [ ]") throw new ErroTraducao("unnest: só com listas ::text[]");
+      return `OPENJSON(${valor(x.slice(0, 1), c)})`;
+    });
+    if (pal(ns[i]) === "as") i++;
+    const al = ns[i]?.t === "id" ? ns[i++].v : erro("unnest sem nome");
+    const cols = ns[i]?.t === "par" ? parenteses(ns[i++]) : `(${nome(al)})`;
+    return [`(SELECT ${ls.map((_, k) => `[l${k}].[value]`).join(", ")} FROM ${ls.map((x, k) => `${k ? "JOIN " : ""}${x} AS [l${k}]${k ? ` ON [l${k}].[key] = [l0].[key]` : ""}`).join(" ")}) AS ${nome(al)}${cols}`, i];
   } else if (n.t === "id" && ns[i]?.t !== "par") {
     base = pal(n);
     s = nome(n.v);
@@ -696,7 +831,7 @@ function inserir(ns: No[], c: Ctx): string {
   if (ic < 0) {
     const out = saida(ret, [tab, alias], "inserted", c);
     if (pal(fonteNs[0]) === "default") return `INSERT INTO ${nome(tab)}${out} DEFAULT VALUES`;
-    const fonte = pal(fonteNs[0]) === "values" ? valores(fonteNs, c) : consulta(fonteNs, c);
+    const fonte = pal(fonteNs[0]) === "values" ? valores(fonteNs, c) : consulta(fonteNs, { ...c, semMarca: true });
     return `INSERT INTO ${nome(tab)} ${temCols ? lista : ""}${out} ${fonte}`;
   }
 
@@ -705,9 +840,12 @@ function inserir(ns: No[], c: Ctx): string {
   const fonte = pal(fonteNs[0]) === "values" ? valores(fonteNs, c) : consulta(fonteNs, { ...c, dentro: true });
   let r = corpo.slice(ic + 2);
   const alvo = alias || tab;
-  let chaves: string[][];
+  let chaves: string[][] = [];
+  let on = "";
   if (r[0]?.t === "par") {
-    chaves = [porVirgula(r[0].f!).map((x) => (x.length === 1 && x[0].t === "id" ? ultimaParte(x[0].v) : erro("on conflict com expressão")))];
+    // Uma chave pode ser uma expressão, ex.: lower(btrim(nome))
+    const com = (x: No[], t: string): No[] => x.map((n, k) => (n.t === "par" ? { ...n, f: com(n.f!, t) } : n.t === "id" && x[k + 1]?.t !== "par" ? { ...n, v: `${t}.${n.v}` } : n));
+    on = porVirgula(r[0].f!).map((x) => `${valor(com(x, alvo), c)} = ${valor(com(x, "excluded"), c)}`).join(" AND ");
     r = r.slice(1);
     if (pal(r[0]) === "where") throw new ErroTraducao("on conflict … where");
   } else {
@@ -715,7 +853,7 @@ function inserir(ns: No[], c: Ctx): string {
     if (!chaves.length) throw new ErroTraducao(`on conflict sem chave conhecida em ${tab}`);
   }
   if (pal(r[0]) !== "do") throw new ErroTraducao("on conflict");
-  const on = chaves.map((k) => k.map((x) => `[${alvo}].[${x}] = [excluded].[${x}]`).join(" AND ")).map((x) => (chaves.length > 1 ? `(${x})` : x)).join(" OR ");
+  on ||= chaves.map((k) => k.map((x) => `[${alvo}].[${x}] = [excluded].[${x}]`).join(" AND ")).map((x) => (chaves.length > 1 ? `(${x})` : x)).join(" OR ");
   let quando = "";
   if (pal(r[1]) === "update") {
     const s = separar(r.slice(3), "where");
@@ -737,6 +875,20 @@ function alterar(ns: No[], c: Ctx): string {
   return out;
 }
 
+/**
+ * O SQL Server não aceita todas as cascatas do Postgres (dois caminhos até à mesma tabela). As que faltam
+ * fazem-se aqui, das tabelas mais fundas para a de cima. "linhas" é a consulta com os ids que vão ser apagados.
+ */
+function antesDeApagar(tab: string, linhas: string, visto: string[] = []): string[] {
+  if (visto.includes(tab)) throw new ErroTraducao(`apagar em ciclo: ${[...visto, tab].join(" > ")}`);
+  return (META.dependentes[tab] ?? []).flatMap(([filha, col, acao, falta]) => {
+    const onde = `[${col}] IN (${linhas})`;
+    if (acao === "n") return falta ? [`UPDATE [${filha}] SET [${col}] = NULL WHERE ${onde}`] : [];
+    const netas = META.dependentes[filha] ? antesDeApagar(filha, `SELECT [id] FROM [${filha}] WHERE ${onde}`, [...visto, tab]) : [];
+    return falta ? [...netas, `DELETE FROM [${filha}] WHERE ${onde}`] : netas;
+  });
+}
+
 function apagar(ns: No[], c: Ctx): string {
   if (pal(ns[1]) !== "from" || ns[2]?.t !== "id") throw new ErroTraducao("delete");
   const tab = semEsquema(ns[2].v);
@@ -745,7 +897,10 @@ function apagar(ns: No[], c: Ctx): string {
   let out = `DELETE FROM ${nome(alias || tab)}${saida(s.returning, [tab, alias], "deleted", c)}`;
   if (alias || s.using) out += ` FROM ${nome(tab)}${alias ? ` AS ${nome(alias)}` : ""}${s.using ? `, ${origem(s.using, c)}` : ""}`;
   if (s.where) out += ` WHERE ${condicao(s.where, c)}`;
-  return out;
+  const antes = META.dependentes[tab] ? antesDeApagar(tab, `SELECT [id] FROM ${nome(tab)}${alias ? ` AS ${nome(alias)}` : ""}${s.where ? ` WHERE ${condicao(s.where, c)}` : ""}`) : [];
+  if (!antes.length) return out;
+  if (s.using) throw new ErroTraducao(`delete … using em ${tab}, que tem dependentes`);
+  return `SET XACT_ABORT ON; BEGIN TRANSACTION; ${[...antes, out].join("; ")}; COMMIT;`;
 }
 
 const feitas = new Map<string, string>();
@@ -755,7 +910,10 @@ export function traduzir(sql: string): string {
   const ja = feitas.get(sql);
   if (ja !== undefined) return ja;
   const ns = ler(sql).filter((n) => !eOp(n, ";"));
-  const r = consulta(ns, { dentro: false });
+  // Fila por nome até ao fim da transação
+  const fila = texto(ns).match(/^select pg_advisory_xact_lock \(hashtext \(\$(\d+)\)\)$/);
+  const r = fila ? `DECLARE @r int; EXEC @r = sp_getapplock @Resource = @p${fila[1]}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000; `
+    + "IF @r < 0 THROW 50001, 'Outro pedido igual ainda está a decorrer. Tente de novo.', 1;" : consulta(ns, { dentro: false, est: { json: new Set() } });
   if (feitas.size > 2000) feitas.clear();
   feitas.set(sql, r);
   return r;

@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { sql } from "@/lib/db";
 import { arred2, numeroFatura, type Contabilidade, type ContratoXls, type FaturaLida, type LinhaAuto, type LinhaContratoXls, type TipoAuto, dataEnvio } from "@/lib/financeiro";
 import { ErroApp } from "./erros";
@@ -58,7 +59,7 @@ export const apagarAutoBD = (id: string) => sql`delete from autos where id = ${i
 /** Aprovado por obra e o que falta face ao valor adjudicado. */
 export const faturadoPorObra = () => sql<{ id: string; codigo: string; nome: string; adjudicado: number | null; enviado: number; aprovado: number }[]>`
   select o.id, o.codigo, o.nome, ${valorComTM()}::float8 as adjudicado, sum(a.valor_enviado)::float8 as enviado, coalesce(sum(a.valor_aprovado), 0)::float8 as aprovado
-    from obras o join autos a on a.obra_id = o.id group by o.id order by o.codigo desc`;
+    from obras o join autos a on a.obra_id = o.id group by o.id, o.codigo, o.nome, o.valor_adjudicado order by o.codigo desc`;
 
 // ---------- Contrato e quantidades ----------
 
@@ -79,7 +80,7 @@ export const linhasAuto = (a: Pick<Auto, "id" | "obra_id" | "tipo" | "numero">) 
          coalesce(sum(x.quantidade) filter (where n.numero < ${a.numero}), 0)::float8 as anterior,
          coalesce(sum(x.quantidade) filter (where n.id = ${a.id}), 0)::float8 as atual
     from contrato_linhas l left join auto_linhas x on x.linha_id = l.id left join autos n on n.id = x.auto_id
-   where l.obra_id = ${a.obra_id} and l.tipo = ${a.tipo} group by l.id order by l.ordem`;
+   where l.obra_id = ${a.obra_id} and l.tipo = ${a.tipo} group by l.id, l.artigo, l.descricao, l.unidade, l.quantidade, l.preco_unit, l.ordem order by l.ordem`;
 
 const recalcular = (tx: Tx, autoId: string) => tx`
   update autos set valor_enviado = greatest(0, coalesce((select round(sum(x.quantidade * l.preco_unit), 2) from auto_linhas x join contrato_linhas l on l.id = x.linha_id where x.auto_id = autos.id), 0))
@@ -116,8 +117,10 @@ export async function importarContratoBD(obraId: string, contratos: Partial<Reco
       await tx`delete from contrato_linhas where obra_id = ${obraId} and tipo = ${tipo}`;
       const ids: string[] = [];
       for (let i = 0; i < c.linhas.length; i += 500) {
-        const r = await tx<{ id: string }[]>`insert into contrato_linhas ${tx(c.linhas.slice(i, i + 500).map((l, k) => ({ ...l, obra_id: obraId, tipo, ordem: (i + k + 1) * 10 })))} returning id`;
-        ids.push(...r.map((x) => x.id));
+        // Os ids fazem-se aqui: a ordem do "returning" não é garantida no SQL Server
+        const rows = c.linhas.slice(i, i + 500).map((l, k) => ({ id: randomUUID(), ...l, obra_id: obraId, tipo, ordem: (i + k + 1) * 10 }));
+        await tx`insert into contrato_linhas ${tx(rows)}`;
+        ids.push(...rows.map((x) => x.id));
       }
       const autos: { numero: number; valor: number }[] = [];
       const ultimo = Math.max(0, ...c.autos.map((a) => a.numero));
@@ -260,11 +263,12 @@ const docsCompra = () => sql`
            select coalesce(sum(round(l.total_liquido * greatest(0, 1 - q.faturada / l.quantidade), 2)), 0) from documentos_linhas l
              cross join lateral (
                select coalesce(sum(case when cd.natureza = 'fatura' then g.quantidade
-                                        else least(g.quantidade, (select coalesce(sum(g2.quantidade), 0) from documentos_linhas_ligacoes g2 join documentos_linhas l2 on l2.id = g2.linha_destino_id
-                                               join documentos d2 on d2.id = l2.documento_id join conf_documentos c2 on c2.id = d2.tipo_documento_id
-                                              where g2.linha_origem_id = ld.id and c2.natureza = 'fatura' and d2.estado <> 'anulado')) end), 0) as faturada
+                                        else least(g.quantidade, gf.faturada) end), 0) as faturada
                  from documentos_linhas_ligacoes g join documentos_linhas ld on ld.id = g.linha_destino_id join documentos dd on dd.id = ld.documento_id
                  join conf_documentos cd on cd.id = dd.tipo_documento_id
+                cross join lateral (select coalesce(sum(g2.quantidade), 0) as faturada from documentos_linhas_ligacoes g2 join documentos_linhas l2 on l2.id = g2.linha_destino_id
+                                      join documentos d2 on d2.id = l2.documento_id join conf_documentos c2 on c2.id = d2.tipo_documento_id
+                                     where g2.linha_origem_id = ld.id and c2.natureza = 'fatura' and d2.estado <> 'anulado') gf
                 where g.linha_origem_id = l.id and dd.estado <> 'anulado' and cd.natureza in ('guia', 'fatura')) q
             where l.documento_id = d.id) else 0 end as por_faturar
     from documentos d join conf_documentos c on c.id = d.tipo_documento_id join documentos_totais t on t.documento_id = d.id
@@ -277,7 +281,7 @@ const daObra = (id?: string) => (id ? sql`and obra_id = ${id}` : sql``);
 export type LinhaCompras = { obra_id: string; obra: string; obra_nome: string; periodo: string | null; encomendas: number; faturas: number; secos: number };
 /** Por obra e mês (ou ano, sem ano escolhido). O seco conta na data da adjudicação do mapa; sem ela, o período vem a null. */
 export const comprasPorPeriodo = (p: Periodo, obraId?: string) => sql<LinhaCompras[]>`
-  select o.id as obra_id, o.codigo as obra, o.nome as obra_nome, to_char(x.data, ${p.ano ? "YYYY-MM" : "YYYY"}) as periodo,
+  select o.id as obra_id, o.codigo as obra, o.nome as obra_nome, to_char(x.data, ${p.ano ? sql`'YYYY-MM'` : sql`'YYYY'`}) as periodo,
          sum(x.en)::float8 as encomendas, sum(x.fc)::float8 as faturas, sum(x.se)::float8 as secos
     from (
       select obra_id, data, case when natureza = 'encomenda' then valor else 0 end as en, case when natureza = 'fatura' then valor else 0 end as fc, 0::numeric as se from (${docsCompra()}) d
@@ -285,7 +289,7 @@ export const comprasPorPeriodo = (p: Periodo, obraId?: string) => sql<LinhaCompr
       union all select h.obra_id, h.data, 0, 0, coalesce(h.seco, 0) from compras_historico h where not h.anulado
     ) x join obras o on o.id = x.obra_id
    where (x.en <> 0 or x.fc <> 0 or x.se <> 0) ${noPeriodo(p)} ${daObra(obraId)}
-   group by o.id, 4 order by o.codigo desc`;
+   group by o.id, o.codigo, o.nome, 4 order by o.codigo desc`;
 
 export type DocCompra = { id: string; tipo: string; serie: string; numero: number; natureza: string; data: string; obra: string; fornecedor: string | null; valor: number; por_faturar: number };
 export const listarDocsCompra = (p: Periodo, obraId?: string) => sql<DocCompra[]>`
@@ -304,7 +308,7 @@ export const carteira = (ano: number, obraId?: string) => sql<LinhaCarteira[]>`
       union all select obra_id, mes, 0, coalesce(valor_aprovado, valor_enviado) from autos
     ) x left join obras o on o.id = x.obra_id left join empresas e on e.id = o.cliente_id left join colaboradores c on c.id = o.diretor_obra_id
    where extract(year from x.data) = ${ano} ${obraId ? sql`and x.obra_id = ${obraId}` : sql``}
-   group by o.id, e.nome, c.nome, 6 order by o.codigo desc nulls first`;
+   group by o.id, o.codigo, o.nome, e.nome, c.nome, 6 order by o.codigo desc nulls first`;
 export const faturadoNoAno = async (ano: number, obraId?: string) =>
   (await sql<{ v: number }[]>`select coalesce(sum(total_liquido), 0)::float8 as v from faturas_venda where not anulada and extract(year from data) = ${ano} ${daObra(obraId)}`)[0].v;
 
@@ -318,10 +322,10 @@ const comValores = () => sql`(x.en <> 0 or x.fc <> 0 or x.au <> 0 or x.fv <> 0)`
 
 export const analisePorObra = (p: Periodo, obraId?: string) => sql<(ValoresAnalise & { obra_id: string | null; obra: string | null; obra_nome: string | null })[]>`
   select o.id as obra_id, o.codigo as obra, o.nome as obra_nome, ${somasAnalise()} from (${movimentosAnalise()}) x left join obras o on o.id = x.obra_id
-   where ${comValores()} ${noPeriodo(p)} ${obraId ? sql`and x.obra_id = ${obraId}` : sql``} group by o.id order by o.codigo desc nulls first`;
+   where ${comValores()} ${noPeriodo(p)} ${obraId ? sql`and x.obra_id = ${obraId}` : sql``} group by o.id, o.codigo, o.nome order by o.codigo desc nulls first`;
 /** Um período por linha: os meses do ano ou, sem ano, os anos. */
 export const analisePorPeriodo = (ano: number | null, obraId?: string) => sql<(ValoresAnalise & { periodo: string })[]>`
-  select to_char(x.data, ${ano ? "YYYY-MM" : "YYYY"}) as periodo, ${somasAnalise()} from (${movimentosAnalise()}) x
+  select to_char(x.data, ${ano ? sql`'YYYY-MM'` : sql`'YYYY'`}) as periodo, ${somasAnalise()} from (${movimentosAnalise()}) x
    where ${comValores()} ${noPeriodo({ ano, mes: null })} ${obraId ? sql`and x.obra_id = ${obraId}` : sql``} group by 1 order by 1`;
 
 /** Estrutura e faturação acumuladas desde o início até ao fim do período, só até ao último mês com estrutura importada. */

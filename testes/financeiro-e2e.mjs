@@ -3,23 +3,22 @@
 // Uso: testes/correr.sh financeiro
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import postgres from "postgres";
+import { abrirBD, urlBD } from "./bd.mjs";
 import escrever from "write-excel-file/node";
 
 const require = createRequire(import.meta.url);
 let pw;
 try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["root", "-g"]).toString().trim() + "/playwright"); }
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const BD = process.env.BD ?? "h2p360_teste";
 const SHOTS = process.env.SHOTS;
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: BD });
+const db = await abrirBD();
 let falhas = 0;
 async function teste(nome, fn) {
   try { const n = await fn(); console.log("✓", nome, n ? `(${n})` : ""); } catch (e) { falhas++; console.log("✗", nome, "→", e.message.split("\n")[0], (e.stack.match(/financeiro-e2e.mjs:\d+/g) || []).join(",")); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:${process.env.PGPORT ?? 5433}/${BD}`, APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: urlBD, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 const browser = await pw.chromium.launch();
