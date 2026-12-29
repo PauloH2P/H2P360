@@ -133,6 +133,8 @@ for (const bloco of blocos) {
       .replace(/@db\.Uuid\b/, "@db.UniqueIdentifier")
       .replace(/@db\.Timestamptz\(\d\)/, "@db.DateTime2")
       .replace(/@db\.Timestamp\(\d\)/, "@db.DateTime2")
+      // numeric sem casas definidas: no SQL Server seria decimal(18, 0) e arredondava tudo
+      .replace(/@db\.Decimal(?!\()/, "@db.Decimal(18, 6)")
       .replace('@default(dbgenerated("gen_random_uuid()"))', '@default(dbgenerated("newid()"))')
       // CURRENT_TIMESTAMP (o que o Prisma usa para now()) é a hora local do servidor; as datas da app são todas em UTC
       .replace('@default(dbgenerated("CURRENT_DATE"))', '@default(dbgenerated("CAST(sysutcdatetime() AS date)"))')
@@ -248,7 +250,7 @@ function escreverEsquema(txt) {
       if (/\/\/ .*JSON/.test(resto)) json.add(col);
       const t = /UniqueIdentifier/.test(resto) ? "uuid" : /@db\.Date\b(?!Time)/.test(resto) ? "data"
         : tipo === "DateTime" ? "instante" : tipo === "Boolean" ? "bit" : tipo === "String" ? "texto" : "numero";
-      if (tipos[col] && tipos[col] !== t) conflito.add(col);
+      if (col !== "id" && tipos[col] && tipos[col] !== t) conflito.add(col);
       tipos[col] = t;
     }
     unicos[m[1]] = chaves;
@@ -258,7 +260,17 @@ function escreverEsquema(txt) {
     if (m) unicos[m[1]].push(m[2].split(",").map((c) => c.trim().replace(/[[\]]/g, "")));
   }
   for (const c of conflito) delete tipos[c];
-  writeFileSync("src/lib/bd/esquema.json", JSON.stringify({ tipos, nulaveis: [...nulaveis].sort(), json: [...json].sort(), unicos, atualizado }, null, 1) + "\n");
+  // "id" é uuid em quase todas as tabelas e número nos registos; tratado como uuid sai sempre em minúsculas, que serve aos dois
+  tipos.id = "uuid";
+  // Por tabela: [dependente, coluna, "c" apaga ou "n" põe a vazio, 1 se o SQL Server não o faz sozinho]
+  const dependentes = {};
+  for (const l of (process.env.APAGAR ?? "").split("\n").filter(Boolean)) {
+    const [filha, col, pai, acao] = l.split(" ");
+    const bloco = txt.match(new RegExp(`^model ${filha} \\{[\\s\\S]*?^\\}`, "m"))[0];
+    const rel = bloco.split("\n").find((x) => x.includes(`fields: [${col}]`)) ?? "";
+    (dependentes[pai] ??= []).push([filha, col, acao, /onDelete: Cascade/.test(rel) ? 0 : 1]);
+  }
+  writeFileSync("src/lib/bd/esquema.json", JSON.stringify({ tipos, nulaveis: [...nulaveis].sort(), json: [...json].sort(), unicos, atualizado, dependentes }, null, 1) + "\n");
 }
 
 // Pede ao Prisma para validar e, enquanto houver "multiple paths", tira a cascata das linhas indicadas.

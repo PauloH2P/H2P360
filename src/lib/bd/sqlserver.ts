@@ -3,7 +3,7 @@ import type postgres from "postgres";
 import type mssql from "mssql";
 import esquema from "./esquema.json";
 import { Ajuda, Cru, Json, montar, type Partes } from "./montar";
-import { traduzir } from "./traduzir";
+import { MARCA_JSON, traduzir } from "./traduzir";
 
 /**
  * Ligação ao SQL Server com a mesma forma de usar da biblioteca "postgres" (sql`...`, sql.begin, sql(objeto)…).
@@ -72,11 +72,16 @@ function lerLinhas(r: mssql.IResult<Record<string, unknown>>, tipos: typeof mssq
     if (t === tipos.UniqueIdentifier) conv.push([nome, (v: string) => v.toLowerCase()]);
     else if (t === tipos.Date) conv.push([nome, (v: Date) => v.toISOString().slice(0, 10)]);
     else if (t === tipos.DateTime2 || t === tipos.DateTime || t === tipos.SmallDateTime) conv.push([nome, (v: Date) => v.toISOString()]);
-    else if (COLUNAS_JSON.has(nome)) conv.push([nome, (v: unknown) => (typeof v === "string" && /^\s*[[{"]/.test(v) ? JSON.parse(v) : v)]);
+    else if (nome.startsWith(MARCA_JSON) || COLUNAS_JSON.has(nome)) conv.push([nome, (v: unknown) => (typeof v === "string" && /^\s*[[{"]/.test(v) ? JSON.parse(v) : v)]);
   }
+  const marcadas = Object.keys(cols).filter((n) => n.startsWith(MARCA_JSON));
   return linhas.map((l) => {
     const o: Record<string, unknown> = { ...l };
     for (const [nome, f] of conv) if (o[nome] !== null) o[nome] = f(o[nome] as never);
+    for (const nome of marcadas) {
+      o[nome.slice(MARCA_JSON.length)] = o[nome];
+      delete o[nome];
+    }
     return o;
   });
 }

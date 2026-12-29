@@ -42,6 +42,7 @@ try {
   for (const t of TABELAS) await pedido().batch(`ALTER TABLE ${nome(t)} NOCHECK CONSTRAINT ALL; ALTER TABLE ${nome(t)} DISABLE TRIGGER ALL;`);
 
   const contagens = {};
+  const somas = {}; // total de cada coluna com casas decimais: apanha valores arredondados na cópia
   await pg.begin("isolation level repeatable read read only", async (o) => {
     for (const t of TABELAS) {
       const cs = cols.filter((c) => c.tabela === t);
@@ -61,6 +62,10 @@ try {
       });
       const linhas = await o.unsafe(`select ${sel.join(", ")} from public."${t}"`);
       contagens[t] = linhas.length;
+      for (const c of usar.filter((c) => tipo(c) === "numeric")) {
+        const [{ s: v }] = await o`select coalesce(sum(${o(c.coluna)}), 0)::numeric(28, 6)::text as s from ${o(t)}`;
+        (somas[t] ??= {})[c.coluna] = v;
+      }
       const ident = usar.some((c) => c.ident);
       const lista = usar.map((c) => nome(c.coluna)).join(", ");
       for (let i = 0; i < linhas.length; i += 500) {
@@ -80,11 +85,15 @@ try {
   for (const t of TABELAS) {
     const { n } = (await pedido().query(`SELECT COUNT(*) AS n FROM ${nome(t)}`)).recordset[0];
     if (n !== contagens[t]) throw new Error(`${t}: ${contagens[t]} linhas na origem e ${n} no destino`);
+    for (const [c, v] of Object.entries(somas[t] ?? {})) {
+      const { s: la } = (await pedido().query(`SELECT CAST(CAST(COALESCE(SUM(${nome(c)}), 0) AS decimal(28, 6)) AS varchar(40)) AS s FROM ${nome(t)}`)).recordset[0];
+      if (la !== v) throw new Error(`${t}.${c}: soma ${v} na origem e ${la} no destino`);
+    }
     total += n;
     if (n) console.log(`ok  ${t}: ${n}`);
   }
   await tx.commit();
-  console.log(`Copiadas ${total} linhas de ${TABELAS.length} tabelas; as contagens coincidem.`);
+  console.log(`Copiadas ${total} linhas de ${TABELAS.length} tabelas; as contagens e as somas dos valores coincidem.`);
 } catch (e) {
   falhou = true;
   await tx.rollback().catch(() => {});

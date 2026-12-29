@@ -26,6 +26,10 @@ cd "$DIR"
   echo "-- GERADO por scripts/sqlserver/gerar-schema-prisma.sh. Não editar à mão."
   echo "-- Índices únicos filtrados: no SQL Server um UNIQUE normal só aceita um NULL."
   echo "SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;"
+  # O que o Postgres faz sozinho ao apagar uma linha (c = apaga as dependentes, n = põe a vazio)
+  APAGAR=$(psql -d "$BD" -Atc "select conrelid::regclass::text || ' ' || a.attname::text || ' ' || confrelid::regclass::text || ' ' || confdeltype::text
+    from pg_constraint join pg_attribute a on a.attrelid = conrelid and a.attnum = conkey[1]
+    where contype = 'f' and connamespace = 'public'::regnamespace and confdeltype in ('c', 'n') and cardinality(conkey) = 1 order by 1") \
   node scripts/sqlserver/gerar-schema-prisma.mjs "$TMP/schema.prisma" prisma/schema.prisma
 } > prisma/sqlserver-indices.sql
 npx prisma format >/dev/null

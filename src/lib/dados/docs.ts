@@ -627,7 +627,7 @@ export function custosPorObra(obraId?: string) {
       left join conf_documentos c on c.id = d.tipo_documento_id
       left join documentos_totais t on t.documento_id = d.id
      where ${obraId ? sql`o.id = ${obraId}` : sql`o.estado <> 'fechada'`}
-     group by o.id
+     group by o.id, o.codigo, o.nome, o.estado, o.valor_adjudicado, o.margem_prevista_pct
      order by o.codigo`;
 }
 

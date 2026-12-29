@@ -54,3 +54,24 @@ test("ligação no formato do Prisma, com caracteres especiais na password", () 
   expect(lerLigacao("sqlserver://srv:1444;database=X;user=u;password={a;b=c}}d};encrypt=true;trustServerCertificate=true"))
     .toMatchObject({ server: "srv", port: 1444, database: "X", user: "u", password: "a;b=c}d", options: { encrypt: true, trustServerCertificate: true } });
 });
+
+describe("listas, JSON e apagar", () => {
+  test("distinct on fica com a primeira linha de cada grupo", () => {
+    expect(traduzir("select distinct on (a.x) a.x, a.y from t a order by a.x, a.z desc")).toMatch(/ROW_NUMBER\(\) OVER \(PARTITION BY \[a\]\.\[x\] ORDER BY .*DESC\).*WHERE \[__n\] = 1$/);
+    expect(() => traduzir("select distinct on (a.x) a.x from t a order by a.y")).toThrow(ErroTraducao);
+  });
+  test("lista vazia do Postgres passa a []", () => {
+    const s = traduzir("select coalesce((select array_agg(f.nome order by f.nome) from t f), '{}') as nomes");
+    expect(s).toContain("'[]'");
+    expect(s).toContain("AS [json:nomes]");
+  });
+  test("apagar uma linha de documento apaga primeiro as ligações, na mesma transação", () => {
+    const s = traduzir("delete from documentos_linhas where id = $1");
+    expect(s).toMatch(/^SET XACT_ABORT ON; BEGIN TRANSACTION; DELETE FROM \[documentos_linhas_ligacoes\].*DELETE FROM \[documentos_linhas\] WHERE \[id\] = @p1; COMMIT;$/);
+  });
+  test("apagar um mapa chega aos preços das propostas", () => {
+    const s = traduzir("delete from mapas where id = $1");
+    expect(s.indexOf("DELETE FROM [proposta_precos]")).toBeGreaterThan(0);
+    expect(s.indexOf("DELETE FROM [proposta_precos]")).toBeLessThan(s.indexOf("DELETE FROM [mapas]"));
+  });
+});
