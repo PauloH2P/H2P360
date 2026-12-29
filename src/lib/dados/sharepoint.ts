@@ -64,17 +64,28 @@ async function pedir(url: string, init: RequestInit = {}, espera = 15_000): Prom
   }
 }
 
+const ALTERADO = "O ficheiro foi alterado no SharePoint enquanto a app trabalhava. Não o substituí: tente outra vez.";
+/** Endereço temporário do nosso SharePoint (ou do simulado, nos testes). Leva a própria autorização e nunca o token. */
+function enderecoTemporario(url: string): string | null {
+  const teste = env().M365_URL_TESTE;
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const nosso = u.protocol === "https:" && u.hostname.toLowerCase() === HOST && !u.port && !u.username;
+  return nosso || (teste && u.origin === new URL(teste).origin) ? u.toString() : null;
+}
+
 /** Pedido à Graph. Um 404 devolve null; os outros erros passam a mensagem para o utilizador. */
-async function graph(caminho: string, corpo?: unknown, ficheiro?: { dados: Buffer; mime: string }, metodo?: "PATCH"): Promise<Response | null> {
+async function graph(caminho: string, corpo?: unknown, ficheiro?: { dados: Buffer; mime: string }, metodo?: "PATCH", seEtag?: string): Promise<Response | null> {
   const url = caminho.startsWith("https://") || caminho.startsWith("http://") ? caminho : `${env().M365_URL_TESTE ?? "https://graph.microsoft.com"}/v1.0${caminho}`;
   const r = await pedir(url, {
     method: metodo ?? (ficheiro ? "PUT" : corpo ? "POST" : "GET"),
-    headers: { authorization: `Bearer ${await obterToken()}`, ...(ficheiro ? { "content-type": ficheiro.mime } : corpo ? { "content-type": "application/json" } : {}) },
+    headers: { authorization: `Bearer ${await obterToken()}`, ...(seEtag && { "if-match": seEtag }), ...(ficheiro ? { "content-type": ficheiro.mime } : corpo ? { "content-type": "application/json" } : {}) },
     body: ficheiro ? new Uint8Array(ficheiro.dados) : corpo ? JSON.stringify(corpo) : undefined,
   }, ficheiro ? 60_000 : undefined);
   if (r.ok) return r;
   if (r.status === 404) return null;
   console.error("[sharepoint] Graph:", r.status, ((await r.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code);
+  if (r.status === 412) throw new ErroApp(ALTERADO);
   if (r.status === 423) throw new ErroApp("O ficheiro está aberto por outra pessoa no SharePoint. Peça para o fechar e tente outra vez.");
   if (r.status === 401 || r.status === 403) throw new ErroApp("A app não tem autorização para escrever no site GESTAO.");
   if (r.status === 429 || r.status === 503) throw new ErroApp("O SharePoint está ocupado. Tente daqui a um minuto.");
@@ -207,15 +218,48 @@ export async function abrirEnvio(caminho: string): Promise<string> {
 
 /** Passa uma parte ao SharePoint. O endereço vem do browser, por isso só se aceita o do nosso SharePoint; não leva o token. */
 export async function enviarParte(url: string, intervalo: string, dados: ArrayBuffer): Promise<void> {
-  const teste = env().M365_URL_TESTE;
-  let u: URL;
-  try { u = new URL(url); } catch { throw new ErroApp("Envio inválido."); }
-  const nosso = u.protocol === "https:" && u.hostname.toLowerCase() === HOST && !u.port && !u.username;
-  if (!nosso && !(teste && u.origin === new URL(teste).origin)) throw new ErroApp("Envio inválido.");
-  const r = await pedir(u.toString(), { method: "PUT", headers: { "content-range": intervalo }, body: dados }, 60_000);
+  const u = enderecoTemporario(url);
+  if (!u) throw new ErroApp("Envio inválido.");
+  const r = await pedir(u, { method: "PUT", headers: { "content-range": intervalo }, body: dados }, 60_000);
   if (r.ok) return;
   console.error("[sharepoint] envio por partes:", r.status);
   throw new ErroApp("O SharePoint interrompeu o envio do ficheiro.");
+}
+
+export type FicheiroSp = { id: string; nome: string; bytes: number; etag: string; link: string };
+/** Ficheiros de uma pasta. Quem chama confirma antes que a pessoa pode ver o registo. */
+export async function ficheirosDaPasta(caminho: string): Promise<FicheiroSp[]> {
+  const l: FicheiroSp[] = [];
+  let url: string | undefined = `${enderecoDe(await biblioteca(), caminho)}:/children?$select=id,name,size,eTag,webUrl,folder&$top=500`;
+  while (url) {
+    const p: { value: (Item & { size?: number; eTag?: string })[]; "@odata.nextLink"?: string } | null = await json(await graph(url));
+    if (!p) throw new ErroApp(`A pasta «${caminho.split("/").pop()}» não existe na pasta do orçamento.`);
+    l.push(...p.value.filter((i) => !i.folder).map((i) => ({ id: i.id, nome: i.name, bytes: i.size ?? 0, etag: i.eTag ?? "", link: i.webUrl })));
+    url = p["@odata.nextLink"];
+  }
+  return l;
+}
+
+export async function lerFicheiroSp(f: FicheiroSp, maxBytes: number): Promise<Uint8Array> {
+  if (f.bytes > maxBytes) throw new ErroApp(`«${f.nome}» é demasiado grande para a app o ler.`);
+  const i = await json<Record<string, string>>(await graph(`/drives/${await biblioteca()}/items/${encodeURIComponent(f.id)}`));
+  const url = enderecoTemporario(i?.["@microsoft.graph.downloadUrl"] ?? "");
+  if (!url) throw new ErroApp(`Não consegui abrir «${f.nome}» no SharePoint.`);
+  const r = await pedir(url, {}, 60_000);
+  if (!r.ok) throw new ErroApp(`Não consegui abrir «${f.nome}» no SharePoint.`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+/** Guarda uma versão nova de um ficheiro, só se ninguém lhe mexeu desde que foi lido. A anterior fica no histórico do SharePoint. */
+export async function substituirFicheiro(f: FicheiroSp, dados: Uint8Array): Promise<void> {
+  const r = await json<{ uploadUrl?: string }>(await graph(`/drives/${await biblioteca()}/items/${encodeURIComponent(f.id)}/createUploadSession`,
+    { item: { "@microsoft.graph.conflictBehavior": "replace" } }, undefined, undefined, f.etag || undefined));
+  const url = enderecoTemporario(r?.uploadUrl ?? "");
+  if (!url) throw new ErroApp("O SharePoint não aceitou o ficheiro.");
+  const x = await pedir(url, { method: "PUT", headers: { "content-range": `bytes 0-${dados.length - 1}/${dados.length}` }, body: new Uint8Array(dados) }, 60_000);
+  if (x.ok) return;
+  console.error("[sharepoint] substituir ficheiro:", x.status);
+  throw new ErroApp(x.status === 412 || x.status === 409 ? ALTERADO : x.status === 423 ? "O Excel de 02_Processo está aberto por alguém. Peça para o fechar e tente outra vez." : "O SharePoint não guardou o Excel.");
 }
 
 // ---------- Documentos de obras, empresas e trabalhadores ----------
