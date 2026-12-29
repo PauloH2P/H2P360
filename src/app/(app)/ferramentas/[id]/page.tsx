@@ -37,6 +37,7 @@ export default async function FerramentaPage({ params }: PageProps<"/ferramentas
         <p className="text-muted">
           {f.colaborador ? <>Com <strong>{f.colaborador.nome}</strong> desde {dataPt(f.atribuida_em)}</> : "Em armazém"}
         </p>
+        <Link href={`/etiquetas/ferramentas?id=${f.id}`} className="text-sm text-brand-ink hover:underline">Etiqueta QR code</Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">

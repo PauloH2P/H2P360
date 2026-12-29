@@ -3,6 +3,7 @@ import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { listarCategorias, listarFerramentas } from "@/lib/dados/ferramentas";
+import { linkDoMenu } from "@/lib/dados/pastas";
 import { ESTADOS, dataPt } from "@/lib/tipos";
 import { FormMovimento } from "@/components/FormMovimento";
 
@@ -11,7 +12,7 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
   const todas = podeTodos(s, "equipamentos", "ver");
   const podeMoverTodas = podeTodos(s, "equipamentos", "editar");
   const podeMoverMinhas = pode(s, "equipamentos", "editar", s.colaborador.id);
-  const verColaborador = podeTodos(s, "utilizadores", "ver");
+  const verColaborador = podeTodos(s, "trabalhadores", "ver");
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const categoria = typeof sp.categoria === "string" ? sp.categoria.slice(0, 100) : "";
@@ -31,7 +32,10 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
   if (!todas) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold">As minhas ferramentas</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">As minhas ferramentas</h1>
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+        </div>
         <p className="text-sm text-muted">
           Tem {lista.length} {lista.length === 1 ? "ferramenta" : "ferramentas"} consigo.
           {podeMoverMinhas && " Para passar uma ferramenta a um colega ou devolvê-la ao armazém, escolha o destino e carregue em Transferir."}
@@ -55,12 +59,18 @@ export default async function FerramentasPage({ searchParams }: PageProps<"/ferr
     );
   }
 
+  const pasta = await linkDoMenu("pasta_ferramentas");
   const emArmazem = lista.filter((f) => !f.colaborador).length;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Ferramentas</h1>
-        {podeTodos(s, "equipamentos", "criar") && <Link href="/ferramentas/nova" className="btn">+ Nova ferramenta</Link>}
+        <div className="flex flex-wrap gap-2">
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+          {pasta && <a href={pasta} target="_blank" rel="noopener noreferrer" className="btn-sec">Pasta no SharePoint</a>}
+          <Link href="/etiquetas/ferramentas" className="btn-sec">Etiquetas QR</Link>
+          {podeTodos(s, "equipamentos", "criar") && <Link href="/ferramentas/nova" className="btn">+ Nova ferramenta</Link>}
+        </div>
       </div>
 
       <form className="cartao grid gap-3 sm:grid-cols-4">

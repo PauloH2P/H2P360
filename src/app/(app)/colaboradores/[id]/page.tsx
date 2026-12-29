@@ -6,7 +6,9 @@ import { empresasDeTrabalhadores } from "@/lib/dados/empresas";
 import { obrasDoTrabalhador } from "@/lib/dados/obras";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA } from "@/lib/obras";
-import { FormDocumento } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { listaColaboradores, obterColaborador } from "@/lib/dados/colaboradores";
 import { ferramentasDoColaborador } from "@/lib/dados/ferramentas";
@@ -15,17 +17,18 @@ import { dataPt } from "@/lib/tipos";
 import { FormColaborador } from "@/components/FormColaborador";
 import { FormMovimento } from "@/components/FormMovimento";
 
-/** Ficha do trabalhador. Quem gere utilizadores vê todos; quem vê empresas vê os dos subempreiteiros. */
+/** Ficha do trabalhador. Quem tem a página Trabalhadores vê todos; quem vê empresas vê os dos subempreiteiros. */
 export default async function ColaboradorPage({ params }: PageProps<"/colaboradores/[id]">) {
   const { id } = await params;
   const s0 = await getSessao();
   // Sem nenhuma das duas permissões: regista o acesso negado e volta ao início.
-  const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("utilizadores", "ver");
+  const s = podeTodos(s0, "empresas", "ver") ? s0 : await exigir("trabalhadores", "ver");
   const c = await obterColaborador(id);
-  const verTodos = podeTodos(s, "utilizadores", "ver");
+  const verTodos = podeTodos(s, "trabalhadores", "ver");
   if (!c || !(verTodos || (!c.empresa_propria && podeTodos(s, "empresas", "ver")))) notFound();
+  // Perfil, email de login e IBAN: só com Utilizadores > gerir.
   const gerir = podeTodos(s, "utilizadores", "gerir");
-  const editar = gerir || (!c.empresa_propria && podeTodos(s, "empresas", "editar"));
+  const editar = podeTodos(s, "trabalhadores", "gerir") || (!c.empresa_propria && podeTodos(s, "empresas", "editar"));
   const moverFerramentas = podeTodos(s, "equipamentos", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const [ferramentas, colaboradores, viaturas, obras, docs, emFalta, tipos, empresas] = await Promise.all([
@@ -33,7 +36,9 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
     documentosDe("trabalhador", id), obrigatoriosEmFalta("trabalhador", id), docsQas ? tiposDocumento() : [],
     editar ? empresasDeTrabalhadores() : [],
   ]);
-  const voltar = verTodos ? ["/colaboradores", "Trabalhadores"] : [`/empresas/${c.empresa_id}`, c.empresa];
+  const voltar = podeTodos(s, "empresas", "ver") ? [`/empresas/${c.empresa_id}`, c.empresa] : ["/colaboradores", "Trabalhadores"];
+
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -43,10 +48,17 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         <p className="text-muted">
           {c.empresa_propria ? "H2P" : <Link href={`/empresas/${c.empresa_id}`} className="hover:underline">{c.empresa}</Link>}
           {c.categoria && <> · {c.categoria}</>}{!c.ativo && " · inativo"}
+          {guardaFicheiros && <> · <a href={`/pasta/trabalhadores/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
+        </p>
+        <p className="text-sm text-muted">
+          NIF {c.nif ?? "—"} · NISS {c.niss ?? "—"}
+          {c.cc_numero && <> · CC {c.cc_numero}{c.cc_validade && ` (até ${dataPt(c.cc_validade)})`}</>}
+          {c.tr_numero && <> · Título de residência {c.tr_numero}{c.tr_validade && ` (até ${dataPt(c.tr_validade)})`}</>}
+          {c.data_saida && <> · saída {dataPt(c.data_saida)}</>}
         </p>
       </div>
 
-      <div className="cartao space-y-2">
+      <div id="obras" className="cartao scroll-mt-4 space-y-2">
         <h2 className="font-semibold">Obras ({obras.length})</h2>
         {obras.length === 0 ? <p className="text-sm text-muted">Não está atribuído a nenhuma obra. Atribua-o na ficha da obra.</p> : (
           <ul className="space-y-1 text-sm">
@@ -95,7 +107,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
         )}
       </div>
 
-      <div className="cartao space-y-3">
+      <div id="documentos" className="cartao scroll-mt-4 space-y-3">
         <h2 className="font-semibold">Documentos</h2>
         {emFalta.length > 0 && (
           <p className="rounded-md bg-warning-tint px-3 py-2 text-sm text-warning">
@@ -103,12 +115,13 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           </p>
         )}
         <TabelaDocumentos docs={docs} apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "trabalhador", id: c.id, nome: c.nome }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && <div className="cartao">
-        <h2 className="mb-3 font-semibold">Dados</h2>
-        <FormColaborador c={c} empresas={empresas} gerir={gerir} />
+        <h2 className="mb-3 font-semibold">Editar trabalhador</h2>
+        {/* O IBAN não vai para o browser de quem não o pode ver. */}
+        <FormColaborador c={gerir ? c : { ...c, iban: null }} empresas={empresas} gerir={gerir} />
       </div>}
 
       {gerir && <div className="cartao">
@@ -117,7 +130,7 @@ export default async function ColaboradorPage({ params }: PageProps<"/colaborado
           <p className="text-sm text-positive">Tem conta criada. Gerir acesso em <Link href="/utilizadores" className="underline">Utilizadores</Link>.</p>
         ) : c.email ? (
           <p className="text-sm text-muted">
-            Ainda sem conta. O colaborador pode usar “Primeiro acesso” com {c.email}, ou gere um link em{" "}
+            Ainda sem conta. Um ADMIN gera o link de acesso para {c.email} em{" "}
             <Link href="/utilizadores" className="text-brand-ink underline">Utilizadores</Link>.
           </p>
         ) : (

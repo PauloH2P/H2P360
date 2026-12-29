@@ -5,7 +5,7 @@ import { usaHttps } from "@/lib/env";
 import { nomeCookie } from "./cookie";
 import { infoPedido } from "./pedido";
 import { gerarToken, hashToken, tokenValido } from "./tokens";
-import { ePerfil, montarPermissoes, type Perfil, type Permissoes } from "@/lib/permissoes";
+import { ePerfil, montarPermissoes, permissoesAdmin, type Perfil, type Permissoes } from "@/lib/permissoes";
 
 /** Sessão dura no máximo 7 dias e termina após 48 h sem uso. */
 export const DURACAO_MAX_S = 7 * 24 * 3600;
@@ -50,13 +50,20 @@ export async function lerSessao(): Promise<DadosSessao | null> {
        and s.ultimo_uso > now() - make_interval(secs => ${INATIVIDADE_MAX_S})
        and c.ativo`;
   if (!s || !ePerfil(s.perfil)) return null;
-  const linhas = await sql<{ modulo: string; acao: string; ambito: string }[]>`
-    select modulo, acao, ambito from permissoes where perfil_codigo = ${s.perfil}`;
+  const permissoes = s.perfil === "ADMIN"
+    ? permissoesAdmin((await sql<{ id: string }[]>`select id from conf_documentos`).map((t) => t.id))
+    : montarPermissoes(await sql<{ modulo: string; acao: string; ambito: string }[]>`
+        select modulo, acao, ambito from permissoes where perfil_codigo = ${s.perfil}
+        union all
+        select 'doc:' || d.conf_documento_id, v.acao, v.ambito
+          from permissoes_documentos d
+         cross join lateral (values ('ver', d.ver), ('criar', d.criar), ('editar', d.editar), ('anular', d.anular), ('exportar', d.exportar)) v(acao, ambito)
+         where d.perfil_codigo = ${s.perfil} and d.ativo and v.ambito is not null`);
   if (s.renovar) await sql`update sessoes set ultimo_uso = now() where token_hash = ${th}`;
   return {
     tokenHash: th,
     colaborador: { id: s.id, nome: s.nome, email: s.email, perfil: s.perfil },
-    permissoes: montarPermissoes(linhas),
+    permissoes,
   };
 }
 

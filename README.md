@@ -28,6 +28,8 @@ npm run dev
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Opcional. Envio de links de password e alertas |
 | `ALERTA_EMAIL` | Opcional. Recebe alertas críticos (conta bloqueada, CSRF) |
 | `CORS_ORIGENS` | Opcional. Outras origens autorizadas em `/api` |
+| `NIFPT_API_KEY` | Opcional. Chave da API do [NIF.PT](https://www.nif.pt/api/) para preencher clientes e fornecedores a partir do NIF (só no servidor) |
+| `M365_TENANT_ID`, `M365_CLIENT_ID`, `M365_CLIENT_SECRET` | Opcional. Aplicação que cria as pastas das obras no SharePoint; ver [docs/SHAREPOINT.md](docs/SHAREPOINT.md) |
 
 ## Base de dados
 
@@ -43,10 +45,9 @@ DATABASE_URL=... APP_URL=https://... node scripts/link-password.mjs email@h2p.pt
 
 ## Acessos
 
-Só entra quem estiver registado em **Colaboradores** com email:
-
-1. O colaborador carrega em **Primeiro acesso** (ou **Esqueci-me da password**) e recebe um link por email (precisa de SMTP).
-2. O administrador, em **Utilizadores › Gerir**, gera um link de uso único (válido 24 h) e envia-o à pessoa.
+Só entra quem estiver registado em **Colaboradores** com email. A página de login não permite criar conta nem recuperar a password:
+um utilizador com perfil **ADMIN**, em **Utilizadores › Gerir**, gera um link de uso único (válido 24 h) e envia-o à pessoa,
+tanto no primeiro acesso como para redefinir a password. Com SMTP configurado, a app também envia o link por email.
 
 O administrador nunca escolhe nem vê passwords. Em **Segurança** vê entradas, falhas, bloqueios e sessões ativas.
 

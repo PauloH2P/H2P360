@@ -21,6 +21,18 @@ const esquema = z.object({
   ALERTA_EMAIL: z.email().optional(),
   /** Opcional: origens extra autorizadas a chamar /api (CORS), separadas por vírgulas. */
   CORS_ORIGENS: z.string().optional(),
+  /** Opcional: chave da API do NIF.PT para preencher clientes e fornecedores a partir do NIF. */
+  NIFPT_API_KEY: z.string().min(8).max(200).optional(),
+  /** Opcional: chave da API do Claude para ler propostas, guias e faturas largadas em Documentos. */
+  ANTHROPIC_API_KEY: z.string().min(20).max(300).optional(),
+  /** Opcional: aplicação registada no Microsoft Entra, para criar as pastas das obras no SharePoint. */
+  M365_TENANT_ID: z.string().max(200).optional(),
+  M365_CLIENT_ID: z.string().max(200).optional(),
+  M365_CLIENT_SECRET: z.string().max(500).optional(),
+  /** Só para testes: endereço que substitui os da Microsoft. */
+  M365_URL_TESTE: z.url().optional(),
+  /** Só para testes: endereço aceite além dos do TOConline. */
+  TOCONLINE_URL_TESTE: z.url().optional(),
 });
 
 export type Env = z.infer<typeof esquema>;

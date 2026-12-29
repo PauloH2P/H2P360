@@ -2,6 +2,7 @@ import "server-only";
 import { pode, podeTodos, type Acao, type Quem } from "@/lib/permissoes";
 import { sql } from "@/lib/db";
 import { eUuid } from "./colaboradores";
+import { valorComTM } from "./trabalhos-mais";
 
 export type ObraLista = {
   id: string; codigo: string; nome: string; estado: string; localidade: string | null;
@@ -16,7 +17,7 @@ export async function listarObras(q: Quem, f: { estado?: string; texto?: string;
   const eu = q.colaborador.id;
   const t = f.texto ? `%${f.texto.replace(/[%_\\]/g, "\\$&")}%` : null;
   return sql<ObraLista[]>`
-    select o.id, o.codigo, o.nome, o.estado, o.localidade, o.data_inicio, o.data_fim_prevista, o.valor_adjudicado,
+    select o.id, o.codigo, o.nome, o.estado, o.localidade, o.data_inicio, o.data_fim_prevista, ${valorComTM()}::float8 as valor_adjudicado,
            cl.nome as cliente, d.nome as diretor, e.nome as encarregado,
            coalesce(h.custo, 0)::float8 as custo_mo, coalesce(h.horas, 0)::float8 as horas
       from obras o
@@ -36,7 +37,7 @@ export async function listarObras(q: Quem, f: { estado?: string; texto?: string;
 }
 
 export type Obra = {
-  id: string; codigo: string; nome: string; estado: string; morada: string | null; localidade: string | null;
+  id: string; codigo: string; nome: string; estado: string; morada: string | null; localidade: string | null; codigo_postal: string | null;
   cliente_id: string | null; dono_obra_id: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
   cliente: string | null; dono_obra: string | null; diretor: string | null; encarregado: string | null;
   data_adjudicacao: string | null; data_inicio: string | null; data_fim_prevista: string | null; data_fecho: string | null;
@@ -46,7 +47,7 @@ export type Obra = {
 export async function obterObra(id: string): Promise<Obra | null> {
   if (!eUuid(id)) return null;
   const [o] = await sql<Obra[]>`
-    select o.id, o.codigo, o.nome, o.estado, o.morada, o.localidade, o.cliente_id, o.dono_obra_id, o.diretor_obra_id, o.encarregado_id,
+    select o.id, o.codigo, o.nome, o.estado, o.morada, o.localidade, o.codigo_postal, o.cliente_id, o.dono_obra_id, o.diretor_obra_id, o.encarregado_id,
            cl.nome as cliente, dn.nome as dono_obra, d.nome as diretor, e.nome as encarregado,
            o.data_adjudicacao, o.data_inicio, o.data_fim_prevista, o.data_fecho, o.valor_adjudicado, o.margem_prevista_pct,
            o.pasta_sharepoint, o.notas
@@ -59,9 +60,13 @@ export async function obterObra(id: string): Promise<Obra | null> {
   return o ?? null;
 }
 
+export async function guardarPastaObraBD(id: string, link: string) {
+  await sql`update obras set pasta_sharepoint = ${link} where id = ${id}`;
+}
+
 /** Com âmbito "próprio": a obra é sua se for o diretor de obra ou o encarregado. */
-export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao) =>
-  pode(q, "obras", acao, o.diretor_obra_id) || pode(q, "obras", acao, o.encarregado_id);
+export const podeNaObra = (q: Quem, o: { diretor_obra_id: string | null; encarregado_id: string | null }, acao: Acao, modulo: "obras" | "distribuicao" = "obras") =>
+  pode(q, modulo, acao, o.diretor_obra_id) || pode(q, modulo, acao, o.encarregado_id);
 
 /** Obras abertas para escolher num formulário (horas). Com âmbito "próprio" em horas, só as suas. */
 export async function obrasParaEscolher(q: Quem) {
@@ -70,13 +75,14 @@ export async function obrasParaEscolher(q: Quem) {
   return sql<{ id: string; codigo: string; nome: string }[]>`
     select id, codigo, nome from obras
      where estado in ('em_preparacao', 'em_curso', 'suspensa')
-       ${todas ? sql`` : sql`and (diretor_obra_id = ${eu} or encarregado_id = ${eu})`}
+       ${todas ? sql`` : sql`and (diretor_obra_id = ${eu} or encarregado_id = ${eu}
+              or exists (select 1 from obra_trabalhadores ot where ot.obra_id = obras.id and ot.colaborador_id = ${eu}))`}
      order by codigo desc`;
 }
 
 export type DadosObra = {
   codigo: string; nome: string; estado: string; cliente_id: string | null; dono_obra_id: string | null;
-  morada: string | null; localidade: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
+  morada: string | null; localidade: string | null; codigo_postal: string | null; diretor_obra_id: string | null; encarregado_id: string | null;
   data_adjudicacao: string | null; data_inicio: string | null; data_fim_prevista: string | null; data_fecho: string | null;
   valor_adjudicado: number | null; margem_prevista_pct: number | null; pasta_sharepoint: string | null; notas: string | null;
 };

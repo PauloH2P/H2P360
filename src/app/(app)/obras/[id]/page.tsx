@@ -8,9 +8,19 @@ import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalha
 import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormDocumento, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 import { custosPorObra } from "@/lib/dados/compras";
+import { faturadoPorObra } from "@/lib/dados/financeiro";
+import { orcamentoDaObra } from "@/lib/dados/comercial";
+import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { EscolherPasta } from "@/components/EscolherPasta";
+import { TrabalhosMais } from "@/components/TrabalhosMais";
+import { trabalhosMaisDaObra } from "@/lib/dados/trabalhos-mais";
+import { FormAcao } from "@/components/FormAcao";
+import { criarPastaObra } from "../../fluxo-acoes";
 
 function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; nota?: string; href?: string }) {
   const corpo = (
@@ -23,8 +33,9 @@ function Kpi({ titulo, valor, nota, href }: { titulo: string; valor: string; not
   return href ? <Link href={href} className="cartao block hover:bg-brand-tint/40">{corpo}</Link> : <div className="cartao">{corpo}</div>;
 }
 
-export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
+export default async function ObraPage({ params, searchParams }: PageProps<"/obras/[id]">) {
   const { id } = await params;
+  const { pasta: avisoPasta } = await searchParams;
   const s = await exigir("obras", "ver", "proprio");
   const o = await obterObra(id);
   if (!o || !podeNaObra(s, o, "ver")) notFound();
@@ -36,11 +47,21 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
     editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
     trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
   ]);
-  const [compras] = verCustos ? await custosPorObra(id) : [];
+  const tms = editar || verCustos ? await trabalhosMaisDaObra(id) : [];
+  const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
+  // Ao adjudicar, a obra herda a pasta do orçamento até ter a sua.
+  const semPasta = !o.pasta_sharepoint || o.pasta_sharepoint === orcamento?.pasta_sharepoint;
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
+  const pasta = guardaFicheiros ? `/pasta/obras/${id}` : o.pasta_sharepoint;
+  const localPasta = editar && semPasta ? await localProposto() : null;
+  const faturado = porObra.find((x) => x.id === id);
   const custoMO = mo.reduce((t, x) => t + (x.custo ?? 0), 0);
   const horas = mo.reduce((t, x) => t + x.horas, 0);
   const semCusto = mo.reduce((t, x) => t + x.sem_custo, 0);
-  const margemPrevista = o.valor_adjudicado != null && o.margem_prevista_pct != null ? o.valor_adjudicado * o.margem_prevista_pct / 100 : null;
+  const tmAprovados = tms.filter((t) => t.estado === "aprovado");
+  const valorTM = tmAprovados.reduce((t, x) => t + x.valor, 0);
+  const valorObra = o.valor_adjudicado == null && !tmAprovados.length ? null : (o.valor_adjudicado ?? 0) + valorTM;
+  const margemPrevista = valorObra != null && o.margem_prevista_pct != null ? valorObra * o.margem_prevista_pct / 100 : null;
   const meses = [...new Set(mo.map((x) => x.mes))];
 
   return (
@@ -50,26 +71,48 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
         <div>
           <h1 className="text-2xl font-bold"><span className="font-mono">{o.codigo}</span> · {o.nome}</h1>
           <p className="text-muted">
-            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.localidade ?? "sem localidade"}
+            {o.cliente ?? "sem cliente"}{o.dono_obra && o.dono_obra !== o.cliente && <> · dono de obra {o.dono_obra}</>} · {o.codigo_postal ? `${o.codigo_postal} ` : ""}{o.localidade ?? "sem localidade"}
           </p>
           <p className="text-sm text-muted">
             {ESTADOS_OBRA[o.estado]} · diretor de obra {o.diretor ?? "—"} · encarregado {o.encarregado ?? "—"}
-            {o.pasta_sharepoint && <> · <a href={o.pasta_sharepoint} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {pasta && <> · <a href={pasta} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta da obra</a></>}
+            {guardaFicheiros && <> · <a href={`/pasta/qas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">pasta QAS</a></>}
           </p>
         </div>
-        <Link href={`/horas?obra=${o.id}`} className="btn-sec">Horas da obra</Link>
+        <div className="flex flex-wrap gap-2">
+          {orcamento && podeTodos(s, "comercial", "ver") && <Link href={`/orcamentos/${orcamento.id}`} className="btn-sec">Orçamento {orcamento.numero}</Link>}
+          {podeTodos(s, "mapas", "ver") && <Link href={`/mapas?obra=${o.id}`} className="btn-sec">Mapas comparativos</Link>}
+          {podeTodos(s, "bobines", "ver") && <Link href={`/bobines?obra=${o.id}`} className="btn-sec">Bobines</Link>}
+          <Link href={`/horas?obra=${o.id}`} className="btn-sec">Horas da obra</Link>
+        </div>
       </div>
+
+      {avisoPasta === "erro" && semPasta && <p role="alert" className="cartao text-sm text-negative">A obra foi aberta, mas o SharePoint não conseguiu criar a pasta. Crie-a aqui em baixo.</p>}
+      {avisoPasta === "pendente" && <p role="status" className="cartao text-sm text-warning">O SharePoint ainda está a copiar a pasta da obra; fica pronta daqui a pouco.</p>}
+      {localPasta && (
+        <details className="cartao" open={avisoPasta === "erro"}>
+          <summary className="cursor-pointer font-semibold">Criar a pasta da obra no SharePoint</summary>
+          <div className="mt-3">
+            <FormAcao acao={criarPastaObra} botao="Criar pasta">
+              <input type="hidden" name="id" value={o.id} />
+              <EscolherPasta inicial={localPasta} />
+            </FormAcao>
+          </div>
+        </details>
+      )}
 
       {verCustos && (
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Kpi titulo="Valor adjudicado" valor={euro(o.valor_adjudicado)} nota={o.data_adjudicacao ? `em ${dataPt(o.data_adjudicacao)}` : undefined} />
+          <Kpi titulo="Valor adjudicado" valor={euro(valorObra)} nota={tmAprovados.length ? `inclui ${euro(valorTM)} de trabalhos a mais` : o.data_adjudicacao ? `em ${dataPt(o.data_adjudicacao)}` : undefined} />
           <Kpi titulo="Margem prevista" valor={euro(margemPrevista)} nota={o.margem_prevista_pct != null ? `${o.margem_prevista_pct.toLocaleString("pt-PT")} %` : "por definir"} />
           <Kpi titulo="Custo de mão de obra" valor={euro(custoMO)} nota={`${horasPt(horas)} h${semCusto ? ` · ${semCusto} registos sem valor/hora` : ""}`} />
           <Kpi titulo="Comprometido (encomendas)" valor={euro(compras?.comprometido ?? 0)} href={`/custos/${o.id}`}
-            nota={compras ? `${compras.abertas} em aberto · recebido ${euro(compras.recebido)}` : undefined} />
-          <Kpi titulo="Faturado (autos)" valor="em breve" nota="Autos de medição · ver encomendas" href={`/encomendas?obra=${o.id}&estado=todas`} />
+            nota={compras ? `${compras.abertas} em aberto · faturado ${euro(compras.faturado_fornecedores)}` : undefined} />
+          <Kpi titulo="Faturado (autos aprovados)" valor={euro(faturado?.aprovado ?? 0)} nota={`enviados ${euro(faturado?.enviado ?? 0)}`} href={podeTodos(s, "autos", "ver") ? `/faturacao?ver=autos&obra=${o.id}` : undefined} />
         </div>
       )}
+
+      {(editar || verCustos) && <TrabalhosMais obraId={o.id} lista={[...tms]} editar={editar} />}
 
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Mão de obra por mês</h2>
@@ -137,7 +180,7 @@ export default async function ObraPage({ params }: PageProps<"/obras/[id]">) {
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Documentos da obra</h2>
         <TabelaDocumentos docs={docs} apagar={editar} />
-        {editar && <FormDocumento tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: o.codigo }]} />}
+        {editar && <JuntarDocumentos tipos={tipos} donos={[{ entidade: "obra", id: o.id, nome: `${o.codigo} · ${o.nome}` }]} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (

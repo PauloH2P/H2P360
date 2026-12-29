@@ -1,30 +1,38 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { exigir } from "@/lib/auth";
+import { getSessao } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
-import { obrasDaEmpresa, obterEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
+import { obrasDaEmpresa, obterEmpresa, podeNaEmpresa, podeVerEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
-import { FormDocumento, FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
+import { sharepointConfigurado } from "@/lib/dados/sharepoint";
+import { leituraConfigurada } from "@/lib/leitura-ia";
+import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
 
 export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]">) {
   const { id } = await params;
-  const s = await exigir("empresas", "ver");
+  const s = await getSessao();
   const e = await obterEmpresa(id);
-  if (!e) notFound();
-  const editar = podeTodos(s, "empresas", "editar");
+  if (!e || !podeVerEmpresa(s, e)) notFound();
+  // Os trabalhadores da H2P só aparecem a quem pode ver utilizadores.
+  const comTrabalhadores = e.e_subempreiteiro || (!!e.e_propria && podeTodos(s, "trabalhadores", "ver"));
+  const editar = podeNaEmpresa(s, e, "editar");
+  const juntar = e.e_propria ? podeTodos(s, "trabalhadores", "gerir") : podeTodos(s, "empresas", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
   const [obras, trabalhadores, docs, tipos, emFalta] = await Promise.all([
-    obrasDaEmpresa(id), e.e_subempreiteiro ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
+    obrasDaEmpresa(id), comTrabalhadores ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
     e.e_subempreiteiro ? obrigatoriosEmFalta("subempreiteiro", id) : [],
   ]);
   const donos: Dono[] = [
     { entidade: "subempreiteiro", id: e.id, nome: `${e.nome} (empresa)` },
     ...trabalhadores.filter((t) => t.ativo).map((t) => ({ entidade: "trabalhador" as const, id: t.id, nome: t.nome })),
   ];
-  const voltar = e.e_subempreiteiro ? ["/subempreiteiros", "Subempreiteiros"] : ["/clientes", "Clientes e donos de obra"];
+  const voltar = e.e_subempreiteiro || e.e_propria ? ["/empresas", "Empresas"] : ["/clientes", "Clientes e donos de obra"];
+
+  const [leituraAtiva, guardaFicheiros] = await Promise.all([leituraConfigurada(), sharepointConfigurado()]);
 
   return (
     <div className="space-y-4">
@@ -34,6 +42,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         <p className="text-muted">
           {[e.e_cliente && "Cliente", e.e_dono_obra && "Dono de obra", e.e_subempreiteiro && "Subempreiteiro"].filter(Boolean).join(" · ")}
           {" · NIF "}{e.nif ?? "—"}{!e.ativa && " · inativa"}
+          {guardaFicheiros && e.e_subempreiteiro && <> · <a href={`/pasta/empresas/${id}`} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">Pasta no SharePoint</a></>}
         </p>
         <p className="text-sm text-muted">
           {[e.morada, e.codigo_postal, e.localidade].filter(Boolean).join(", ") || "sem morada"} · {e.email ?? "sem email"} · {e.telefone ?? "sem telefone"}
@@ -58,7 +67,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         )}
       </div>
 
-      {e.e_subempreiteiro && (
+      {comTrabalhadores && (
         <div className="cartao space-y-3">
           <h2 className="font-semibold">Trabalhadores</h2>
           {trabalhadores.length === 0 ? <p className="text-sm text-muted">Sem trabalhadores registados.</p> : (
@@ -76,7 +85,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
               </tbody>
             </table>
           )}
-          {editar && <FormTrabalhador empresaId={e.id} />}
+          {juntar && <FormTrabalhador empresaId={e.id} />}
         </div>
       )}
 
@@ -88,7 +97,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
           </p>
         )}
         <TabelaDocumentos docs={docs} comDono apagar={docsQas} />
-        {docsQas && <FormDocumento tipos={tipos} donos={donos} />}
+        {docsQas && <JuntarDocumentos tipos={tipos} donos={donos} leituraAtiva={leituraAtiva} guardaFicheiros={guardaFicheiros} />}
       </div>
 
       {editar && (

@@ -27,7 +27,7 @@ export function MenuLateral({ menu }: { menu: AreaMenu[] }) {
   const ativa = areaAtiva(menu, caminho);
   if (!ativa || !ativa.itens.length) return null;
   return (
-    <aside className="border-b border-line bg-surface-200 md:w-64 md:shrink-0 md:border-b-0 md:border-r">
+    <aside className="border-b border-line bg-surface-200 md:w-64 md:shrink-0 md:border-b-0 md:border-r print:hidden">
       <div className="hidden px-4 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-wider text-muted md:block">{ativa.rotulo}</div>
       <nav className="flex gap-1 overflow-x-auto whitespace-nowrap px-4 py-2 md:flex-col md:px-2 md:py-0" aria-label={`Submenu ${ativa.rotulo}`}>
         {ativa.itens.map((i) => {

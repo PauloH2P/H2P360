@@ -12,7 +12,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
   const s = await exigir("frota", "ver", "proprio");
   const todas = podeTodos(s, "frota", "ver");
   const gerirMinha = pode(s, "frota", "editar", s.colaborador.id);
-  const verColaborador = podeTodos(s, "utilizadores", "ver");
+  const verColaborador = podeTodos(s, "trabalhadores", "ver");
   const sp = await searchParams;
   const estado = typeof sp.estado === "string" && (sp.estado in ESTADOS_VIATURA || sp.estado === "todas") ? sp.estado : "ativa";
   const soAlertas = sp.alertas === "1";
@@ -25,7 +25,10 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
   if (!todas) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold">A minha viatura</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">A minha viatura</h1>
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+        </div>
         {lista.length === 0 && (
           <div className="cartao text-sm text-muted">Não tem nenhuma viatura atribuída neste momento.</div>
         )}
@@ -70,7 +73,11 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Viaturas</h1>
-        {podeTodos(s, "frota", "criar") && <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>}
+        <div className="flex flex-wrap gap-2">
+          <Link href="/ler-qr" className="btn-sec">Ler QR code</Link>
+          <Link href="/etiquetas/viaturas" className="btn-sec">Etiquetas QR</Link>
+          {podeTodos(s, "frota", "criar") && <Link href="/viaturas/nova" className="btn">+ Nova viatura</Link>}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">

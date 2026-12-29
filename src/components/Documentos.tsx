@@ -16,7 +16,7 @@ export function EstadoDocumento({ validade, dias }: { validade: string | null; d
 
 type Doc = {
   id: string; tipo: string; descricao: string | null; link: string | null; nome_ficheiro: string | null;
-  data_validade: string | null; entidade_nome: string; dias_aviso?: number;
+  data_validade: string | null; entidade_nome: string; dias_aviso?: number; origem?: string;
 };
 
 /** Tabela de documentos de uma obra, empresa ou pessoa. */
@@ -37,7 +37,7 @@ export function TabelaDocumentos({ docs, comDono = false, apagar = false }: { do
                 {d.link ? <a href={d.link} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{d.nome_ficheiro ?? "Abrir"}</a>
                   : (d.nome_ficheiro ?? "—")}
               </td>
-              {apagar && <td><BotaoApagarDocumento id={d.id} /></td>}
+              {apagar && <td>{d.origem === "ficha" ? <span className="text-xs text-muted">da ficha</span> : <BotaoApagarDocumento id={d.id} />}</td>}
             </tr>
           ))}
         </tbody>

@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const menu = menuPara(s, await lerMenus());
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-ink/10 bg-brand text-ink">
+      <header className="sticky top-0 z-10 border-b border-ink/10 bg-brand text-ink print:hidden">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 md:flex-nowrap">
           <Link href="/" className="flex shrink-0 items-center rounded-md bg-surface-200 px-2 py-1" title="H2P360 · início">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -33,7 +33,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       <div className="flex flex-1 flex-col md:flex-row">
         <MenuLateral menu={menu} />
-        <main className="min-w-0 flex-1 p-4 md:p-6"><div className="mx-auto max-w-6xl">{children}</div></main>
+        <main className="min-w-0 flex-1 p-4 md:p-6"><div className="mx-auto max-w-6xl has-[[data-largo]]:max-w-none">{children}</div></main>
       </div>
     </div>
   );

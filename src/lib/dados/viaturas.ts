@@ -14,6 +14,9 @@ export type ViaturaLista = {
 type ComColab<T> = Omit<T, "colaborador"> & { c_id: string | null; c_nome: string | null };
 const colab = <T,>({ c_id, c_nome, ...r }: ComColab<T>) => ({ ...r, colaborador: c_id ? { id: c_id, nome: c_nome! } : null }) as T;
 
+/** Matrículas para sugerir nas guias de transporte. */
+export const listaMatriculas = async () => (await sql<{ matricula: string }[]>`select matricula from viaturas order by matricula`).map((v) => v.matricula);
+
 export async function listarViaturas(f: { colaboradorId?: string; estado?: string }) {
   const r = await sql<ComColab<ViaturaLista>[]>`
     select v.id, v.matricula, v.marca, v.modelo, v.km_atual, v.km_proxima_revisao, v.data_proxima_ipo, v.data_seguro,

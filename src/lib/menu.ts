@@ -1,30 +1,57 @@
 // Menus da app: áreas no topo e submenus no lateral esquerdo.
 // O que aparece (nomes, ordem, área, visível) vem da base de dados e edita-se em BACKOFFICE > Menus.
 // Aqui fica só o que não pode ser editado: as páginas que existem e a permissão que cada uma exige.
-import { MODULOS, pode, podeTodos, type Acao, type Modulo, type Quem } from "@/lib/permissoes";
+import { MODULOS, pode, podeAlgumDoc, podeTodos, type Acao, type Modulo, type Quem } from "@/lib/permissoes";
 
-/** Páginas que existem na app. Um item de menu aponta para uma destas, ou para nenhuma ("em breve"). */
+type DefPagina = { href: string; nome: string; modulo: Modulo | null; acoes: readonly Acao[]; proprio?: readonly Acao[]; rotuloProprio?: string };
+
+/**
+ * Páginas que existem na app. Um item de menu aponta para uma destas, ou para nenhuma ("em breve").
+ * modulo: a permissão da página (uma por página; null = Documentos, com permissões por tipo de documento).
+ * acoes: as ações que a página usa, as únicas que se mostram em Níveis de Acesso. A primeira é a que abre a página.
+ * proprio: ações em que faz sentido "só o próprio".
+ */
 export const PAGINAS = {
-  obras: { href: "/obras", nome: "Obras", modulo: "obras", rotuloProprio: "As minhas obras" },
-  horas: { href: "/horas", nome: "Registo de horas", modulo: "horas" },
-  clientes: { href: "/clientes", nome: "Clientes e donos de obra", modulo: "empresas", soTodos: "ver" },
-  subempreiteiros: { href: "/subempreiteiros", nome: "Subempreiteiros", modulo: "empresas", soTodos: "ver" },
-  documentos: { href: "/documentos", nome: "Documentos e registos", modulo: "qas", rotuloProprio: "Os meus documentos" },
-  "fatores-horas": { href: "/fatores-horas", nome: "Acréscimos das horas", modulo: "custos", soTodos: "gerir" },
-  ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", rotuloProprio: "As minhas ferramentas" },
-  viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", rotuloProprio: "A minha viatura" },
-  colaboradores: { href: "/colaboradores", nome: "Trabalhadores", modulo: "utilizadores", soTodos: "ver" },
-  "tipos-documento": { href: "/tipos-documento", nome: "Tipos de documento", modulo: "qas", soTodos: "gerir" },
-  utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", soTodos: "gerir" },
-  seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", soTodos: "ver" },
-  niveis: { href: "/niveis-acesso", nome: "Níveis de acesso", modulo: "utilizadores", soTodos: "gerir" },
-  menus: { href: "/menus", nome: "Menus", modulo: "utilizadores", soTodos: "gerir" },
-  encomendas: { href: "/encomendas", nome: "Encomendas", modulo: "encomendas", rotuloProprio: "As minhas encomendas" },
-  fornecedores: { href: "/fornecedores", nome: "Fornecedores", modulo: "encomendas", soTodos: "ver" },
-  artigos: { href: "/artigos", nome: "Artigos e famílias", modulo: "encomendas", soTodos: "ver" },
-  custos: { href: "/custos", nome: "Custos e margem por obra", modulo: "custos", soTodos: "ver" },
-} as const satisfies Record<string, { href: string; nome: string; modulo: Modulo; rotuloProprio?: string; soTodos?: Acao }>;
+  orcamentos: { href: "/orcamentos", nome: "Orçamentos", modulo: "comercial", acoes: ["ver", "criar", "editar", "aprovar"] },
+  propostas: { href: "/propostas", nome: "Propostas Fornecedores", modulo: "propostas", acoes: ["ver", "criar", "editar"] },
+  clientes: { href: "/clientes", nome: "Clientes", modulo: "clientes", acoes: ["ver", "criar", "editar"] },
+  fornecedores: { href: "/fornecedores", nome: "Fornecedores", modulo: "fornecedores", acoes: ["ver", "criar", "editar"] },
+  obras: { href: "/obras", nome: "Obras", modulo: "obras", acoes: ["ver", "criar", "editar"], proprio: ["ver", "editar"], rotuloProprio: "As minhas obras" },
+  distribuicao: { href: "/distribuicao", nome: "Funcionários por Obra", modulo: "distribuicao", acoes: ["ver", "editar"], proprio: ["editar"] },
+  mapas: { href: "/mapas", nome: "Mapa Comparativo", modulo: "mapas", acoes: ["ver", "criar", "editar", "aprovar", "anular"] },
+  "documentos-emitidos": { href: "/documentos-emitidos", nome: "Documentos", modulo: null, acoes: [] },
+  requisicoes: { href: "/requisicoes", nome: "Requisições", modulo: null, acoes: [] },
+  horas: { href: "/horas", nome: "Registo de Horas", modulo: "horas", acoes: ["ver", "criar", "editar"], proprio: ["ver", "criar", "editar"] },
+  "autos-horas": { href: "/autos-horas", nome: "Autos de Subempreiteiros", modulo: "autos_horas", acoes: ["ver", "criar", "editar", "aprovar", "anular"] },
+  bobines: { href: "/bobines", nome: "Controlo de Bobines", modulo: "bobines", acoes: ["ver", "criar", "editar"], proprio: ["ver", "criar", "editar"] },
+  moradas: { href: "/moradas", nome: "Moradas de Descarga", modulo: "moradas", acoes: ["ver", "criar", "editar"] },
+  empresas: { href: "/empresas", nome: "Empresas", modulo: "empresas", acoes: ["ver", "criar", "editar"] },
+  colaboradores: { href: "/colaboradores", nome: "Trabalhadores", modulo: "trabalhadores", acoes: ["ver", "gerir"] },
+  documentos: { href: "/documentos", nome: "Documentação e Registos", modulo: "qas", acoes: ["ver", "criar", "editar"], proprio: ["ver", "criar", "editar"], rotuloProprio: "Os meus documentos" },
+  viaturas: { href: "/viaturas", nome: "Viaturas", modulo: "frota", acoes: ["ver", "criar", "editar"], proprio: ["ver", "editar"], rotuloProprio: "A minha viatura" },
+  ferramentas: { href: "/ferramentas", nome: "Ferramentas", modulo: "equipamentos", acoes: ["ver", "criar", "editar"], proprio: ["ver", "editar"], rotuloProprio: "As minhas ferramentas" },
+  compras: { href: "/compras", nome: "Compras", modulo: "compras", acoes: ["ver", "gerir"] },
+  faturacao: { href: "/faturacao", nome: "Faturação", modulo: "autos", acoes: ["ver", "criar", "editar", "anular"] },
+  analise: { href: "/analise", nome: "Análise", modulo: "analise", acoes: ["ver", "gerir"] },
+  custos: { href: "/custos", nome: "Custos e margem por obra", modulo: "custos", acoes: ["ver"] },
+  artigos: { href: "/artigos", nome: "Artigos", modulo: "artigos", acoes: ["ver", "criar", "editar"] },
+  familias: { href: "/familias", nome: "Famílias", modulo: "familias", acoes: ["ver", "editar"] },
+  utilizadores: { href: "/utilizadores", nome: "Utilizadores", modulo: "utilizadores", acoes: ["gerir"] },
+  "conf-documentos": { href: "/conf-documentos", nome: "Conf. Documentos", modulo: "conf_documentos", acoes: ["gerir"] },
+  "emails-padrao": { href: "/emails-padrao", nome: "Emails Padrão", modulo: "emails_padrao", acoes: ["gerir"] },
+  series: { href: "/series", nome: "Séries", modulo: "series", acoes: ["gerir"] },
+  "tipos-documento": { href: "/tipos-documento", nome: "Tipos de Documentos", modulo: "tipos_documento", acoes: ["gerir"] },
+  "unidades-medida": { href: "/unidades-medida", nome: "Unidades de Medida", modulo: "unidades_medida", acoes: ["gerir"] },
+  "fatores-horas": { href: "/fatores-horas", nome: "Acréscimo das Horas", modulo: "fatores_horas", acoes: ["gerir"] },
+  menus: { href: "/menus", nome: "Menus", modulo: "menus", acoes: ["gerir"] },
+  niveis: { href: "/niveis-acesso", nome: "Níveis de Acesso", modulo: "niveis", acoes: ["gerir"] },
+  seguranca: { href: "/seguranca", nome: "Segurança", modulo: "seguranca", acoes: ["ver"] },
+  configuracoes: { href: "/configuracoes", nome: "Configurações", modulo: "configuracoes", acoes: ["gerir"] },
+} as const satisfies Record<string, DefPagina>;
 export type Pagina = keyof typeof PAGINAS;
+export const defPagina = (p: Pagina): DefPagina => PAGINAS[p];
+/** Permissão guardada no item de menu (Documentos não tem módulo: decide-se pelos tipos). */
+export const moduloDaPagina = (p: Pagina): string => PAGINAS[p].modulo ?? "documentos";
 export const ePagina = (v: unknown): v is Pagina => typeof v === "string" && v in PAGINAS;
 export const eModulo = (v: unknown): v is Modulo => typeof v === "string" && (MODULOS as readonly string[]).includes(v);
 
@@ -36,30 +63,20 @@ export type ItemDados = {
 };
 export type DadosMenu = { areas: AreaDados[]; itens: ItemDados[] };
 
-/** Menus de origem, usados enquanto a base de dados não tem as tabelas de menus (igual à migração 0008). */
+/** Menus de origem, usados enquanto a base de dados não tem as tabelas de menus (igual à migração 0020). */
 export const MENU_PADRAO: DadosMenu = (() => {
   const areas: [string, string, string][] = [
     ["dashboard", "DASHBOARD", "Dashboard"], ["comercial", "COMERCIAL", "Comercial"], ["producao", "PRODUÇÃO", "Produção"],
     ["qas", "QAS", "Qualidade, Ambiente e Segurança"], ["financeiro", "FINANCEIRO", "Financeiro"], ["backoffice", "BACKOFFICE", "Backoffice"],
   ];
-  const itens: [string, string, string | null, string][] = [
-    ["comercial", "Pedidos de orçamento", null, "comercial"], ["comercial", "Propostas", null, "comercial"],
-    ["comercial", "Clientes e donos de obra", "clientes", "empresas"], ["comercial", "Mapas comparativos", null, "mapas"],
-    ["producao", "Obras", "obras", "obras"], ["producao", "Registo de horas", "horas", "horas"],
-    ["producao", "Requisições", null, "requisicoes"],
-    ["producao", "Encomendas", "encomendas", "encomendas"],
-    ["producao", "Fornecedores", "fornecedores", "encomendas"], ["producao", "Artigos", "artigos", "encomendas"],
-    ["producao", "Autos de medição", null, "autos"],
-    ["producao", "Subempreiteiros", "subempreiteiros", "empresas"],
-    ["qas", "Ferramentas", "ferramentas", "equipamentos"], ["qas", "Viaturas", "viaturas", "frota"],
-    ["qas", "Documentos e registos", "documentos", "qas"], ["qas", "Não conformidades", null, "qas"], ["qas", "Formações", null, "qas"],
-    ["qas", "EPI", null, "qas"], ["qas", "Auditorias", null, "qas"],
-    ["financeiro", "Custos e margem por obra", "custos", "custos"], ["financeiro", "Faturação", null, "autos"],
-    ["backoffice", "Trabalhadores", "colaboradores", "utilizadores"], ["backoffice", "Utilizadores", "utilizadores", "utilizadores"],
-    ["backoffice", "Segurança", "seguranca", "seguranca"], ["backoffice", "Acréscimos das horas", "fatores-horas", "custos"],
-    ["backoffice", "Níveis de acesso", "niveis", "utilizadores"], ["backoffice", "Menus", "menus", "utilizadores"],
-    ["backoffice", "Tipos de documento", "tipos-documento", "qas"],
+  const paginas: [string, Pagina[]][] = [
+    ["comercial", ["orcamentos", "propostas"]],
+    ["producao", ["clientes", "fornecedores", "obras", "distribuicao", "mapas", "documentos-emitidos", "horas", "autos-horas", "bobines", "moradas"]],
+    ["qas", ["empresas", "documentos", "viaturas", "ferramentas"]],
+    ["financeiro", ["compras", "faturacao", "analise"]],
+    ["backoffice", ["artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida", "fatores-horas", "menus", "niveis", "seguranca", "configuracoes"]],
   ];
+  const itens = paginas.flatMap(([area, ps]) => ps.map((p): [string, string, string | null, string] => [area, PAGINAS[p].nome, p, moduloDaPagina(p)]));
   return {
     areas: areas.map(([codigo, rotulo, titulo], i) => ({ codigo, rotulo, titulo, ordem: (i + 1) * 10, visivel: true })),
     itens: itens.map(([area_codigo, rotulo, pagina, modulo], i) => ({ id: `padrao-${i}`, area_codigo, rotulo, pagina, modulo, ordem: i, visivel: true })),
@@ -75,9 +92,9 @@ const porOrdem = <T extends { ordem: number; rotulo: string }>(a: T, b: T) => a.
 
 /** Pode ver esta página? */
 export function podeVerPagina(q: Quem, p: Pagina): boolean {
-  const def = PAGINAS[p] as { modulo: Modulo; soTodos?: Acao };
-  if (!pode(q, def.modulo, "ver")) return false;
-  return !def.soTodos || podeTodos(q, def.modulo, def.soTodos);
+  const { modulo, acoes, proprio } = defPagina(p);
+  if (!modulo) return podeAlgumDoc(q, "ver");
+  return proprio?.includes(acoes[0]) ? pode(q, modulo, acoes[0]) : podeTodos(q, modulo, acoes[0]);
 }
 
 /** Menu que esta pessoa vê: itens visíveis dos módulos a que tem acesso; áreas sem itens ficam de fora. */
@@ -96,9 +113,9 @@ export function menuPara(q: Quem & { colaborador: { perfil?: string } }, dados: 
       if (comPerfis && !i.perfis!.includes(q.colaborador.perfil!)) continue;
       if (i.pagina !== null) {
         if (!ePagina(i.pagina) || !podeVerPagina(q, i.pagina)) continue;
-        const def = PAGINAS[i.pagina] as { href: string; modulo: Modulo; rotuloProprio?: string };
+        const def = defPagina(i.pagina);
         // Com âmbito "próprio", uma página de lista mostra só o que é seu: o nome diz isso.
-        const rotulo = def.rotuloProprio && !podeTodos(q, def.modulo, "ver") ? def.rotuloProprio : i.rotulo;
+        const rotulo = def.rotuloProprio && def.modulo && !podeTodos(q, def.modulo, "ver") ? def.rotuloProprio : i.rotulo;
         itens.push({ rotulo, href: def.href });
       } else {
         if (!comPerfis && (!eModulo(i.modulo) || !pode(q, i.modulo, "ver"))) continue;

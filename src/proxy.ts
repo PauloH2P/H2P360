@@ -10,7 +10,7 @@ import { ipDe } from "@/lib/seguranca/ip";
  *  - gera a Content-Security-Policy com nonce (proteção contra XSS);
  *  - manda para /login quem não tem cookie de sessão (a sessão é validada a sério no servidor, em getSessao()).
  */
-const PUBLICAS = ["/logo-h2p.svg", "/login", "/recuperar", "/definir-password", "/primeiro-acesso", "/api/saude"];
+const PUBLICAS = ["/logo-h2p.svg", "/login", "/definir-password", "/api/saude"];
 const SEGUROS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const producao = () => process.env.NODE_ENV === "production";
