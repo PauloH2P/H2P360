@@ -30,6 +30,43 @@ CREATE OR ALTER VIEW [dbo].[documentos_todos] AS
          d.nome_ficheiro, d.data_emissao, d.data_validade, d.notas, d.criado_em, d.criado_por FROM [dbo].[documentos_trabalhador] d;
 GO
 
+-- ---------- Vistas de totais ----------
+CREATE OR ALTER VIEW [dbo].[documentos_totais] AS
+  SELECT d.id AS documento_id,
+         CAST(COALESCE(SUM(l.total_liquido), 0) AS decimal(14, 2)) AS total_liquido,
+         CAST(COALESCE(SUM(ROUND(l.total_liquido * l.iva_pct / 100, 2)), 0) AS decimal(14, 2)) AS total_iva,
+         COUNT(l.id) AS n_linhas
+    FROM [dbo].[documentos] d
+    LEFT JOIN [dbo].[documentos_linhas] l ON l.documento_id = d.id
+   GROUP BY d.id;
+GO
+CREATE OR ALTER VIEW [dbo].[documentos_linhas_estado] AS
+  SELECT l.id AS linha_id, l.documento_id,
+         CAST(COALESCE((SELECT SUM(g.quantidade)
+                          FROM [dbo].[documentos_linhas_ligacoes] g
+                          JOIN [dbo].[documentos_linhas] ld ON ld.id = g.linha_destino_id
+                          JOIN [dbo].[documentos] dd ON dd.id = ld.documento_id
+                         WHERE g.linha_origem_id = l.id AND dd.estado <> 'anulado'), 0) AS decimal(14, 3)) AS qtd_satisfeita
+    FROM [dbo].[documentos_linhas] l;
+GO
+CREATE OR ALTER VIEW [dbo].[mapas_totais] AS
+  SELECT m.id AS mapa_id, COUNT(l.id) AS n_linhas,
+         CAST(COALESCE(SUM(ROUND(l.quantidade * l.venda_unit, 2)), 0) AS decimal(14, 2)) AS venda,
+         CAST(COALESCE(SUM(ROUND(l.quantidade * l.seco_unit, 2)), 0) AS decimal(14, 2)) AS seco,
+         CAST(ROUND(COALESCE(SUM(ROUND(l.quantidade * l.seco_unit, 2)), 0) * (1 - m.objetivo_pct / 100), 2) AS decimal(14, 2)) AS objetivo
+    FROM [dbo].[mapas] m
+    LEFT JOIN [dbo].[mapa_linhas] l ON l.mapa_id = m.id
+   GROUP BY m.id, m.objetivo_pct;
+GO
+CREATE OR ALTER VIEW [dbo].[propostas_totais] AS
+  SELECT p.id AS proposta_id, COUNT(x.linha_id) AS n_precos,
+         CAST(CASE WHEN COUNT(x.linha_id) > 0 THEN SUM(ROUND(l.quantidade * x.preco_unitario, 2)) ELSE p.valor END AS decimal(14, 2)) AS total
+    FROM [dbo].[propostas_fornecedor] p
+    LEFT JOIN [dbo].[proposta_precos] x ON x.proposta_id = p.id
+    LEFT JOIN [dbo].[mapa_linhas] l ON l.id = x.linha_id
+   GROUP BY p.id, p.valor;
+GO
+
 -- ---------- Regras que no Postgres são triggers (0014) ----------
 -- "Sem empresa indicada fica na empresa própria" (trigger colaborador_empresa_omissao no Postgres):
 -- no SQL Server fica na app (fase 2), que usa a empresa com e_propria = 1 ao criar um colaborador sem empresa.
@@ -62,5 +99,5 @@ GO
 -- * CHECK constraints das migrações (valores de estados, intervalos, formatos): no SQL Server a app valida com zod
 --   (src/lib/validacao.ts); acrescentar CHECKs aqui só para as regras críticas.
 -- * Funções movimentar_ferramenta, registar_evento_viatura, trocar_viatura: já estão na app desde o PR 2.
--- * encomenda_linhas.total: no Postgres é coluna calculada; no SQL Server calcula-a a app.
+-- * documentos_linhas.total_liquido: no Postgres é coluna calculada; no SQL Server calcula-a a app.
 -- * Dados base (perfis, permissoes, menus, tipos_documento, fatores_horas): copiados na fase 5 (migração de dados).

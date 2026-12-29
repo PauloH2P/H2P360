@@ -18,7 +18,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 
-const src = readFileSync(process.argv[2], "utf8");
+const src = relacoesParaLista(readFileSync(process.argv[2], "utf8"));
 
 // Ligações em que o SQL Server recusa ON DELETE CASCADE/SET NULL por haver "vários caminhos" até à mesma tabela.
 // Formato: "modelo.campo_da_relacao". Passam a NoAction (a app trata; colaboradores e obras desativam-se, não se apagam).
@@ -57,6 +57,8 @@ for (const bloco of blocos) {
     if (rel) rel[1].split(",").forEach((c) => indexados.add(c.trim()));
   }
 
+  const opcionais = new Set(linhas.map((l) => l.match(/^\s+(\w+)\s+\w+\?/)?.[1]).filter(Boolean));
+
   const res = [];
   for (let l of linhas) {
     const f = l.match(/^(\s+)(\w+)(\s+)(\w+)(\[\])?(\?)?(.*)$/);
@@ -65,6 +67,14 @@ for (const bloco of blocos) {
       const p = l.match(/^\s+@@(unique|index)\(\[([^\]]*)\],\s*map: "(\w+)",\s*where: raw\("(.*)"\)\)/);
       if (p) {
         extra.push(filtrado(modelo, p[3], p[2], p[4], p[1] === "unique"));
+        continue;
+      }
+      // @@unique com colunas opcionais: o Postgres aceita NULL repetidos, o SQL Server não -> índice filtrado
+      const u = l.match(/^\s+@@unique\(\[([^\]]*)\](?:, map: "(\w+)")?\)/);
+      const cols = u?.[1].split(",").map((c) => c.trim()) ?? [];
+      const nulas = cols.filter((c) => opcionais.has(c));
+      if (nulas.length) {
+        extra.push(filtrado(modelo, u[2] ?? `${modelo}_${cols.join("_")}_key`, u[1], nulas.map((c) => `${c} IS NOT NULL`).join(" AND "), true));
         continue;
       }
       res.push(l);
@@ -139,12 +149,43 @@ for (const bloco of blocos) {
   out.push(res.join("\n").trim());
 }
 
+// Uma relação 1-1 cujo UNIQUE passa a índice filtrado deixa de ser 1-1 para o Prisma:
+// o lado sem chave ("versoes versoes?") passa a lista. A unicidade continua garantida na BD.
+function relacoesParaLista(txt) {
+  const blocos = txt.split(/\n(?=(?:\/\/\/.*\n)*(?:model|enum|view|generator|datasource) )/);
+  const nomeModelo = (b) => b.match(/^model (\w+) \{/m)?.[1];
+  for (const bloco of blocos) {
+    const modelo = nomeModelo(bloco);
+    if (!modelo) continue;
+    const semUnico = new Set();
+    for (const l of bloco.split("\n")) {
+      const f = l.match(/^\s+(\w+)\s+\w+(\?)?\s.*@unique\b/);
+      if (f && (f[2] || /where: raw/.test(l))) semUnico.add(f[1]);
+    }
+    for (const l of bloco.split("\n")) {
+      const r = l.match(/^\s+\w+\s+(\w+)\??\s+@relation\((?:"(\w+)", )?fields: \[(\w+)\]/);
+      if (!r || !semUnico.has(r[3])) continue;
+      const i = blocos.findIndex((b) => nomeModelo(b) === r[1]);
+      blocos[i] = blocos[i]
+        .split("\n")
+        .map((x) => {
+          const v = x.match(/^(\s+\w+\s+)(\w+)\?(\s.*)?$/);
+          const rel = v?.[3]?.match(/@relation\("(\w+)"/)?.[1];
+          return v && v[2] === modelo && !/fields:/.test(x) && rel === r[2] ? `${v[1]}${v[2]}[]${v[3] ?? ""}` : x;
+        })
+        .join("\n");
+    }
+  }
+  return blocos.join("\n");
+}
+
 function filtrado(modelo, nomeIdx, cols, where, unico) {
   // traduz o essencial do Postgres para T-SQL
   const w = where
     .replace(/\(|\)/g, "")
     .replace(/\btrue\b/gi, "1")
-    .replace(/\bfalse\b/gi, "0");
+    .replace(/\bfalse\b/gi, "0")
+    .replace(/^\s*(\w+)\s*$/, "$1 = 1"); // coluna booleana sozinha
   return `CREATE ${unico ? "UNIQUE " : ""}INDEX [${nomeIdx}] ON [dbo].[${modelo}] (${cols
     .split(",")
     .map((c) => `[${c.trim()}]`)

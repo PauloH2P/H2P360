@@ -15,3 +15,18 @@ INSERT obra_empresas(obra_id,empresa_id) VALUES(@o,@s); INSERT obra_trabalhadore
 DELETE obra_empresas WHERE obra_id=@o AND empresa_id=@s;
 IF (SELECT COUNT(*) FROM obra_trabalhadores WHERE obra_id=@o) <> 1 THROW 50100,'FALHA: retirar subempreiteiro não retirou os seus trabalhadores',1;
 PRINT 'ok: retirar o subempreiteiro retira os seus trabalhadores';
+-- Orçamentos: só uma versão adjudicada por orçamento; vários orçamentos sem obra
+DECLARE @orc uniqueidentifier=NEWID(), @orc2 uniqueidentifier=NEWID(), @m uniqueidentifier=NEWID(), @venda decimal(14,2), @seco decimal(14,2), @obj decimal(14,2);
+INSERT orcamentos(id,numero,nome,cliente_id) VALUES(@orc,N'T1',N'Teste',@p),(@orc2,N'T2',N'Teste 2',@p);
+PRINT 'ok: vários orçamentos sem obra';
+INSERT orcamento_versoes(id,orcamento_id,versao,adjudicada) VALUES(NEWID(),@orc,1,0),(NEWID(),@orc,2,0),(NEWID(),@orc,3,1);
+BEGIN TRY INSERT orcamento_versoes(id,orcamento_id,versao,adjudicada) VALUES(NEWID(),@orc,4,1); THROW 50100,'FALHA: duas versões adjudicadas',1; END TRY BEGIN CATCH IF ERROR_NUMBER()=50100 THROW; PRINT 'ok: só uma versão adjudicada por orçamento'; END CATCH
+-- Vista mapas_totais: 3 x 10,1235 = 30,37 (seco), objetivo com 10% = 27,33; 3 x 12 = 36 (venda)
+INSERT familias(codigo,nome) VALUES(N'TST',N'Teste');
+INSERT mapas(id,obra_id,familia_codigo) VALUES(@m,@o,N'TST');
+INSERT mapa_linhas(id,mapa_id,descricao,quantidade,venda_unit,seco_unit) VALUES(NEWID(),@m,N'Cabo',3,12,10.1235);
+SELECT @venda=venda, @seco=seco, @obj=objetivo FROM mapas_totais WHERE mapa_id=@m;
+IF @venda<>36 OR @seco<>30.37 OR @obj<>27.33 THROW 50100,'FALHA: mapas_totais',1;
+PRINT 'ok: totais do mapa comparativo';
+IF (SELECT COUNT(*) FROM documentos_totais)+(SELECT COUNT(*) FROM documentos_linhas_estado)+(SELECT COUNT(*) FROM propostas_totais)+(SELECT COUNT(*) FROM documentos_todos)<>0 THROW 50100,'FALHA: vistas',1;
+PRINT 'ok: as outras vistas respondem';
