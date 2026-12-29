@@ -4,7 +4,9 @@
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { abrirBD, urlBD } from "./bd.mjs";
+import { readSheet } from "read-excel-file/node";
 import { gerarMsg } from "./email-msg.mjs";
+import { MAPA_EXEMPLO, gerarMapa } from "./livro-orcamento.mjs";
 
 const require = createRequire(import.meta.url);
 let pw;
@@ -154,7 +156,7 @@ await teste("Empresa e trabalhadores abrem as suas pastas, só a quem pode ver a
 const ORC = "1_COMERCIAL/1.1 - ORÇAMENTOS";
 const largar = (p, ...fs) => p.setInputFiles("[aria-label='Email e ficheiros do pedido']", fs.map(([name, buffer]) => ({ name, mimeType: "application/octet-stream", buffer })));
 const email = (texto = "Segue o pedido.") => gerarMsg({ assunto: "FW: Pedido de orçamento", de: "Ricardo", deEmail: "ricardo@h2p.pt", data: "2026-12-28T10:00:00Z", texto,
-  anexos: [{ nome: "Mapa.xlsx", dados: new Uint8Array(7_000_000).fill(3) }, { nome: "image001.png", dados: new Uint8Array([1]), cid: "a", escondido: true }] });
+  anexos: [{ nome: "Mapa.xlsx", dados: gerarMapa(MAPA_EXEMPLO) }, { nome: "Fotos.zip", dados: new Uint8Array(7_000_000).fill(3) }, { nome: "image001.png", dados: new Uint8Array([1]), cid: "a", escondido: true }] });
 
 await teste("Orçamento novo a partir do email: preenche, cria a pasta do modelo e guarda o email e os anexos", async () => {
   await admin.goto(`${BASE}/orcamentos/novo`);
@@ -165,14 +167,19 @@ await teste("Orçamento novo a partir do email: preenche, cria a pasta do modelo
   for (const [k, v] of Object.entries({ nome: "Hotel do Mar", cliente_id: cli.id, pedido_por: "Ana Sá", contacto_email: "ana@obras.example", data_limite: "2027-01-29", local_obra: "Rua do Teste, Porto", tipo_obra: "Hotel", responsavel_id: "66666666-6666-6666-6666-666666666666" }))
     assert(await admin.inputValue(`#${k}`) === v, `${k} = ${await admin.inputValue(`#${k}`)}`);
   await ok(admin, "O ano da data limite não está escrito."); await foto(admin, "orcamento-email");
-  await admin.click("button:has-text('Criar orçamento')"); await admin.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/, { timeout: 30000 });
+  await admin.click("button:has-text('Criar orçamento')"); await admin.waitForSelector("text=Orç_SECOS preenchida: 6 artigos, nas linhas 5 a 16", { timeout: 30000 });
+  await ok(admin, "Sem sigla, a escolher à mão («??»): 1.3.1"); await ok(admin, "Sem quantidade no mapa: 1.2.2"); await foto(admin, "orcamento-mapa");
+  await admin.click("a:has-text('Abrir o orçamento')"); await admin.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/);
   const e = await estado(), pasta = e.pastas.find((p) => /^1_COMERCIAL\/1\.1 - ORÇAMENTOS\/H2P1000 - [A-Z] - ORÇ - Hotel do Mar$/.test(p));
   assert(pasta && e.pastas.includes(`${pasta}/01_ConsultasClientes`), "pasta");
   assert(e.modelo.includes(`${pasta}/02_Processo/${pasta.split("/").pop()}.xlsx`) && e.modelo.includes(`${ORC}/H2P99999 - ORÇ - XXXXXX/02_Processo/H2P-XXX-ORÇ - XXXXX.xlsx`), JSON.stringify(e.modelo));
   const la = Object.fromEntries(e.ficheiros.filter((f) => f.caminho.startsWith(`${pasta}/01_ConsultasClientes/`)).map((f) => [f.caminho.split("/").pop(), f]));
-  assert(Object.keys(la).sort().join() === "Mapa.xlsx,Pedido.msg,Planta.pdf,Resumo do Pedido.txt", Object.keys(la).join());
-  assert(la["Mapa.xlsx"].bytes === 7_000_000 && la["Mapa.xlsx"].partes === 3, JSON.stringify(la["Mapa.xlsx"]));
+  assert(Object.keys(la).sort().join() === "Fotos.zip,Mapa.xlsx,Pedido.msg,Planta.pdf,Resumo do Pedido.txt", Object.keys(la).join());
+  assert(la["Fotos.zip"].bytes === 7_000_000 && la["Fotos.zip"].partes === 3, "envio por partes");
   assert(la["Resumo do Pedido.txt"].texto.includes("DATA DE ENTREGA: 29/01/2027") && la["Resumo do Pedido.txt"].texto.includes("CLIENTE: Cliente Pastas SA - Ana Sá, tel. 220 000 000"), la["Resumo do Pedido.txt"].texto);
+  const s = (await readSheet(Buffer.from(e.alterados[`${pasta}/02_Processo/${pasta.split("/").pop()}.xlsx`], "base64"), "Orç_SECOS"));
+  const linhas = s.filter((l) => l.includes("1.1.1") || l.includes("2.1.1")).map((l) => l.filter((c) => c !== null).slice(0, 6).map(String));
+  assert(linhas.length === 2 && linhas[0].includes("CA") && linhas[0].includes("MT") && linhas[0].includes("120.5") && linhas[1].includes("RE"), JSON.stringify(linhas));
   assert((await abre(admin, `/pasta/orcamentos/${admin.url().split("/").pop()}`))?.includes("H2P1000"), "abrir a pasta");
 });
 
@@ -182,10 +189,25 @@ await teste("Cliente que não está na lista é criado com o orçamento; um envi
   // A primeira parte do primeiro ficheiro é recusada pelo SharePoint.
   let recusado = false;
   await admin.route("**/ficheiros", async (rota) => { if (!recusado && rota.request().method() === "PUT") { recusado = true; await modo("recusa"); } await rota.continue(); });
-  await admin.click("button:has-text('Criar orçamento')"); await ok(admin, "Há 1 ficheiro por guardar."); await foto(admin, "orcamento-falha");
-  await admin.click("button:has-text('Tentar outra vez')"); await admin.waitForURL(/\/orcamentos\/[0-9a-f-]{36}$/, { timeout: 30000 });
+  // O nome da obra é o do pedido anterior: a app avisa e só cria se a pessoa insistir.
+  await admin.click("button:has-text('Criar orçamento')"); await ok(admin, "Já há um orçamento com este nome de obra"); await ok(admin, "H2P1000 - Hotel do Mar"); await foto(admin, "orcamento-repetido");
+  assert((await db`select 1 from orcamentos where numero = 'H2P1001'`).length === 0, "criado sem confirmar");
+  await admin.click("button:has-text('Criar mesmo assim')"); await ok(admin, "Há 1 ficheiro por guardar."); await foto(admin, "orcamento-falha");
+  await admin.click("button:has-text('Tentar outra vez')"); await admin.waitForSelector("text=Orç_SECOS preenchida", { timeout: 30000 }); await ok(admin, "Há orçamentos com nome parecido");
   const [c] = await db`select e.e_cliente, e.email from orcamentos o join empresas e on e.id = o.cliente_id where o.numero = 'H2P1001' and e.nome = 'Construções Fictícias, Lda'`;
   assert(c?.e_cliente && c.email === "ana@obras.example", JSON.stringify(c));
+});
+
+await teste("Na ficha: não escreve por cima, pergunta qual é o mapa e não substitui um Excel alterado entretanto", async () => {
+  const [o] = await db`select id from orcamentos where numero = 'H2P1000'`;
+  await admin.goto(`${BASE}/orcamentos/${o.id}`); await admin.click("button:has-text('Preencher a Orç_SECOS')"); await ok(admin, "já tem dados até à linha 16");
+  await admin.goto(`${BASE}/orcamentos/novo`); await admin.fill("#nome", "Dois mapas"); await admin.selectOption("#cliente_id", cli.id);
+  await largar(admin, ["Lote A.xlsx", Buffer.from(gerarMapa(MAPA_EXEMPLO))], ["Lote B.xlsx", Buffer.from(gerarMapa(MAPA_EXEMPLO.slice(0, 7)))]);
+  await admin.click("button:has-text('Criar orçamento')"); await admin.waitForSelector("text=Diga qual é o mapa de quantidades", { timeout: 30000 });
+  await admin.selectOption("#mapa_ficheiro", "Lote B.xlsx"); await modo("alterado"); await admin.click("button:text-is('Preencher')"); await ok(admin, "foi alterado no SharePoint enquanto");
+  await admin.click("button:has-text('Tentar outra vez')"); await ok(admin, "Diga qual é o mapa"); await admin.selectOption("#mapa_ficheiro", "Lote B.xlsx");
+  await admin.click("button:text-is('Preencher')"); await ok(admin, "Orç_SECOS preenchida: 2 artigos, nas linhas 5 a 8");
+  const r = await colab.request.post(`${BASE}/orcamentos/${o.id}/mapa`, { headers: { origin: BASE }, data: { ficheiros: [] } }); assert(r.status() === 403, `colaborador ${r.status()}`);
 });
 
 await teste("Número que já tem pasta é recusado e o orçamento não é criado", async () => {

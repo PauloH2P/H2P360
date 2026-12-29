@@ -12,6 +12,7 @@ import { adjudicarBD, atualizarOrcamentoBD, criarOrcamentoBD, criarPropostaBD, g
 import {
   adjudicarMapaBD, anularAdjudicacaoBD, apagarMapaBD, atualizarMapaBD, criarMapasBD, encomendarMapaBD, guardarLinkPropostaBD, guardarPrecosBD, linhasMapa, pedirPropostasBD, propostasMapa, retirarPropostaBD,
 } from "@/lib/dados/mapas";
+import { procurarRepetidos } from "@/lib/dados/mapa-orcamento";
 import { arquivarProposta, atualizarExcelMapas } from "@/lib/dados/excel-obra";
 import { atualizarBobineBD, criarBobineBD, devolverBobineBD, transferirBobineBD } from "@/lib/dados/bobines";
 import { guardarPastaObraBD, obterObra, podeNaObra } from "@/lib/dados/obras";
@@ -68,7 +69,7 @@ const camposOrcamento = {
   local_obra: textoOpc(300), tipo_obra: textoOpc(100), contacto_email: emailOpc, contacto_telefone: textoOpc(40),
 };
 
-export type OrcamentoCriado = { erro: string } | { id: string; pasta: string | null; aviso: string | null };
+export type OrcamentoCriado = { erro: string } | { repetidos: string[] } | { id: string; pasta: string | null; aviso: string | null; parecidos: string[] };
 
 /** Copia o modelo, dá o nome ao Excel do processo e escreve o resumo. Uma falha aqui é um aviso: o orçamento já existe. */
 async function encherPastaOrcamento(p: Awaited<ReturnType<typeof prepararPastaOrcamento>>, d: DadosResumo): Promise<string | null> {
@@ -89,19 +90,21 @@ export async function criarOrcamento(fd: FormData): Promise<OrcamentoCriado> {
   const lim = await limite(s.colaborador.id);
   if (lim) return { erro: lim.erro! };
   const v = lerForm(z.object({
-    ...camposOrcamento, cliente_id: uuidOpc, cliente_novo: textoOpc(200), criar_pasta: z.preprocess((x) => x === "sim", z.boolean()),
+    ...camposOrcamento, cliente_id: uuidOpc, cliente_novo: textoOpc(200), criar_pasta: z.preprocess((x) => x === "sim", z.boolean()), repetir: z.preprocess((x) => x === "sim", z.boolean()),
   }), fd);
   if (!v.ok) return { erro: v.erro };
-  const { cliente_novo, criar_pasta, ...d } = v.dados;
+  const { cliente_novo, criar_pasta, repetir, ...d } = v.dados;
   if (cliente_novo && !podeTodos(s, "empresas", "criar")) return { erro: "Não tem permissão para criar clientes. Escolha um da lista." };
   if (!cliente_novo && !d.cliente_id) return { erro: "Escolha quem pediu o orçamento." };
   try {
+    const { iguais, parecidos } = await procurarRepetidos(d.numero, d.nome);
+    if (iguais.length && !repetir) return { repetidos: iguais };
     const responsavel = d.responsavel_id ? (await listaColaboradores()).find((c) => c.id === d.responsavel_id)?.nome ?? null : null;
     const pasta = criar_pasta ? await prepararPastaOrcamento(d.numero, nomePastaOrcamento(d.numero, d.nome, responsavel)) : null;
     const id = await criarOrcamentoBD(pasta ? { ...d, pasta_sharepoint: null } : d, cliente_novo, s.colaborador.id);
     const aviso = pasta ? await encherPastaOrcamento(pasta, { ...d, cliente: (await obterOrcamento(id))!.cliente }) : null;
     revalidatePath("/orcamentos", "layout");
-    return { id, pasta: pasta?.nome ?? null, aviso };
+    return { id, pasta: pasta?.nome ?? null, aviso, parecidos: [...iguais, ...parecidos] };
   } catch (e) {
     return { erro: mensagemErro(e).replace("registo com esse valor", "orçamento com esse número") };
   }

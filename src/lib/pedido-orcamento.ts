@@ -62,3 +62,24 @@ export const textoDeHtml = (html: string) => html
 
 /** Assunto sem "FW:", "RE:", "Enc.:", para propor o nome da empreitada. */
 export const assuntoLimpo = (t: string) => t.replace(/^(\s*(fwd?|re|enc|rv|res|tr)\s*\.?\s*:\s*)+/i, "").replace(/\s+/g, " ").trim();
+
+/** Nome da obra sem número, letra, "ORÇ", acentos nem pontuação, para comparar pastas. */
+export const nomeComparavel = (t: string) => t.normalize("NFC")
+  .replace(/^\s*H2P\s*\d+(\.\d+)?\s*-?\s*/i, "").replace(/^[A-Z]\s*-\s*/i, "").replace(/^OR[ÇC]\s*-?\s*/i, "").replace(/^NORMAL\s*-?\s*/i, "")
+  .normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+const palavras = (t: string) => new Set(t.split(" ").filter((p) => p.length >= 3));
+/** Orçamentos com o mesmo nome de obra (iguais) ou com nome próximo (parecidos). `nomes`: "H2P1407 - D - ORÇ - Hospital". */
+export function obrasRepetidas(nome: string, nomes: readonly string[]): { iguais: string[]; parecidos: string[] } {
+  const alvo = nomeComparavel(nome), pa = palavras(alvo), iguais: string[] = [], parecidos: string[] = [];
+  if (!alvo) return { iguais, parecidos };
+  for (const n of new Set(nomes)) {
+    if (!/^\s*H2P\s*\d/i.test(n) || POR_USAR.test(n.normalize("NFC"))) continue;
+    const x = nomeComparavel(n), px = palavras(x);
+    if (!x) continue;
+    if (x === alvo) { iguais.push(n); continue; }
+    const comuns = [...pa].filter((p) => px.has(p)).length, uniao = new Set([...pa, ...px]).size;
+    if ((pa.size && px.size && comuns / uniao >= 0.6) || (x.length >= 6 && alvo.length >= 6 && (` ${x} `.includes(` ${alvo} `) || ` ${alvo} `.includes(` ${x} `)))) parecidos.push(n);
+  }
+  return { iguais, parecidos };
+}

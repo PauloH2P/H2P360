@@ -6,9 +6,11 @@ import { useRef, useState } from "react";
 import { criarOrcamento } from "@/app/(app)/fluxo-acoes";
 import type { RespostaPedido } from "@/app/(app)/orcamentos/ler/route";
 import { Campo, Escolha, opcoesNome } from "@/components/Campos";
+import { MapaQuantidades } from "@/components/MapaQuantidades";
 import { CamposOrcamento } from "@/components/Orcamento";
 import type { Orcamento } from "@/lib/dados/comercial";
 import { EXTENSOES_EMAIL, abrirEmail, eEmail } from "@/lib/email";
+import { ficheirosExcel } from "@/lib/orcamento/nomes";
 import { BYTES_PARTE, MAX_BYTES_EMAIL, MAX_BYTES_FICHEIRO, MAX_FICHEIROS, MAX_TEXTO_EMAIL, PASTA_CONSULTA, assuntoLimpo } from "@/lib/pedido-orcamento";
 
 // Orçamento novo: larga-se o email do cliente, a app preenche os campos, a pessoa confirma e ao criar
@@ -16,7 +18,7 @@ import { BYTES_PARTE, MAX_BYTES_EMAIL, MAX_BYTES_FICHEIRO, MAX_FICHEIROS, MAX_TE
 
 type Pessoa = { id: string; nome: string };
 type Ficheiro = { k: number; nome: string; dados: Blob; estado: "" | "a_enviar" | "enviado"; pct: number; erro: string };
-type Criado = { id: string; pasta: string | null; aviso: string | null };
+type Criado = { id: string; pasta: string | null; aviso: string | null; parecidos: string[] };
 
 let seq = 0;
 const novo = (nome: string, dados: Blob): Ficheiro => ({ k: ++seq, nome, dados, estado: "", pct: 0, erro: "" });
@@ -39,6 +41,10 @@ async function enviar(id: string, f: Ficheiro, avancou: (pct: number) => void) {
   }
 }
 
+const Lista = ({ titulo, itens }: { titulo: string; itens: string[] }) => (
+  <div className="text-sm"><p>{titulo}</p><ul className="list-disc pl-5">{itens.map((i) => <li key={i}>{i}</li>)}</ul></div>
+);
+
 export function NovoOrcamento({ numero, hoje, eu, clientes, pessoas, leituraAtiva, sharepoint, criaClientes }: {
   numero: string; hoje: string; eu: string; clientes: Pessoa[]; pessoas: Pessoa[]; leituraAtiva: boolean; sharepoint: boolean; criaClientes: boolean;
 }) {
@@ -49,9 +55,10 @@ export function NovoOrcamento({ numero, hoje, eu, clientes, pessoas, leituraAtiv
   const [leitura, setLeitura] = useState<{ a_ler: boolean; nota: string; avisos: string[] }>({ a_ler: false, nota: "", avisos: [] });
   const [arrastar, setArrastar] = useState(false);
   const [criarPasta, setCriarPasta] = useState(sharepoint);
-  const [fase, setFase] = useState<"" | "a_criar" | "a_enviar" | "parado">("");
+  const [fase, setFase] = useState<"" | "a_criar" | "a_enviar" | "parado" | "feito">("");
   const [criado, setCriado] = useState<Criado | null>(null);
   const [erro, setErro] = useState("");
+  const [repetidos, setRepetidos] = useState<string[]>([]);
   const form = useRef<HTMLFormElement>(null);
   const entrada = useRef<HTMLInputElement>(null);
 
@@ -121,15 +128,19 @@ export function NovoOrcamento({ numero, hoje, eu, clientes, pessoas, leituraAtiv
       try { await enviar(c.id, f, (pct) => mudar(f.k, { pct })); mudar(f.k, { estado: "enviado" }); }
       catch (e) { falhas++; mudar(f.k, { estado: "", erro: e instanceof Error ? e.message : "O ficheiro não foi guardado." }); }
     }
-    if (falhas || c.aviso) setFase("parado"); else router.push(`/orcamentos/${c.id}`);
+    if (falhas || c.aviso) setFase("parado");
+    else if (c.parecidos.length || (c.pasta && ficheirosExcel(lista.map((f) => f.nome)).length)) setFase("feito");
+    else router.push(`/orcamentos/${c.id}`);
   }
 
   async function criar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    setErro(""); setFase("a_criar");
+    if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "repetir") fd.set("repetir", "sim");
+    setErro(""); setRepetidos([]); setFase("a_criar");
     const r = await criarOrcamento(fd).catch(() => ({ erro: "Sem resposta do servidor. Confirme na lista se o orçamento ficou criado antes de repetir." }));
     if ("erro" in r) { setErro(r.erro); setFase(""); return; }
+    if ("repetidos" in r) { setRepetidos(r.repetidos); setFase(""); return; }
     setCriado(r);
     await enviarTodos(r, r.pasta ? ficheiros : []);
   }
@@ -182,6 +193,13 @@ export function NovoOrcamento({ numero, hoje, eu, clientes, pessoas, leituraAtiv
             <Link href={`/orcamentos/${criado.id}`} className="btn-sec">Abrir o orçamento</Link>
           </div>
         </div>
+      ) : criado && fase === "feito" ? (
+        <div className="cartao space-y-3">
+          <p className="font-semibold text-positive">✓ Orçamento criado{criado.pasta && `, na pasta «${criado.pasta}»`}.</p>
+          {criado.parecidos.length > 0 && <Lista titulo="Há orçamentos com nome parecido. Confirme se não é o mesmo pedido:" itens={criado.parecidos} />}
+          {criado.pasta && ficheirosExcel(ficheiros.map((f) => f.nome)).length > 0 && <MapaQuantidades id={criado.id} logo />}
+          <Link href={`/orcamentos/${criado.id}`} className="btn-sec inline-block">Abrir o orçamento</Link>
+        </div>
       ) : (
         <form ref={form} onSubmit={criar} className="cartao">
           <fieldset disabled={fase !== ""} className="grid gap-3 sm:grid-cols-3">
@@ -203,6 +221,12 @@ export function NovoOrcamento({ numero, hoje, eu, clientes, pessoas, leituraAtiv
             )}
             <div className="col-span-full flex flex-wrap items-center gap-3">
               <button className="btn" disabled={ocupado}>{fase === "a_criar" ? "A criar o orçamento e a pasta…" : fase === "a_enviar" ? "A guardar os ficheiros…" : "Criar orçamento"}</button>
+              {repetidos.length > 0 && (
+                <div role="alert" className="w-full space-y-2 rounded-md bg-warning-tint px-3 py-2 text-warning">
+                  <Lista titulo="Já há um orçamento com este nome de obra. Ainda não criei nada:" itens={repetidos} />
+                  <button className="btn-sec" value="repetir">Criar mesmo assim</button>
+                </div>
+              )}
               {erro && <p role="alert" className="text-sm text-negative">{erro}</p>}
               {ocupado && fase && <p role="status" className="text-sm text-muted">Não feche esta página até terminar.</p>}
             </div>
