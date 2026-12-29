@@ -1,12 +1,14 @@
 import "server-only";
 import postgres from "postgres";
 import { env } from "@/lib/env";
+import { criarSqlServer } from "@/lib/bd/sqlserver";
 
 /**
- * Ligação à base de dados (Postgres standard).
+ * Ligação à base de dados: Postgres ou SQL Server, conforme o DATABASE_URL (postgres:// ou sqlserver://).
  * Todas as consultas usam o "tagged template" sql`...`: os valores vão sempre como parâmetros
  * ($1, $2…) e nunca são colados no texto do SQL, o que impede injeção de SQL.
- * Para mudar para um servidor próprio basta trocar DATABASE_URL.
+ * As consultas escrevem-se em SQL do Postgres; no SQL Server são traduzidas (src/lib/bd/traduzir.ts).
+ * As poucas que o tradutor não conhece escrevem-se nas duas formas, com porMotor().
  */
 declare global {
   var __h2p360_sql: postgres.Sql | undefined;
@@ -22,8 +24,14 @@ declare global {
  */
 const PARADA_MAX_MS = 5_000;
 
-function criar() {
+export type Motor = "postgres" | "sqlserver";
+export const motor = (): Motor => (env().DATABASE_URL.startsWith("sqlserver://") ? "sqlserver" : "postgres");
+/** Escolhe a forma certa para a base de dados em uso (consultas ou pedaços de consulta). */
+export const porMotor = <T>(x: Record<Motor, () => T>): T => x[motor()]();
+
+function criar(): postgres.Sql {
   const e = env();
+  if (motor() === "sqlserver") return criarSqlServer(e.DATABASE_URL);
   const local = /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(e.DATABASE_URL);
   return postgres(e.DATABASE_URL, {
     // Pooler em modo transação (Supabase/PgBouncer) não suporta prepared statements com nome.
@@ -58,7 +66,7 @@ function criar() {
 function instancia() {
   const agora = Date.now();
   const anterior = globalThis.__h2p360_sql;
-  if (anterior && agora - (globalThis.__h2p360_sql_uso ?? agora) > PARADA_MAX_MS) {
+  if (anterior && motor() === "postgres" && agora - (globalThis.__h2p360_sql_uso ?? agora) > PARADA_MAX_MS) {
     // Dá até 30 s a consultas que ainda estejam a correr e fecha o resto.
     anterior.end({ timeout: 30 }).catch(() => {});
     globalThis.__h2p360_sql = undefined;

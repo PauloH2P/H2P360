@@ -22,7 +22,7 @@ async function teste(nome, fn) {
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const link = (email) => execFileSync("node", ["scripts/link-password.mjs", email], {
-  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
+  env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:${process.env.PGPORT ?? 5433}/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
 }).toString().trim();
 const PW = "cavalo bateria agrafo correto";
 const browser = await pw.chromium.launch();

@@ -7,7 +7,7 @@ import { z } from "zod";
  */
 const esquema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, "tem de começar por postgres://"),
+  DATABASE_URL: z.string().regex(/^(postgres(ql)?|sqlserver):\/\//, "tem de começar por postgres:// ou sqlserver://"),
   /** Endereço público da app, ex.: https://h2p360.h2p.pt (usado nos links de email; nunca se confia no Host do pedido). */
   APP_URL: z.url(),
   DATABASE_SSL: z.enum(["require", "disable"]).optional(),
