@@ -11,6 +11,7 @@ import { dataPt } from "@/lib/tipos";
 import { Cabecalho, Campo, Escolha, Pilula, hojePt, opcoesNome } from "@/components/Campos";
 import { FormAcao } from "@/components/FormAcao";
 import { CORES_ORCAMENTO, CamposOrcamento } from "@/components/Orcamento";
+import { MapaQuantidades } from "@/components/MapaQuantidades";
 import { EscolherPasta } from "@/components/EscolherPasta";
 import { localProposto, sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { adjudicarOrcamento, guardarOrcamento, guardarVersao, novaVersao } from "../../fluxo-acoes";
@@ -27,7 +28,8 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
     versoesDe(id), listarPropostas({ orcamentoId: id }), editar ? empresasParaEscolher("cliente") : [],
     editar || adjudicar ? listaColaboradores() : [], adjudicar ? proximoCodigoObra() : "", adjudicar ? localProposto() : null,
   ]);
-  const pasta = (await sharepointConfigurado()) ? `/pasta/orcamentos/${id}` : o.pasta_sharepoint;
+  const ligado = await sharepointConfigurado();
+  const pasta = ligado ? `/pasta/orcamentos/${id}` : o.pasta_sharepoint;
   const ultima = versoes[0];
   const comValor = versoes.filter((v) => v.valor !== null);
   return (
@@ -95,6 +97,14 @@ export default async function OrcamentoPage({ params }: PageProps<"/orcamentos/[
               </FormAcao>
             </>
           )}
+        </section>
+      )}
+
+      {editar && aberto && ligado && (
+        <section className="cartao space-y-2">
+          <h2 className="font-semibold">Mapa de quantidades</h2>
+          <p className="text-sm text-muted">Copia o Excel do cliente, que está em 01_ConsultasClientes, para a folha Orç_SECOS do Excel de 02_Processo e dá uma sigla a cada artigo. Se a folha já tiver artigos, não altera nada.</p>
+          <MapaQuantidades id={id} />
         </section>
       )}
 
