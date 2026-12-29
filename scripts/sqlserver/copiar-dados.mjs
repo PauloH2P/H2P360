@@ -17,9 +17,11 @@ if (!ORIGEM || !DESTINO) {
 }
 const esquema = JSON.parse(readFileSync(new URL("../../src/lib/bd/esquema.json", import.meta.url), "utf8"));
 const TABELAS = Object.keys(esquema.unicos);
+// Colunas que ainda existem na origem mas que a app já não usa: a ligação ao login antigo do Supabase (sai com a migração 0006).
+const IGNORADAS = { colaboradores: ["user_id"] };
 
 // Tudo em texto, tal como o Postgres o escreve, para não perder casas decimais nem frações de segundo.
-const pg = postgres(ORIGEM, { max: 1, prepare: false, onnotice: () => {}, ssl: /@(localhost|127\.)|host=\//.test(ORIGEM) ? false : "require" });
+const pg = postgres(ORIGEM, { max: 1, max_pipeline: 1, prepare: false, onnotice: () => {}, ssl: /@(localhost|127\.)|host=\//.test(ORIGEM) ? false : "require" });
 const pool = await new mssql.ConnectionPool(lerLigacao(DESTINO)).connect();
 const nome = (t) => `[${t}]`;
 let falhou = false;
@@ -50,7 +52,7 @@ try {
       const falta = orig.filter((x) => !cs.some((c) => c.coluna === x.c));
       const usar = cs.filter((c) => orig.some((x) => x.c === c.coluna));
       const calculada = await o`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = ${t} and is_generated = 'ALWAYS'`;
-      const perdidas = falta.filter((x) => !calculada.some((y) => y.c === x.c));
+      const perdidas = falta.filter((x) => !calculada.some((y) => y.c === x.c) && !IGNORADAS[t]?.includes(x.c));
       if (perdidas.length) throw new Error(`${t}: colunas que o destino não tem: ${perdidas.map((x) => x.c).join(", ")}`);
       const tipo = (c) => orig.find((x) => x.c === c.coluna).t;
       const sel = usar.map((c) => {
