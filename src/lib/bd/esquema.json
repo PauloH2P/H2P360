@@ -1,0 +1,894 @@
+{
+ "tipos": {
+  "referencia": "texto",
+  "designacao": "texto",
+  "familia_codigo": "texto",
+  "unidade": "texto",
+  "preco_custo": "numero",
+  "preco_atualizado_em": "data",
+  "visivel_app": "bit",
+  "ativo": "bit",
+  "created_at": "instante",
+  "updated_at": "instante",
+  "marca": "texto",
+  "preco1": "numero",
+  "preco2": "numero",
+  "preco3": "numero",
+  "auto_id": "uuid",
+  "linha_id": "uuid",
+  "quantidade": "numero",
+  "obra_id": "uuid",
+  "mes": "data",
+  "valor_enviado": "numero",
+  "data_envio": "data",
+  "valor_aprovado": "numero",
+  "data_aprovacao": "data",
+  "n_fatura": "texto",
+  "notas": "texto",
+  "criado_em": "instante",
+  "criado_por": "uuid",
+  "tipo": "texto",
+  "empresa_id": "uuid",
+  "inicio": "data",
+  "fim": "data",
+  "horas_original": "numero",
+  "valor_original": "numero",
+  "observacoes": "texto",
+  "original_nome": "texto",
+  "original_link": "texto",
+  "excel_id": "texto",
+  "excel_link": "texto",
+  "excel_em": "instante",
+  "excel_erro": "texto",
+  "validado_em": "instante",
+  "validado_por": "uuid",
+  "funcionario": "texto",
+  "colaborador_id": "uuid",
+  "ordem": "numero",
+  "horas": "numero",
+  "valor_hora": "numero",
+  "matricula": "texto",
+  "descricao": "texto",
+  "fornecedor_id": "uuid",
+  "data_entrada": "data",
+  "data_saida": "data",
+  "doc_tipo": "texto",
+  "doc_numero": "texto",
+  "doc_saida": "texto",
+  "nome": "texto",
+  "email": "texto",
+  "telefone": "texto",
+  "perfil": "texto",
+  "perfil_codigo": "texto",
+  "custo_hora": "numero",
+  "categoria": "texto",
+  "nif": "texto",
+  "morada": "texto",
+  "localidade": "texto",
+  "codigo_postal": "texto",
+  "niss": "texto",
+  "funcao": "texto",
+  "num_utente": "texto",
+  "cc_numero": "texto",
+  "cc_validade": "data",
+  "passaporte_numero": "texto",
+  "passaporte_validade": "data",
+  "tr_numero": "texto",
+  "tr_validade": "data",
+  "nacionalidade": "texto",
+  "data_nascimento": "data",
+  "email_pessoal": "texto",
+  "iban": "texto",
+  "contacto_emergencia": "texto",
+  "parentesco": "texto",
+  "num_mecanografico": "texto",
+  "hab_9ano": "bit",
+  "hab_12ano": "bit",
+  "hab_ens_superior": "bit",
+  "curso": "texto",
+  "estado_civil": "texto",
+  "cargo": "texto",
+  "data_admissao": "data",
+  "email_empresa": "texto",
+  "contacto_empresa": "texto",
+  "linha": "numero",
+  "venda": "numero",
+  "seco": "numero",
+  "objetivo": "numero",
+  "compra": "numero",
+  "fornecedor_texto": "texto",
+  "anulado": "bit",
+  "importado_em": "instante",
+  "importado_por": "uuid",
+  "codigo": "texto",
+  "tipo_entidade": "texto",
+  "natureza": "texto",
+  "movimenta_stock": "bit",
+  "permite_template": "bit",
+  "obriga_morada_descarga": "bit",
+  "numero_com_obra": "bit",
+  "conf_documento_id": "uuid",
+  "serie_id": "uuid",
+  "chave": "texto",
+  "segredo": "bit",
+  "atualizado_em": "instante",
+  "atualizado_por": "uuid",
+  "password_hash": "texto",
+  "falhas_seguidas": "numero",
+  "bloqueada_ate": "instante",
+  "password_alterada_em": "instante",
+  "ultimo_acesso": "instante",
+  "criada_em": "instante",
+  "artigo": "texto",
+  "preco_unit": "numero",
+  "indicadores": "texto",
+  "tipo_documento_id": "uuid",
+  "cliente_id": "uuid",
+  "morada_descarga_id": "uuid",
+  "responsavel_id": "uuid",
+  "estado": "texto",
+  "fechado_em": "instante",
+  "documento_id": "uuid",
+  "artigo_id": "uuid",
+  "preco_unitario": "numero",
+  "desconto_pct": "numero",
+  "iva_pct": "numero",
+  "total_liquido": "numero",
+  "linha_origem_id": "uuid",
+  "linha_destino_id": "uuid",
+  "tipo_codigo": "texto",
+  "link": "texto",
+  "nome_ficheiro": "texto",
+  "data_emissao": "data",
+  "data_validade": "data",
+  "assunto": "texto",
+  "corpo": "texto",
+  "contacto": "texto",
+  "e_cliente": "bit",
+  "e_dono_obra": "bit",
+  "e_subempreiteiro": "bit",
+  "alvara": "texto",
+  "ativa": "bit",
+  "e_propria": "bit",
+  "nivel": "texto",
+  "ip": "texto",
+  "user_agent": "texto",
+  "detalhe": "texto",
+  "viatura_id": "uuid",
+  "km": "numero",
+  "custo": "numero",
+  "campo": "texto",
+  "fator": "numero",
+  "toconline_id": "texto",
+  "cliente_nome": "texto",
+  "cliente_nif": "texto",
+  "pendente": "numero",
+  "anulada": "bit",
+  "obra_origem": "texto",
+  "data_inicio": "data",
+  "data_fim": "data",
+  "n_inventario": "texto",
+  "prefixo": "texto",
+  "n_serie": "texto",
+  "ref_produto": "texto",
+  "garantia": "texto",
+  "data_compra": "data",
+  "etiqueta": "texto",
+  "atribuida_em": "instante",
+  "formacao_id": "uuid",
+  "formador": "texto",
+  "certificado": "bit",
+  "codigo_erp": "texto",
+  "telemovel": "texto",
+  "condicoes_pagamento": "texto",
+  "tipos": "texto",
+  "morada_carga_id": "uuid",
+  "inicio_transporte": "instante",
+  "at_codigo": "texto",
+  "at_registado_em": "instante",
+  "at_registado_por": "uuid",
+  "janela_inicio": "instante",
+  "contagem": "numero",
+  "mapa_id": "uuid",
+  "venda_unit": "numero",
+  "seco_unit": "numero",
+  "objetivo_pct": "numero",
+  "proposta_id": "uuid",
+  "data_adjudicacao": "data",
+  "valor_compra": "numero",
+  "encomenda_id": "uuid",
+  "rotulo": "texto",
+  "titulo": "texto",
+  "visivel": "bit",
+  "area_codigo": "texto",
+  "pagina": "texto",
+  "modulo": "texto",
+  "perfis": "texto",
+  "distrito": "texto",
+  "codigo_pais": "texto",
+  "pais": "texto",
+  "bobine_id": "uuid",
+  "de_obra_id": "uuid",
+  "para_obra_id": "uuid",
+  "ferramenta_id": "uuid",
+  "de_colaborador_id": "uuid",
+  "para_colaborador_id": "uuid",
+  "para_texto": "texto",
+  "dados": "texto",
+  "consultado_em": "instante",
+  "trabalhos": "texto",
+  "valor_contratado": "numero",
+  "dono_obra_id": "uuid",
+  "diretor_obra_id": "uuid",
+  "encarregado_id": "uuid",
+  "data_fim_prevista": "data",
+  "data_fecho": "data",
+  "valor_adjudicado": "numero",
+  "margem_prevista_pct": "numero",
+  "pasta_sharepoint": "texto",
+  "orcamento_id": "uuid",
+  "versao": "numero",
+  "adjudicada": "bit",
+  "pedido_por": "texto",
+  "data_pedido": "data",
+  "data_limite": "data",
+  "local_obra": "texto",
+  "tipo_obra": "texto",
+  "contacto_email": "texto",
+  "contacto_telefone": "texto",
+  "acao": "texto",
+  "ambito": "texto",
+  "ver": "texto",
+  "criar": "texto",
+  "editar": "texto",
+  "anular": "texto",
+  "exportar": "texto",
+  "data_rececao": "data",
+  "h_normal": "numero",
+  "h_extra": "numero",
+  "h_noturna": "numero",
+  "h_sab": "numero",
+  "h_sab_extra": "numero",
+  "h_sab_noturna": "numero",
+  "h_dom": "numero",
+  "h_dom_extra": "numero",
+  "h_dom_noturna": "numero",
+  "estadia": "bit",
+  "obs": "texto",
+  "token_hash": "texto",
+  "expira_em": "instante",
+  "ultimo_uso": "instante",
+  "aplica_a": "texto",
+  "tem_validade": "bit",
+  "dias_aviso": "numero",
+  "obrigatorio": "bit",
+  "usado_em": "instante",
+  "modelo": "texto",
+  "data_matricula": "data",
+  "mes_iuc": "numero",
+  "data_aquisicao": "data",
+  "km_aquisicao": "numero",
+  "km_atual": "numero",
+  "km_proxima_revisao": "numero",
+  "data_proxima_ipo": "data",
+  "data_seguro": "data",
+  "localizacao": "texto"
+ },
+ "nulaveis": [
+  "alvara",
+  "anular",
+  "artigo",
+  "artigo_id",
+  "at_codigo",
+  "at_registado_em",
+  "at_registado_por",
+  "atribuida_em",
+  "atualizado_por",
+  "bloqueada_ate",
+  "cargo",
+  "categoria",
+  "cc_numero",
+  "cc_validade",
+  "cliente_id",
+  "cliente_nif",
+  "cliente_nome",
+  "codigo",
+  "codigo_erp",
+  "codigo_postal",
+  "colaborador_id",
+  "compra",
+  "condicoes_pagamento",
+  "contacto",
+  "contacto_email",
+  "contacto_emergencia",
+  "contacto_empresa",
+  "contacto_telefone",
+  "criado_por",
+  "criar",
+  "curso",
+  "custo",
+  "custo_hora",
+  "data",
+  "data_adjudicacao",
+  "data_admissao",
+  "data_aprovacao",
+  "data_aquisicao",
+  "data_compra",
+  "data_emissao",
+  "data_envio",
+  "data_fecho",
+  "data_fim",
+  "data_fim_prevista",
+  "data_inicio",
+  "data_limite",
+  "data_matricula",
+  "data_nascimento",
+  "data_proxima_ipo",
+  "data_rececao",
+  "data_saida",
+  "data_seguro",
+  "data_validade",
+  "de_colaborador_id",
+  "de_obra_id",
+  "descricao",
+  "detalhe",
+  "diretor_obra_id",
+  "distrito",
+  "doc_numero",
+  "doc_saida",
+  "doc_tipo",
+  "dono_obra_id",
+  "editar",
+  "email",
+  "email_empresa",
+  "email_pessoal",
+  "empresa_id",
+  "encarregado_id",
+  "encomenda_id",
+  "estado_civil",
+  "etiqueta",
+  "excel_em",
+  "excel_erro",
+  "excel_id",
+  "excel_link",
+  "exportar",
+  "familia_codigo",
+  "fechado_em",
+  "fornecedor_id",
+  "fornecedor_texto",
+  "funcao",
+  "garantia",
+  "horas_original",
+  "iban",
+  "importado_por",
+  "inicio_transporte",
+  "ip",
+  "km",
+  "km_aquisicao",
+  "km_atual",
+  "km_proxima_revisao",
+  "link",
+  "local_obra",
+  "localidade",
+  "localizacao",
+  "mapa_id",
+  "marca",
+  "margem_prevista_pct",
+  "matricula",
+  "mes_iuc",
+  "modelo",
+  "morada",
+  "morada_carga_id",
+  "morada_descarga_id",
+  "n_fatura",
+  "n_inventario",
+  "n_serie",
+  "nacionalidade",
+  "nif",
+  "niss",
+  "nome_ficheiro",
+  "notas",
+  "num_mecanografico",
+  "num_utente",
+  "objetivo",
+  "obra_id",
+  "obra_origem",
+  "obs",
+  "observacoes",
+  "orcamento_id",
+  "original_link",
+  "original_nome",
+  "pagina",
+  "para_colaborador_id",
+  "para_obra_id",
+  "para_texto",
+  "parentesco",
+  "passaporte_numero",
+  "passaporte_validade",
+  "pasta_sharepoint",
+  "pedido_por",
+  "pendente",
+  "preco1",
+  "preco2",
+  "preco3",
+  "preco_atualizado_em",
+  "preco_custo",
+  "preco_unit",
+  "prefixo",
+  "proposta_id",
+  "quantidade",
+  "ref_produto",
+  "referencia",
+  "responsavel_id",
+  "seco",
+  "telefone",
+  "telemovel",
+  "tipo_obra",
+  "toconline_id",
+  "total_liquido",
+  "tr_numero",
+  "tr_validade",
+  "trabalhos",
+  "ultimo_acesso",
+  "unidade",
+  "usado_em",
+  "user_agent",
+  "validado_em",
+  "validado_por",
+  "valor",
+  "valor_adjudicado",
+  "valor_aprovado",
+  "valor_compra",
+  "valor_contratado",
+  "valor_original",
+  "venda",
+  "ver"
+ ],
+ "json": [
+  "dados",
+  "detalhe",
+  "indicadores",
+  "perfis",
+  "tipos"
+ ],
+ "unicos": {
+  "artigos": [
+   [
+    "id"
+   ],
+   [
+    "referencia"
+   ]
+  ],
+  "auto_linhas": [
+   [
+    "auto_id",
+    "linha_id"
+   ]
+  ],
+  "autos": [
+   [
+    "id"
+   ],
+   [
+    "obra_id",
+    "tipo",
+    "numero"
+   ]
+  ],
+  "autos_horas": [
+   [
+    "id"
+   ]
+  ],
+  "autos_horas_linhas": [
+   [
+    "auto_id",
+    "data",
+    "funcionario"
+   ]
+  ],
+  "bobines": [
+   [
+    "id"
+   ],
+   [
+    "fornecedor_id",
+    "matricula",
+    "data_entrada"
+   ]
+  ],
+  "colaboradores": [
+   [
+    "id"
+   ],
+   [
+    "email"
+   ],
+   [
+    "empresa_id",
+    "nif"
+   ]
+  ],
+  "compras_historico": [
+   [
+    "id"
+   ],
+   [
+    "linha"
+   ]
+  ],
+  "conf_documentos": [
+   [
+    "id"
+   ],
+   [
+    "codigo"
+   ]
+  ],
+  "conf_documentos_series": [
+   [
+    "conf_documento_id",
+    "serie_id"
+   ]
+  ],
+  "configuracoes": [
+   [
+    "chave"
+   ]
+  ],
+  "contas": [
+   [
+    "colaborador_id"
+   ]
+  ],
+  "contrato_linhas": [
+   [
+    "id"
+   ]
+  ],
+  "dashboard_preferencias": [
+   [
+    "colaborador_id"
+   ]
+  ],
+  "distribuicao_obras": [
+   [
+    "id"
+   ],
+   [
+    "data",
+    "colaborador_id",
+    "obra_id"
+   ],
+   [
+    "data",
+    "empresa_id",
+    "obra_id"
+   ]
+  ],
+  "documentos": [
+   [
+    "id"
+   ],
+   [
+    "tipo_documento_id",
+    "serie_id",
+    "numero"
+   ]
+  ],
+  "documentos_linhas": [
+   [
+    "id"
+   ]
+  ],
+  "documentos_linhas_ligacoes": [
+   [
+    "linha_origem_id",
+    "linha_destino_id"
+   ]
+  ],
+  "documentos_obra": [
+   [
+    "id"
+   ]
+  ],
+  "documentos_subempreiteiro": [
+   [
+    "id"
+   ]
+  ],
+  "documentos_trabalhador": [
+   [
+    "id"
+   ]
+  ],
+  "emails_padrao": [
+   [
+    "codigo"
+   ]
+  ],
+  "empresas": [
+   [
+    "id"
+   ],
+   [
+    "nif"
+   ]
+  ],
+  "estrutura_mensal": [
+   [
+    "mes"
+   ]
+  ],
+  "eventos_seguranca": [
+   [
+    "id"
+   ]
+  ],
+  "eventos_viatura": [
+   [
+    "id"
+   ]
+  ],
+  "familias": [
+   [
+    "codigo"
+   ]
+  ],
+  "fatores_horas": [
+   [
+    "campo"
+   ]
+  ],
+  "faturas_venda": [
+   [
+    "id"
+   ],
+   [
+    "numero"
+   ],
+   [
+    "toconline_id"
+   ]
+  ],
+  "ferias": [
+   [
+    "id"
+   ]
+  ],
+  "ferramentas": [
+   [
+    "id"
+   ],
+   [
+    "n_inventario"
+   ]
+  ],
+  "formacao_trabalhadores": [
+   [
+    "formacao_id",
+    "colaborador_id"
+   ]
+  ],
+  "formacoes": [
+   [
+    "id"
+   ]
+  ],
+  "fornecedor_familias": [
+   [
+    "fornecedor_id",
+    "familia_codigo"
+   ]
+  ],
+  "fornecedores": [
+   [
+    "id"
+   ],
+   [
+    "codigo_erp"
+   ],
+   [
+    "nif"
+   ]
+  ],
+  "guias_transporte": [
+   [
+    "documento_id"
+   ]
+  ],
+  "limites_pedidos": [
+   [
+    "chave"
+   ]
+  ],
+  "mapa_linhas": [
+   [
+    "id"
+   ]
+  ],
+  "mapas": [
+   [
+    "id"
+   ],
+   [
+    "obra_id",
+    "familia_codigo",
+    "tipo"
+   ]
+  ],
+  "menu_areas": [
+   [
+    "codigo"
+   ]
+  ],
+  "menu_itens": [
+   [
+    "id"
+   ],
+   [
+    "pagina"
+   ]
+  ],
+  "moradas_carga_descarga": [
+   [
+    "id"
+   ]
+  ],
+  "movimentos_bobine": [
+   [
+    "id"
+   ]
+  ],
+  "movimentos_ferramenta": [
+   [
+    "id"
+   ]
+  ],
+  "movimentos_viatura": [
+   [
+    "id"
+   ]
+  ],
+  "nif_cache": [
+   [
+    "nif"
+   ]
+  ],
+  "obra_empresas": [
+   [
+    "obra_id",
+    "empresa_id"
+   ]
+  ],
+  "obra_trabalhadores": [
+   [
+    "obra_id",
+    "colaborador_id"
+   ]
+  ],
+  "obra_trabalhos_mais": [
+   [
+    "id"
+   ],
+   [
+    "obra_id",
+    "numero"
+   ]
+  ],
+  "obras": [
+   [
+    "id"
+   ],
+   [
+    "codigo"
+   ]
+  ],
+  "orcamento_versoes": [
+   [
+    "id"
+   ],
+   [
+    "orcamento_id",
+    "versao"
+   ],
+   [
+    "orcamento_id"
+   ]
+  ],
+  "orcamentos": [
+   [
+    "id"
+   ],
+   [
+    "numero"
+   ],
+   [
+    "obra_id"
+   ]
+  ],
+  "perfis": [
+   [
+    "codigo"
+   ]
+  ],
+  "permissoes": [
+   [
+    "perfil_codigo",
+    "modulo",
+    "acao"
+   ]
+  ],
+  "permissoes_documentos": [
+   [
+    "perfil_codigo",
+    "conf_documento_id"
+   ]
+  ],
+  "proposta_precos": [
+   [
+    "proposta_id",
+    "linha_id"
+   ]
+  ],
+  "propostas_fornecedor": [
+   [
+    "id"
+   ],
+   [
+    "mapa_id",
+    "fornecedor_id"
+   ]
+  ],
+  "registos_horas": [
+   [
+    "id"
+   ]
+  ],
+  "series": [
+   [
+    "id"
+   ],
+   [
+    "nome"
+   ]
+  ],
+  "sessoes": [
+   [
+    "token_hash"
+   ]
+  ],
+  "tipos_documento": [
+   [
+    "codigo"
+   ]
+  ],
+  "tokens_password": [
+   [
+    "token_hash"
+   ]
+  ],
+  "unidades_medida": [
+   [
+    "codigo"
+   ]
+  ],
+  "viaturas": [
+   [
+    "id"
+   ],
+   [
+    "matricula"
+   ]
+  ]
+ },
+ "atualizado": {
+  "artigos": "updated_at",
+  "colaboradores": "updated_at",
+  "documentos": "updated_at",
+  "ferramentas": "updated_at",
+  "fornecedores": "updated_at",
+  "viaturas": "updated_at"
+ }
+}

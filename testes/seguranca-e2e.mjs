@@ -4,7 +4,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import postgres from "postgres";
+import { createHash } from "node:crypto";
+import { abrirBD, urlBD } from "./bd.mjs";
 
 // Playwright do projeto ou o instalado globalmente
 const require = createRequire(import.meta.url);
@@ -13,7 +14,7 @@ try { pw = require("playwright"); } catch { pw = require(execFileSync("npm", ["r
 const { chromium } = pw;
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
-const db = postgres({ host: process.env.PGHOST ?? "/tmp/pg", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: process.env.BD ?? "h2p360_teste" });
+const db = await abrirBD();
 const resultados = [];
 let falhas = 0;
 
@@ -32,7 +33,7 @@ const assert = (c, msg) => { if (!c) throw new Error(msg); };
 
 function link(email) {
   return execFileSync("node", ["scripts/link-password.mjs", email], {
-    env: { ...process.env, DATABASE_URL: `postgres://h2p360_app:teste_local@localhost:5433/${process.env.BD ?? "h2p360_teste"}`, APP_URL: BASE },
+    env: { ...process.env, DATABASE_URL: urlBD, APP_URL: BASE },
   }).toString().trim();
 }
 
@@ -168,7 +169,7 @@ await teste("Link de password expira", async () => {
   const p = await ctxAdmin.newPage();
   await p.goto(l);
   assert((await p.textContent("main")).includes("já foi usado ou expirou"), "link expirado aceite");
-  const [t] = await db`select tipo, expira_em - criado_em as validade from tokens_password order by criado_em desc limit 1`;
+  const [t] = await db`select tipo from tokens_password order by criado_em desc limit 1`;
   await p.close();
   return `token guardado só como SHA-256; tipo ${t.tipo}`;
 });
@@ -188,7 +189,7 @@ await teste("Login correto cria sessão com cookie HttpOnly + SameSite=Lax", asy
   const ck = (await ctxAdmin.cookies()).find((c) => c.name.includes("h2p360_sessao"));
   assert(ck && ck.httpOnly && ck.sameSite === "Lax" && ck.path === "/", JSON.stringify(ck));
   assert(!(await paginaAdmin.evaluate(() => document.cookie)).includes("sessao"), "cookie visível em JavaScript");
-  const [s] = await db`select count(*)::int n from sessoes where token_hash = encode(sha256(${ck.value}::bytea), 'hex')`;
+  const [s] = await db`select count(*)::int n from sessoes where token_hash = ${createHash("sha256").update(ck.value).digest("hex")}`;
   assert(s.n === 1, "sessão não guardada como hash");
   return "em HTTPS usa __Host- + Secure; token só como SHA-256 na BD";
 });
@@ -435,7 +436,7 @@ await teste("Só o perfil ADMIN gera links, mesmo que outro perfil possa gerir u
   assert(pr && pr.perfil !== "ADMIN", "falta o colaborador Producao Teste");
   const novas = await db`insert into permissoes (perfil_codigo, modulo, acao, ambito)
     values (${pr.perfil}, 'utilizadores', 'ver', 'todos'), (${pr.perfil}, 'utilizadores', 'gerir', 'todos')
-    on conflict do nothing returning acao`;
+    on conflict (perfil_codigo, modulo, acao) do nothing returning acao`;
   const ctx = await novoContexto("10.0.0.88");
   try {
     const p = await ctx.newPage();
