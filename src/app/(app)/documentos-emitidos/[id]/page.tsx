@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSessao } from "@/lib/auth";
 import { listaObras, listarArtigos } from "@/lib/dados/compras";
+import { precosDoFornecedor } from "@/lib/dados/precos";
+import { sql } from "@/lib/db";
 import { obrasParaEscolher } from "@/lib/dados/obras";
 import { codigosUnidades } from "@/lib/dados/tabelas";
 import {
@@ -31,6 +33,7 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
     ? await Promise.all([linhasPendentes(s, id), listarArtigos({}), codigosUnidades(), listarTipos(), listarSeries(),
         d.natureza === "requisicao" ? obrasParaEscolher(s) : listaObras(), listaFornecedoresAtivos(), listaClientes(), listaMoradasAtivas(), listaResponsaveis()])
     : [[], [], [], [], [], [], [], [], [], []];
+  const precos = new Map((editar ? (await precosDoFornecedor(sql, d.fornecedor_id)).lista : []).map((p) => [p.artigo_id, { preco: p.preco, desconto_pct: p.desconto_pct, referencia: p.referencia_fornecedor }]));
   const seguinte = SEGUINTE[d.natureza];
   const transformar = seguinte && d.estado !== "anulado" && linhas.some((l) => l.qtd_pendente > 0)
     && (await listarTipos(true)).some((t) => t.natureza === seguinte && podeTipoDoc(s, t.id, "criar")) ? seguinte : null;
@@ -128,7 +131,7 @@ export default async function DocumentoPage({ params }: PageProps<"/documentos-e
           </table>
         </div>
         {linhas.length > 0 && <Totais t={totaisDoc(linhas)} />}
-        {editar && <div className="border-t border-line p-4"><FormLinhaDoc documentoId={d.id} artigos={artigos} unidades={unidades} ivaPadrao={ivaPadrao} /></div>}
+        {editar && <div className="border-t border-line p-4"><FormLinhaDoc documentoId={d.id} artigos={artigos.map((a) => ({ id: a.id, referencia: a.referencia, designacao: a.designacao, unidade: a.unidade, preco_custo: a.preco_custo, do_fornecedor: precos.get(a.id) }))} unidades={unidades} ivaPadrao={ivaPadrao} /></div>}
       </section>
 
       {editar && (

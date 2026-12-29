@@ -4,6 +4,7 @@ import { ambitoTipoDoc, podeTipoDoc, tiposDocCom, type Acao, type Quem } from "@
 import { sql } from "@/lib/db";
 import { NATUREZAS, SEGUINTE, linhasAImportar, origensDe, pendente, seriePara, type LinhaXls } from "@/lib/documentos";
 import { ErroApp } from "./erros";
+import { precosDoFornecedor } from "./precos";
 import { trabalhosMais, valorComTM } from "./trabalhos-mais";
 import { eUuid } from "./colaboradores";
 
@@ -315,17 +316,19 @@ async function criarDoc(tx: Tx, eu: Quem, d: DadosCabecalho, linhas: DadosLinha[
     insert into documentos ${tx({ ...dados, data: dados.data ?? hoje(), numero: n, criado_por: eu.colaborador.id })} returning id`;
   if (tipo.natureza === "transporte") await gravarGuia(tx, r.id, guia ?? { morada_carga_id: null, inicio_transporte: null, matricula: null }, dados.data ?? hoje());
   if (linhas.length) {
-    const rows = (await resolverLinhas(tx, linhas)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
+    const rows = (await resolverLinhas(tx, linhas, dados.fornecedor_id)).map((l, i) => ({ ...l, documento_id: r.id, ordem: (i + 1) * 10 }));
     for (let i = 0; i < rows.length; i += 200) await tx`insert into documentos_linhas ${tx(rows.slice(i, i + 200))}`;
   }
   return r.id;
 }
 
 /**
- * Completa linhas novas com os dados do artigo (designação, referência, unidade e último preço de custo quando vêm vazios)
- * e normaliza a unidade para uma das unidades de medida (senão "un").
+ * Completa linhas novas com os dados do artigo (designação, referência, unidade e, quando o preço vem vazio, o preço do
+ * fornecedor do documento ou o último preço de custo) e normaliza a unidade para uma das unidades de medida (senão "un").
  */
-async function resolverLinhas(tx: Tx, linhas: DadosLinha[]) {
+async function resolverLinhas(tx: Tx, linhas: DadosLinha[], fornecedorId: string | null) {
+  const precos = await precosDoFornecedor(tx, fornecedorId);
+  linhas = linhas.map((l) => (l.artigo_id ? l : { ...l, artigo_id: precos.porRef(l.referencia) }));
   const ids = [...new Set(linhas.map((l) => l.artigo_id).filter((x): x is string => !!x))];
   const refs = [...new Set(linhas.filter((l) => !l.artigo_id && l.referencia).map((l) => l.referencia!))];
   type A = { id: string; referencia: string; designacao: string; unidade: string; preco_custo: number | null };
@@ -340,10 +343,11 @@ async function resolverLinhas(tx: Tx, linhas: DadosLinha[]) {
     if (l.artigo_id && !a) throw new ErroApp("Artigo não encontrado.");
     const designacao = l.designacao || a?.designacao;
     if (!designacao) throw new ErroApp("Há uma linha sem designação.");
+    const p = l.preco_unitario === null && a ? precos.porArtigo.get(a.id) : undefined;
     return {
       artigo_id: a?.id ?? null, referencia: l.referencia || a?.referencia || null, designacao,
       quantidade: l.quantidade, unidade: (l.unidade && unidades.get(l.unidade.toLowerCase())) || a?.unidade || "un",
-      preco_unitario: l.preco_unitario ?? a?.preco_custo ?? 0, desconto_pct: l.desconto_pct ?? 0, iva_pct: l.iva_pct ?? 23,
+      preco_unitario: l.preco_unitario ?? p?.preco ?? a?.preco_custo ?? 0, desconto_pct: l.desconto_pct || p?.desconto_pct || 0, iva_pct: l.iva_pct ?? 23,
     };
   });
 }
@@ -385,21 +389,25 @@ async function proximaOrdem(tx: Tx, docId: string) {
 
 export async function adicionarLinhaBD(eu: Quem, docId: string, d: DadosLinha) {
   await sql.begin(async (tx) => {
-    await exigirDoc(tx, eu, docId);
-    let { designacao, preco_unitario, unidade, referencia } = d;
-    if (d.artigo_id) {
+    const doc = await exigirDoc(tx, eu, docId);
+    let { artigo_id, designacao, preco_unitario, desconto_pct, unidade, referencia } = d;
+    const precos = await precosDoFornecedor(tx, doc.fornecedor_id);
+    artigo_id ??= precos.porRef(referencia);
+    if (artigo_id) {
       const [a] = await tx<{ referencia: string; designacao: string; unidade: string; preco_custo: number | null }[]>`
-        select referencia, designacao, unidade, preco_custo::float8 as preco_custo from artigos where id = ${d.artigo_id}`;
+        select referencia, designacao, unidade, preco_custo::float8 as preco_custo from artigos where id = ${artigo_id}`;
       if (!a) throw new ErroApp("Artigo não encontrado.");
       designacao ||= a.designacao;
       referencia ||= a.referencia;
-      preco_unitario ??= a.preco_custo ?? 0;
+      const p = preco_unitario === null ? precos.porArtigo.get(artigo_id) : undefined;
+      preco_unitario ??= p?.preco ?? a.preco_custo ?? 0;
+      desconto_pct ??= p?.desconto_pct ?? 0;
       unidade ||= a.unidade;
     }
     if (!designacao) throw new ErroApp("Escolha um artigo ou escreva a designação.");
     await tx`insert into documentos_linhas ${tx({
-      documento_id: docId, ordem: await proximaOrdem(tx, docId), artigo_id: d.artigo_id, referencia, designacao,
-      quantidade: d.quantidade, unidade: unidade || "un", preco_unitario: preco_unitario ?? 0, desconto_pct: d.desconto_pct ?? 0, iva_pct: d.iva_pct ?? 23,
+      documento_id: docId, ordem: await proximaOrdem(tx, docId), artigo_id, referencia, designacao,
+      quantidade: d.quantidade, unidade: unidade || "un", preco_unitario: preco_unitario ?? 0, desconto_pct: desconto_pct ?? 0, iva_pct: d.iva_pct ?? 23,
     })}`;
   });
 }
@@ -444,6 +452,7 @@ async function importarLinhas(tx: Tx, eu: Quem, docId: string, escolhas: Map<str
   if (origens.length !== ids.length) throw new ErroApp("Alguma linha de origem já não existe.");
   const sat = new Map((await tx<{ linha_id: string; q: number }[]>`
     select linha_id, qtd_satisfeita::float8 as q from documentos_linhas_estado where linha_id in ${tx(ids)}`).map((x) => [x.linha_id, x.q]));
+  const precos = await precosDoFornecedor(tx, d.fornecedor_id);
   const lista = origens.map((o) => {
     if (o.documento_id === docId) throw new ErroApp("Não pode importar linhas do próprio documento.");
     if (o.obra_id !== d.obra_id) throw new ErroApp("Só se importam linhas de documentos da mesma obra.");
@@ -453,8 +462,10 @@ async function importarLinhas(tx: Tx, eu: Quem, docId: string, escolhas: Map<str
     const a_levar = escolhas.get(o.id)!;
     const falta = pendente(o.quantidade, sat.get(o.id) ?? 0);
     if (a_levar > falta + 1e-9) throw new ErroApp(`«${o.designacao}»: só faltam ${falta.toLocaleString("pt-PT")}.`);
+    // Uma requisição ainda não tem fornecedor: ao passar a encomenda, fica o preço combinado com ele.
+    const p = o.natureza === "requisicao" && o.artigo_id ? precos.porArtigo.get(o.artigo_id) : undefined;
     return { id: o.id, artigo_id: o.artigo_id, referencia: o.referencia, designacao: o.designacao, unidade: o.unidade,
-      preco_unitario: o.preco_unitario, desconto_pct: o.desconto_pct, iva_pct: o.iva_pct, a_levar };
+      preco_unitario: p?.preco ?? o.preco_unitario, desconto_pct: p?.desconto_pct ?? o.desconto_pct, iva_pct: o.iva_pct, a_levar };
   });
   let ordem = await proximaOrdem(tx, docId);
   const novas = linhasAImportar(lista, agrupar);
@@ -506,7 +517,8 @@ export async function transformarDocBD(eu: Quem, id: string, fornecedorId: strin
 /** Importa linhas de um Excel. A referência liga ao artigo quando existe; a unidade tem de existir na tabela, senão usa a do artigo ou "un". */
 export async function importarXlsBD(eu: Quem, docId: string, linhas: LinhaXls[], iva: number) {
   return sql.begin(async (tx) => {
-    await exigirDoc(tx, eu, docId);
+    const doc = await exigirDoc(tx, eu, docId);
+    const precos = await precosDoFornecedor(tx, doc.fornecedor_id);
     const refs = [...new Set(linhas.map((l) => l.referencia).filter((r): r is string => !!r))];
     const artigos = new Map((refs.length ? await tx<{ id: string; referencia: string; unidade: string }[]>`
       select id, referencia, unidade from artigos where referencia in ${tx(refs)}` : []).map((a) => [a.referencia, a]));
@@ -516,8 +528,10 @@ export async function importarXlsBD(eu: Quem, docId: string, linhas: LinhaXls[],
     const rows = linhas.map((l) => {
       const a = l.referencia ? artigos.get(l.referencia) : undefined;
       const un = (l.unidade && porMinusc.get(l.unidade.toLowerCase())) || a?.unidade || "un";
-      const r = { documento_id: docId, ordem, artigo_id: a?.id ?? null, referencia: l.referencia, designacao: l.designacao,
-        quantidade: l.quantidade, unidade: un, preco_unitario: l.preco_unitario, desconto_pct: l.desconto_pct, iva_pct: iva };
+      const artigo_id = a?.id ?? precos.porRef(l.referencia);
+      const p = !l.preco_unitario && artigo_id ? precos.porArtigo.get(artigo_id) : undefined;
+      const r = { documento_id: docId, ordem, artigo_id, referencia: l.referencia, designacao: l.designacao,
+        quantidade: l.quantidade, unidade: un, preco_unitario: p?.preco ?? l.preco_unitario, desconto_pct: l.desconto_pct || p?.desconto_pct || 0, iva_pct: iva };
       ordem += 10;
       return r;
     });

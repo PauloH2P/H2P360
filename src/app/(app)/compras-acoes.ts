@@ -19,6 +19,12 @@ import { enderecoTOConline } from "@/lib/toconline";
 import { env } from "@/lib/env";
 import { guardarEmailPadraoBD } from "@/lib/dados/emails";
 import { eCodigoEmail } from "@/lib/emails";
+import { MAX_BYTES_ARTIGOS, lerListaArtigos, type ErroLista } from "@/lib/artigos-excel";
+import { apagarPrecoBD, guardarPrecoBD, importarListaFornecedorBD, importarListaGeralBD, precosDoFornecedor } from "@/lib/dados/precos";
+import { lerFolha } from "@/lib/leitura-ficheiro";
+import { podeAlgumDoc, podeTodos } from "@/lib/permissoes";
+import { getSessao } from "@/lib/auth";
+import { sql } from "@/lib/db";
 import type { Resultado } from "./acoes";
 
 async function limite(colaboradorId: string): Promise<Resultado | null> {
@@ -154,6 +160,109 @@ export async function guardarArtigo(_: Resultado, fd: FormData): Promise<Resulta
   revalidatePath("/artigos");
   if (id) return { ok: "Artigo atualizado." };
   redirect(`/artigos/${novo}`);
+}
+
+// ---------- Preços por fornecedor ----------
+
+const esquemaPreco = z.object({
+  artigo_id: z.preprocess((v) => v || undefined, z.guid("Escolha o artigo da lista.")),
+  fornecedor_id: z.preprocess((v) => v || undefined, z.guid("Escolha o fornecedor da lista.")),
+  referencia_fornecedor: textoOpc(50),
+  preco: decimalOpc(0, 1_000_000, 4, "Preço").refine((p) => !!p, "Indique o preço."),
+  desconto_pct: decimalOpc(0, 100, 2, "Desconto"),
+});
+
+const mostrarPrecos = (artigoId: string, fornecedorId: string) => {
+  revalidatePath("/artigos");
+  revalidatePath(`/artigos/${artigoId}`);
+  revalidatePath(`/fornecedores/${fornecedorId}`, "layout");
+};
+
+export async function guardarPreco(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("fornecedores", "editar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaPreco, fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await guardarPrecoBD({ ...v.dados, preco: v.dados.preco!, desconto_pct: v.dados.desconto_pct ?? 0 }, s.colaborador.id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  mostrarPrecos(v.dados.artigo_id, v.dados.fornecedor_id);
+  return { ok: "Preço guardado." };
+}
+
+export async function apagarPreco(_: Resultado, fd: FormData): Promise<Resultado> {
+  const s = await exigir("fornecedores", "editar");
+  const lim = await limite(s.colaborador.id);
+  if (lim) return lim;
+  const v = lerForm(esquemaPreco.pick({ artigo_id: true, fornecedor_id: true }), fd);
+  if (!v.ok) return { erro: v.erro };
+  try {
+    await apagarPrecoBD(v.dados.artigo_id, v.dados.fornecedor_id);
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  mostrarPrecos(v.dados.artigo_id, v.dados.fornecedor_id);
+  return { ok: "Preço removido." };
+}
+
+export type PrecosDoc = { artigo_id: string; referencia_fornecedor: string | null; preco: number; desconto_pct: number }[];
+/** Preços do fornecedor escolhido no ecrã de novo documento. */
+export async function precosParaDocumento(fornecedorId: string): Promise<PrecosDoc> {
+  const s = await getSessao();
+  if (!podeAlgumDoc(s, "criar") || !podeTodos(s, "fornecedores", "ver") || !z.guid().safeParse(fornecedorId).success) return [];
+  const p = await precosDoFornecedor(sql, fornecedorId);
+  return p.lista;
+}
+
+// ---------- Listas de artigos em Excel ----------
+
+export type ResultadoLista = { erro: string } | {
+  gravado: boolean; novos: string[]; n_novos: number; atualizados: number; iguais: number; sem_preco: number; precos_novos: number; erros: ErroLista[]; n_erros: number;
+};
+
+/** Lê o Excel e diz o que vai mudar; só grava com gravar=sim. Com fornecedor_id é a lista desse fornecedor, senão a lista geral. */
+export async function importarArtigos(fd: FormData): Promise<ResultadoLista> {
+  const fornecedor = uuidOpc.safeParse(fd.get("fornecedor_id"));
+  if (!fornecedor.success) return { erro: "Fornecedor inválido." };
+  const s = await exigir(fornecedor.data ? "fornecedores" : "artigos", "editar");
+  if (!fornecedor.data && !podeTodos(s, "artigos", "criar")) return { erro: "Não tem permissão para criar artigos." };
+  const lim = await limite(s.colaborador.id);
+  if (lim) return { erro: lim.erro! };
+  const f = fd.get("ficheiro");
+  if (!(f instanceof File) || !f.size) return { erro: "Escolha o ficheiro Excel." };
+  if (f.size > MAX_BYTES_ARTIGOS) return { erro: "O ficheiro tem mais de 4 MB." };
+  const folha = await lerFolha(f);
+  if ("erro" in folha) return folha;
+  const l = lerListaArtigos(folha.folha, fornecedor.data ? "fornecedor" : "geral");
+  if (l.erro) return { erro: l.erro };
+  const gravar = fd.get("gravar") === "sim";
+  const familia = textoOpc(20).safeParse(fd.get("familia"));
+  const resumo = (novos: { referencia: string; designacao: string }[], r: { atualizados: number; iguais: number; sem_preco: number; precos_novos: number; erros: ErroLista[] }) => ({
+    ...r, gravado: gravar, novos: novos.slice(0, 50).map((a) => `${a.referencia} · ${a.designacao}`), n_novos: novos.length, erros: r.erros.slice(0, 50), n_erros: r.erros.length,
+  });
+  let res: ResultadoLista;
+  try {
+    if (fornecedor.data) {
+      const p = await importarListaFornecedorBD(fornecedor.data, l.linhas, {
+        gravar, familiaNovos: familia.success ? familia.data : null, podeCriar: podeTodos(s, "artigos", "criar"), por: s.colaborador.id,
+      });
+      res = resumo(p.artigos, { atualizados: p.alterados.length, iguais: p.iguais, sem_preco: p.semPreco, precos_novos: p.novos.length, erros: p.erros });
+    } else {
+      const p = await importarListaGeralBD(l.linhas, gravar);
+      res = resumo(p.novos, { atualizados: p.alterados.length, iguais: p.iguais, sem_preco: 0, precos_novos: 0, erros: p.erros });
+    }
+  } catch (e) {
+    return { erro: mensagemErro(e) };
+  }
+  if (gravar) {
+    await registarEvento("artigos_importados", "info", { colaboradorId: s.colaborador.id, detalhe: { fornecedor: fornecedor.data, novos: res.n_novos, atualizados: res.atualizados, precos_novos: res.precos_novos } });
+    revalidatePath("/artigos", "layout");
+    revalidatePath("/fornecedores", "layout");
+  }
+  return res;
 }
 
 // ---------- Unidades de medida ----------

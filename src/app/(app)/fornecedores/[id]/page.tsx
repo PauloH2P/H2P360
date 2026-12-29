@@ -4,6 +4,7 @@ import { exigir } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
 import { listarFamilias, obterFornecedor } from "@/lib/dados/compras";
 import { listarDocs } from "@/lib/dados/docs";
+import { listarPrecosFornecedor } from "@/lib/dados/precos";
 import { ListaDocs } from "@/components/ListaDocs";
 import { nomesTiposFornecedor } from "@/lib/compras";
 import { FormFornecedor } from "@/components/FormsCompras";
@@ -14,15 +15,18 @@ export default async function FornecedorPage({ params }: PageProps<"/fornecedore
   const f = await obterFornecedor(id);
   if (!f) notFound();
   const editar = podeTodos(s, "fornecedores", "editar");
-  const [familias, encomendas] = await Promise.all([listarFamilias(), listarDocs(s, { fornecedorId: id, limite: 50 })]);
+  const [familias, encomendas, precos] = await Promise.all([listarFamilias(), listarDocs(s, { fornecedorId: id, limite: 50 }), listarPrecosFornecedor(id)]);
   const nomes = new Map(familias.map((x) => [x.codigo, x.nome]));
 
   return (
     <div className="space-y-4">
       <Link href="/fornecedores" className="text-sm text-brand-ink hover:underline">← Fornecedores</Link>
-      <div>
-        <h1 className="text-2xl font-bold">{f.nome}</h1>
-        <p className="text-muted">{[f.nif && `NIF ${f.nif}`, f.localidade, !f.ativo && "Inativo"].filter(Boolean).join(" · ")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{f.nome}</h1>
+          <p className="text-muted">{[f.nif && `NIF ${f.nif}`, f.localidade, !f.ativo && "Inativo"].filter(Boolean).join(" · ")}</p>
+        </div>
+        <Link href={`/fornecedores/${id}/artigos`} className="btn-sec">Artigos e preços ({precos.length})</Link>
       </div>
       <div className="cartao">
         {editar ? <FormFornecedor f={f} familias={familias.filter((x) => x.ativa || f.familias.includes(x.codigo))} /> : (

@@ -8,6 +8,7 @@ import { codigosUnidades } from "@/lib/dados/tabelas";
 import { listaClientes, listaFornecedoresAtivos, listaMoradasAtivas, listaResponsaveis, listarSeries, listarTipos } from "@/lib/dados/docs";
 import { listaMatriculas } from "@/lib/dados/viaturas";
 import { leituraConfigurada } from "@/lib/leitura-ia";
+import { precosParaDocumento } from "../../compras-acoes";
 import { NovoDocumento as Form } from "@/components/NovoDocumento";
 
 export default async function NovoDocumento({ searchParams }: PageProps<"/documentos-emitidos/novo">) {
@@ -24,6 +25,8 @@ export default async function NovoDocumento({ searchParams }: PageProps<"/docume
     listarArtigos({}), codigosUnidades(), leituraConfigurada(),
     ambito(s, "frota", "ver") === "todos" ? listaMatriculas() : [],
   ]);
+  const fornecedor = typeof sp.fornecedor === "string" && fornecedores.some((f) => f.id === sp.fornecedor) ? sp.fornecedor : undefined;
+  const precos = fornecedor ? await precosParaDocumento(fornecedor) : [];
   const obra = typeof sp.obra === "string" && obras.some((o) => o.id === sp.obra) ? sp.obra : undefined;
   return (
     <div className="space-y-4">
@@ -33,7 +36,7 @@ export default async function NovoDocumento({ searchParams }: PageProps<"/docume
         fornecedores={fornecedores.map((f) => ({ id: f.id, nome: f.nome }))} clientes={clientes.map((c) => ({ id: c.id, nome: c.nome }))}
         moradas={moradas} responsaveis={responsaveis} unidades={unidades} leituraAtiva={leitura} matriculas={matriculas}
         artigos={artigos.map((a) => ({ id: a.id, referencia: a.referencia, designacao: a.designacao, unidade: a.unidade, preco_custo: a.preco_custo }))}
-        inicial={{ tipo: tipoInicial, obra, fornecedor: typeof sp.fornecedor === "string" ? sp.fornecedor : undefined, eu: s.colaborador.id }} />
+        inicial={{ tipo: tipoInicial, obra, fornecedor, precos, eu: s.colaborador.id }} />
     </div>
   );
 }
