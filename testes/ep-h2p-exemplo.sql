@@ -25,8 +25,11 @@ INSERT INTO CABECDOC VALUES
  (1, 1, 5001, N'IE901', N'9901', 7, N'Pessoa Que Não Existe', N'Entregar de manhã', 1, 1, '2026-10-20 00:30', 125.00, 100.00, 23.00),
  (2, 1, 5002, N'IE902', N'9902', NULL, N'', N'', 0, 0, '2026-11-05 10:00', 4.11, 4.11, 0.95),
  (3, 8, 1, N'IE901', N'9901', NULL, N'', N'', 0, 0, '2026-11-06 10:00', 125.00, 100.00, 23.00),
- (4, 1, 5003, N'IE901', N'9901', NULL, N'', N'', 1, 0, '2026-12-01 10:00', 30.00, 30.00, 6.90);
-INSERT INTO LINHASDOC VALUES (1, 1, 1, N'ZZ-1', N'Cabo de teste', N'MTS', 100, 1.25, 20, 23), (2, 2, 1, N'ZZ-2', N'Abraçadeira', N'CEN', 1.2345, 3.3300, 0, 22.9999), (3, 3, 1, N'zz-1', N'Cabo de teste', N'M', 100, 1.25, 20, 23), (4, 4, 1, N'SEM-FICHA', N'Artigo sem ficha', N'UNI', 3, 10, 0, 23);
-INSERT INTO LIGACOESDOC VALUES (1, 3, 100);
+ (4, 1, 5003, N'IE901', N'9901', NULL, N'', N'', 1, 0, '2026-12-01 10:00', 30.00, 30.00, 6.90),
+ (5, 1, 5004, N'IE901', N'9901', NULL, N'', N'', 0, 0, '2026-12-02 10:00', 125.00, 100.00, 33.00),
+ (6, 8, 2, N'IE901', N'9901', NULL, N'', N'', 0, 0, '2026-12-03 10:00', 30.00, 30.00, 6.90);
+INSERT INTO LINHASDOC VALUES (1, 1, 1, N'ZZ-1', N'Cabo de teste', N'MTS', 100, 1.25, 20, 23), (2, 2, 1, N'ZZ-2', N'Abraçadeira', N'CEN', 1.2345, 3.3300, 0, 22.9999), (3, 3, 1, N'zz-1', N'Cabo de teste', N'M', 100, 1.25, 20, 23), (4, 4, 1, N'SEM-FICHA', N'Artigo sem ficha', N'UNI', 3, 10, 0, 23),
+ (5, 5, 1, N'ZZ-1', N'Cabo de teste', N'M', 100, 1.25, 20, 33), (6, 6, 1, N'SEM-FICHA', N'Artigo sem ficha', N'UN', 3, 10, 0, 23);
+INSERT INTO LIGACOESDOC VALUES (1, 3, 100), (1, 5, 100); -- 5004 é um duplicado da 5001
 CREATE USER h2p360_app FOR LOGIN h2p360_app; ALTER ROLE db_datareader ADD MEMBER h2p360_app;
 GO
