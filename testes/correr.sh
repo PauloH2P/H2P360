@@ -4,7 +4,7 @@
 # Uso: testes/correr.sh [suite...]   ex.: testes/correr.sh fluxo compras+novo-documento
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(seguranca compras+novo-documento fluxo pessoas tabelas nif sharepoint documentos financeiro)
+SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(seguranca compras+novo-documento fluxo pessoas tabelas nif sharepoint documentos financeiro qas)
 export LOGS=${LOGS:-/tmp/h2p360-testes} PGPORT=${PGPORT:-5433}
 mkdir -p "$LOGS"
 testes/preparar.sh >"$LOGS/preparar.log" 2>&1 || { cat "$LOGS/preparar.log"; exit 1; }

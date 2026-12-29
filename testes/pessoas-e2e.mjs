@@ -64,21 +64,26 @@ await teste("Produção não abre a ficha de um colaborador da H2P", async () =>
   assert(r.status() === 404, `estado ${r.status()}`);
 });
 
-await teste("Só entra na obra quem é da H2P ou de um subempreiteiro da obra", async () => {
-  await prod.goto(`${BASE}/obras/${obra.id}`);
-  const opcoes = await prod.locator("#ot-pessoa option").allTextContents();
-  assert(!opcoes.includes("Joaquim Sub"), "trabalhador do sub disponível antes de o sub estar na obra");
+await teste("Atribuição em QAS, Empresas: primeiro a empresa à obra, depois cada trabalhador; na obra só se vê", async () => {
   const erro = await db`insert into obra_trabalhadores (obra_id, colaborador_id) values (${obra.id}, ${trabId})`.catch((e) => e.message);
   assert(String(erro).includes("não está atribuído"), "a BD aceitou");
-  await db`insert into obra_empresas (obra_id, empresa_id) values (${obra.id}, ${sub.id})`;
+  await prod.goto(`${BASE}/empresas/${sub.id}`);
+  await prod.selectOption("#obras #f-obra_id", obra.id); await prod.fill("#f-trabalhos", "AVAC"); await prod.fill("#f-valor_contratado", "1500");
+  await prod.click("button:has-text('Atribuir empresa à obra')");
+  const cartao = prod.locator("li[data-obra='IE200']"); await cartao.waitFor();
+  assert(/AVAC · contratado 1\s?500,00/.test(await cartao.textContent()), await cartao.textContent());
+  await cartao.locator("select").selectOption(trabId); await cartao.locator("input[name=funcao]").fill("Chefe de equipa");
+  await cartao.locator("button:has-text('Atribuir trabalhador')").click(); await cartao.locator("li:has-text('Joaquim Sub')").waitFor();
+  if (process.env.SHOTS) await prod.screenshot({ path: `${process.env.SHOTS}/afetacao.png`, fullPage: true });
+  // Os da H2P entram diretamente, mesmo para quem não abre as fichas deles.
+  const [h2p] = await db`select id from empresas where e_propria`;
+  await prod.goto(`${BASE}/empresas/${h2p.id}`);
+  await prod.selectOption("#obras #f-obra_id", obra.id); await prod.selectOption("#ot-nova", "22222222-2222-2222-2222-222222222222");
+  await prod.locator("#obras form:has(#ot-nova) button").click(); await prod.locator("li[data-obra='IE200'] li:has-text('Colab Teste')").waitFor();
+  const [n] = await db`select count(*)::int n from obra_trabalhadores where obra_id = ${obra.id}`; assert(n.n === 2, `${n.n} na obra`);
   await prod.goto(`${BASE}/obras/${obra.id}`);
-  await prod.selectOption("#ot-pessoa", trabId); await prod.fill("#f-funcao", "Chefe de equipa");
-  await prod.click("button:has-text('Atribuir à obra')"); await ok(prod, "Trabalhador atribuído à obra.");
-  await prod.waitForSelector("td:has-text('Joaquim Sub')");
-  await prod.selectOption("#ot-pessoa", "22222222-2222-2222-2222-222222222222");
-  await prod.click("button:has-text('Atribuir à obra')"); await prod.waitForSelector("td:has-text('Colab Teste')");
-  const [n] = await db`select count(*)::int n from obra_trabalhadores where obra_id = ${obra.id}`;
-  assert(n.n === 2, `${n.n} na obra`);
+  await ok(prod, "Joaquim Sub"); await ok(prod, "Chefe de equipa"); await ok(prod, "AVAC");
+  assert(await prod.locator("button:has-text('Retirar'), button:has-text('Atribuir'), button:text-is('Juntar')").count() === 0, "ainda se atribui na obra");
 });
 
 const maisDias = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -308,9 +313,8 @@ await teste("Documento do subempreiteiro vai para documentos_subempreiteiro", as
 });
 
 await teste("Retirar o subempreiteiro da obra retira os seus trabalhadores", async () => {
-  await prod.goto(`${BASE}/obras/${obra.id}`);
-  await prod.locator("div.cartao:has(h2:has-text('Subempreiteiros na obra')) tr:has-text('Sub Teste Lda') button:has-text('Retirar')").click();
-  await prod.waitForSelector("div.cartao:has(h2:has-text('Subempreiteiros na obra')) td:has-text('Sub Teste Lda')", { state: "detached" });
+  await prod.goto(`${BASE}/empresas/${sub.id}`);
+  const c = prod.locator("li[data-obra='IE200']"); await c.locator("button:has-text('Retirar')").first().click(); await c.waitFor({ state: "detached" });
   const r = await db`select colaborador_id from obra_trabalhadores where obra_id = ${obra.id}`;
   assert(r.length === 1 && r[0].colaborador_id === "22222222-2222-2222-2222-222222222222", `${r.length} na obra`);
 });

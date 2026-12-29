@@ -65,6 +65,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
     );
   }
 
+  const trocar = podeTodos(s, "frota", "editar");
   const comAlerta = lista.filter((v) => v.alertas.length);
   const mostradas = soAlertas ? comAlerta : lista;
   const link = (e: string, a = soAlertas) => `/viaturas?estado=${e}${a ? "&alertas=1" : ""}`;
@@ -95,7 +96,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
       <div className="cartao overflow-x-auto p-0">
         <table className="tabela">
           <thead>
-            <tr><th>Matrícula</th><th>Viatura</th><th>Com quem</th><th>Km</th><th>Próx. revisão</th><th>IPO</th><th>IUC</th><th>Alertas</th></tr>
+            <tr><th>Matrícula</th><th>Viatura</th><th>Com quem</th>{trocar && <th>Trocar</th>}<th>Km</th><th>Próx. revisão</th><th>IPO</th><th>IUC</th><th>Alertas</th></tr>
           </thead>
           <tbody>
             {mostradas.map((v) => (
@@ -110,6 +111,7 @@ export default async function ViaturasPage({ searchParams }: PageProps<"/viatura
                   ) : <span className="text-muted">{v.localizacao ?? "—"}</span>}
                   <div className="text-xs text-muted/70">desde {dataPt(v.atribuida_em)}</div>
                 </td>
+                {trocar && <td className="min-w-64"><FormTroca viaturaId={v.id} colaboradores={outros} atualId={v.colaborador?.id ?? null} kmAtual={v.km_atual} compacto /></td>}
                 <td className="whitespace-nowrap text-xs">{Km(v.km_atual)}</td>
                 <td className="whitespace-nowrap text-xs">{Km(v.km_proxima_revisao)}</td>
                 <td className="whitespace-nowrap text-xs">{dataPt(v.data_proxima_ipo)}</td>

@@ -92,7 +92,7 @@ async function lancarUm(tx: TransactionSql, eu: Quem, r: NovoRegisto, fatores: F
     }
   }
   if (obra && !c.na_obra) {
-    if (!c.propria) throw new ErroApp(`${c.nome} não está atribuído a esta obra. Atribua-o na ficha da obra.`);
+    if (!c.propria) throw new ErroApp(`${c.nome} não está atribuído a esta obra. Atribua-o em QAS, Empresas.`);
     await tx`insert into obra_trabalhadores (obra_id, colaborador_id, criado_por) values (${obra.id}, ${r.colaborador_id}, ${euId})
              on conflict do nothing`;
   }

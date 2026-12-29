@@ -67,7 +67,7 @@ await teste("Menu com os submenus pedidos, pela ordem", async () => {
 await teste("Todas as páginas do ADMIN abrem", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ADMIN`);
   const hrefs = ["orcamentos", "orcamentos/novo", "propostas", "clientes", "fornecedores", "obras", "mapas", "mapas/novo", "documentos-emitidos", "horas", "bobines", "bobines/nova", "moradas", "empresas", "colaboradores", "documentos",
-    "documentos?estado=em_falta", "viaturas", "ferramentas", "compras", "faturacao", "analise", "analise?vista=anual", "custos", "artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida",
+    "documentos?estado=em_falta", "viaturas", "ferramentas", "ferias", "formacoes", "compras", "faturacao", "analise", "analise?vista=anual", "custos", "artigos", "familias", "utilizadores", "conf-documentos", "emails-padrao", "series", "tipos-documento", "unidades-medida",
     "fatores-horas", "menus", "seguranca", "configuracoes", "ler-qr", "etiquetas/ferramentas", "etiquetas/viaturas"];
   for (const h of hrefs) {
     const r = await admin.goto(`${BASE}/${h}`);
@@ -311,7 +311,7 @@ await teste("QR code: a câmara lê a etiqueta", async () => {
 
 await teste("Níveis de Acesso: lista todas as páginas e tirar uma esconde-a do menu", async () => {
   await admin.goto(`${BASE}/niveis-acesso?perfil=ENCARREGADO`); await foto(admin, "niveis");
-  assert(await admin.locator("tr:has(input[name=itens])").count() === 32, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
+  assert(await admin.locator("tr:has(input[name=itens])").count() === 34, `páginas no menu: ${await admin.locator("tr:has(input[name=itens])").count()}`);
   for (const t of ["Fora do menu", "Trabalhadores", "Custos e margem por obra"]) await admin.waitForSelector(`td:has-text('${t}')`);
   await admin.uncheck("input[aria-label='Controlo de Bobines no menu']"); await admin.click("button:has-text('Guardar acessos')"); await ok(admin, "Acessos de Encarregado guardados.");
   await enc.goto(`${BASE}/obras`); assert(!(await enc.locator("a[href='/bobines']").count()), "ainda no menu");

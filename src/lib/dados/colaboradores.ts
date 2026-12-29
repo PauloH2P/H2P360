@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import type { Perfil } from "@/lib/permissoes";
+import { podeTodos, type Perfil, type Quem } from "@/lib/permissoes";
+import type { CampoLido } from "@/lib/qas";
 
 export type Colaborador = {
   id: string; nome: string; email: string | null; telefone: string | null;
@@ -64,6 +65,16 @@ export async function obterColaborador(id: string) {
            ${sql.unsafe(CAMPOS_FICHA.map((k) => (DATAS.includes(k) ? `to_char(c.${k}, 'YYYY-MM-DD') as ${k}` : `c.${k}`)).join(", "))}
       from colaboradores c join empresas e on e.id = c.empresa_id where c.id = ${id}`;
   return c ?? null;
+}
+
+/** Quem edita a ficha: Trabalhadores > gerir, ou Empresas > editar nos trabalhadores dos subempreiteiros. O IBAN exige também Utilizadores > gerir. */
+export const podeAlterarFicha = (q: Quem, c: { empresa_propria: boolean }): "tudo" | "dados" | null =>
+  !podeTodos(q, "trabalhadores", "gerir") && (c.empresa_propria || !podeTodos(q, "empresas", "editar")) ? null
+    : podeTodos(q, "utilizadores", "gerir") ? "tudo" : "dados";
+
+/** Grava na ficha os dados lidos de um documento. Os nomes dos campos vêm de CAMPOS_LIDOS, nunca do browser. */
+export async function preencherFichaBD(id: string, d: Partial<Record<CampoLido, string>>) {
+  await sql`update colaboradores set ${sql(d)} where id = ${id}`;
 }
 
 export type DadosColaborador = {

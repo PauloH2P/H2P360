@@ -4,11 +4,11 @@ import { exigir } from "@/lib/auth";
 import { podeTodos } from "@/lib/permissoes";
 import { listaColaboradores } from "@/lib/dados/colaboradores";
 import { empresasParaEscolher } from "@/lib/dados/empresas";
-import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalhadoresDaObra, trabalhadoresParaObra } from "@/lib/dados/obras";
+import { maoDeObraDaObra, obterObra, podeNaObra, subempreiteirosDaObra, trabalhadoresDaObra } from "@/lib/dados/obras";
 import { documentosDe, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro, horasPt } from "@/lib/obras";
 import { dataPt } from "@/lib/tipos";
-import { BotaoRetirarSub, BotaoRetirarTrabalhador, FormObra, FormObraTrabalhador, FormSubempreiteiro } from "@/components/FormsObras";
+import { FormObra } from "@/components/FormsObras";
 import { leituraConfigurada } from "@/lib/leitura-ia";
 import { JuntarDocumentos } from "@/components/JuntarDocumentos";
 import { TabelaDocumentos } from "@/components/Documentos";
@@ -41,11 +41,10 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
   if (!o || !podeNaObra(s, o, "ver")) notFound();
   const editar = podeNaObra(s, o, "editar");
   const verCustos = podeTodos(s, "custos", "ver");
-  const [subs, mo, docs, tipos, clientes, donos, colaboradores, subsTodos, trabs, paraObra] = await Promise.all([
+  const [subs, mo, docs, tipos, clientes, donos, colaboradores, trabs] = await Promise.all([
     subempreiteirosDaObra(id), maoDeObraDaObra(id), documentosDe("obra", id), tiposDocumento(),
     editar ? empresasParaEscolher("cliente") : [], editar ? empresasParaEscolher("dono") : [],
-    editar ? listaColaboradores() : [], editar ? empresasParaEscolher("sub") : [],
-    trabalhadoresDaObra(id), editar ? trabalhadoresParaObra(id) : [],
+    editar ? listaColaboradores() : [], trabalhadoresDaObra(id),
   ]);
   const tms = editar || verCustos ? await trabalhosMaisDaObra(id) : [];
   const [[compras], porObra, orcamento] = await Promise.all([verCustos ? custosPorObra(id) : [], verCustos ? faturadoPorObra() : [], orcamentoDaObra(id)]);
@@ -140,27 +139,25 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
         <h2 className="font-semibold">Subempreiteiros na obra</h2>
         {subs.length === 0 ? <p className="text-sm text-muted">Nenhum subempreiteiro nesta obra.</p> : (
           <table className="tabela">
-            <thead><tr><th>Empresa</th><th>Trabalhos</th>{verCustos && <th className="text-right">Contratado</th>}{editar && <th />}</tr></thead>
+            <thead><tr><th>Empresa</th><th>Trabalhos</th>{verCustos && <th className="text-right">Contratado</th>}</tr></thead>
             <tbody>
               {subs.map((x) => (
                 <tr key={x.empresa_id}>
                   <td><Link href={`/empresas/${x.empresa_id}`} className="hover:underline">{x.nome}</Link></td>
                   <td className="text-xs">{x.trabalhos ?? "—"}</td>
                   {verCustos && <td className="text-right tabular-nums">{euro(x.valor_contratado)}</td>}
-                  {editar && <td><BotaoRetirarSub obraId={o.id} empresaId={x.empresa_id} /></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {editar && <FormSubempreiteiro obraId={o.id} empresas={subsTodos} />}
       </div>
 
       <div className="cartao space-y-3">
         <h2 className="font-semibold">Trabalhadores na obra ({trabs.length})</h2>
         {trabs.length === 0 ? <p className="text-sm text-muted">Ainda sem trabalhadores atribuídos.</p> : (
           <table className="tabela">
-            <thead><tr><th>Nome</th><th>Empresa</th><th>Categoria</th><th>Função</th>{editar && <th />}</tr></thead>
+            <thead><tr><th>Nome</th><th>Empresa</th><th>Categoria</th><th>Função</th></tr></thead>
             <tbody>
               {trabs.map((t) => (
                 <tr key={t.colaborador_id}>
@@ -168,13 +165,12 @@ export default async function ObraPage({ params, searchParams }: PageProps<"/obr
                   <td className="text-xs">{t.empresa ?? "H2P"}</td>
                   <td className="text-xs">{t.categoria ?? "—"}</td>
                   <td className="text-xs">{t.funcao ?? "—"}</td>
-                  {editar && <td><BotaoRetirarTrabalhador obraId={o.id} colaboradorId={t.colaborador_id} /></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {editar && <FormObraTrabalhador obraId={o.id} pessoas={paraObra} />}
+        {podeTodos(s, "empresas", "ver") && <p className="text-xs text-muted">As empresas e os trabalhadores atribuem-se em <Link href="/empresas" className="text-brand-ink hover:underline">QAS, Empresas</Link>.</p>}
       </div>
 
       <div className="cartao space-y-3">

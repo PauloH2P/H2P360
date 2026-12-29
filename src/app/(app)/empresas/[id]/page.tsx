@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSessao } from "@/lib/auth";
-import { podeTodos } from "@/lib/permissoes";
 import { obrasDaEmpresa, obterEmpresa, podeNaEmpresa, podeVerEmpresa, trabalhadoresDaEmpresa } from "@/lib/dados/empresas";
 import { documentosDe, obrigatoriosEmFalta, tiposDocumento } from "@/lib/dados/documentos";
 import { ESTADOS_OBRA, euro } from "@/lib/obras";
+import { pode, podeTodos } from "@/lib/permissoes";
+import { obrasAfetas, obrasParaAfetar, podeNaObra } from "@/lib/dados/obras";
+import { AfetacaoObras } from "@/components/AfetacaoObras";
 import { FormEmpresa, FormTrabalhador, type Dono } from "@/components/FormsObras";
 import { sharepointConfigurado } from "@/lib/dados/sharepoint";
 import { leituraConfigurada } from "@/lib/leitura-ia";
@@ -22,6 +24,12 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
   const juntar = e.e_propria ? podeTodos(s, "trabalhadores", "gerir") : podeTodos(s, "empresas", "editar");
   const docsQas = podeTodos(s, "qas", "criar");
   const verCustos = podeTodos(s, "custos", "ver");
+  // A atribuição às obras faz-se só aqui. Quem a faz vê os nomes dos trabalhadores, mesmo sem acesso às fichas da H2P.
+  const naObra = e.e_subempreiteiro || !!e.e_propria;
+  const afetar = naObra && pode(s, "obras", "editar");
+  const [afetas, abertas, equipa] = await Promise.all([
+    naObra && (afetar || comTrabalhadores) ? obrasAfetas(id) : [], afetar ? obrasParaAfetar() : [], afetar ? trabalhadoresDaEmpresa(id) : [],
+  ]);
   const [obras, trabalhadores, docs, tipos, emFalta] = await Promise.all([
     obrasDaEmpresa(id), comTrabalhadores ? trabalhadoresDaEmpresa(id) : [], documentosDe("subempreiteiro", id), tiposDocumento(),
     e.e_subempreiteiro ? obrigatoriosEmFalta("subempreiteiro", id) : [],
@@ -50,10 +58,16 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
         </p>
       </div>
 
-      <div className="cartao space-y-3">
-        <h2 className="font-semibold">Obras</h2>
+      {naObra && (afetar || comTrabalhadores) && (
+        <AfetacaoObras empresa={{ id: e.id, propria: !!e.e_propria }} obras={afetas.map((o) => ({ ...o, editar: afetar && podeNaObra(s, o, "editar") }))}
+          abertas={abertas.filter((o) => podeNaObra(s, o, "editar")).map((o) => ({ id: o.id, nome: `${o.codigo} · ${o.nome}` }))}
+          equipa={equipa.filter((t) => t.ativo).map((t) => ({ id: t.id, nome: t.nome }))} verCustos={verCustos} verFichas={comTrabalhadores} />
+      )}
+
+      {(!naObra || obras.length > 0) && <div className="cartao space-y-3">
+        <h2 className="font-semibold">{naObra ? "Obras em que é cliente ou dono de obra" : "Obras"}</h2>
         {obras.length === 0 ? <p className="text-sm text-muted">Sem obras associadas.</p> : (
-          <table className="tabela">
+          <div className="overflow-x-auto"><table className="tabela">
             <thead><tr><th>Código</th><th>Obra</th><th>Papel</th><th>Estado</th></tr></thead>
             <tbody>
               {obras.map((o) => (
@@ -63,15 +77,15 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
-      </div>
+      </div>}
 
       {comTrabalhadores && (
         <div className="cartao space-y-3">
           <h2 className="font-semibold">Trabalhadores</h2>
           {trabalhadores.length === 0 ? <p className="text-sm text-muted">Sem trabalhadores registados.</p> : (
-            <table className="tabela">
+            <div className="overflow-x-auto"><table className="tabela">
               <thead><tr><th>Nome</th><th>NIF</th><th>Categoria</th>{verCustos && <th className="text-right">Valor/hora</th>}<th>Acesso</th><th>Ativo</th></tr></thead>
               <tbody>
                 {trabalhadores.map((t) => (
@@ -83,7 +97,7 @@ export default async function EmpresaPage({ params }: PageProps<"/empresas/[id]"
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
           {juntar && <FormTrabalhador empresaId={e.id} />}
         </div>

@@ -59,23 +59,36 @@ export function FormEvento({ viaturaId, kmAtual }: { viaturaId: string; kmAtual:
 const LOCAIS = ["Escritório", "Oficina", "Armazém"];
 
 export function FormTroca({
-  viaturaId, colaboradores, atualId, kmAtual,
-}: { viaturaId: string; colaboradores: { id: string; nome: string }[]; atualId: string | null; kmAtual: number | null }) {
+  viaturaId, colaboradores, atualId, kmAtual, compacto = false,
+}: { viaturaId: string; colaboradores: { id: string; nome: string }[]; atualId: string | null; kmAtual: number | null; compacto?: boolean }) {
   const [estado, acao, pendente] = useActionState<Resultado, FormData>(trocarViatura, {});
+  const destinos = (
+    <>
+      <option value="" disabled>{compacto ? "Passar para…" : "Escolha…"}</option>
+      <optgroup label="Colaboradores">
+        {colaboradores.filter((c) => c.id !== atualId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+      </optgroup>
+      <optgroup label="Locais">
+        {LOCAIS.map((l) => <option key={l} value={`local:${l}`}>{l}</option>)}
+      </optgroup>
+    </>
+  );
+  if (compacto) {
+    return (
+      <form action={acao} className="flex items-center gap-2">
+        <input type="hidden" name="viatura_id" value={viaturaId} />
+        <select name="destino" required defaultValue="" className="campo min-w-36" aria-label="Passar a viatura para">{destinos}</select>
+        <button className="btn-sec py-1.5" disabled={pendente}>{pendente ? "A guardar…" : "Trocar"}</button>
+        <Msg e={estado} />
+      </form>
+    );
+  }
   return (
     <form action={acao} className="space-y-3">
       <input type="hidden" name="viatura_id" value={viaturaId} />
       <div>
         <label className="rotulo" htmlFor={`dest-${viaturaId}`}>Passar a viatura para</label>
-        <select id={`dest-${viaturaId}`} name="destino" required defaultValue="" className="campo">
-          <option value="" disabled>Escolha…</option>
-          <optgroup label="Colaboradores">
-            {colaboradores.filter((c) => c.id !== atualId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </optgroup>
-          <optgroup label="Locais">
-            {LOCAIS.map((l) => <option key={l} value={`local:${l}`}>{l}</option>)}
-          </optgroup>
-        </select>
+        <select id={`dest-${viaturaId}`} name="destino" required defaultValue="" className="campo">{destinos}</select>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

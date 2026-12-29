@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigir } from "@/lib/auth";
 import { pode, podeTodos } from "@/lib/permissoes";
-import { NOMES_ENTIDADE, documentosEmFalta, eEntidade, listarDocumentos, pessoasParaDocumentos, tiposDocumento } from "@/lib/dados/documentos";
+import { NOMES_ENTIDADE, documentosEmFalta, eEntidade, listarDocumentos, pessoasParaDocumentos, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { listaObras } from "@/lib/dados/compras";
 import { empresasParaEscolher } from "@/lib/dados/empresas";
 import { NOMES_ESTADO_DOC, estadoDocumento, type EstadoDoc } from "@/lib/obras";
@@ -14,7 +14,7 @@ import { lerTexto } from "@/components/Campos";
 import { TabelaDocumentos } from "@/components/Documentos";
 
 const FICHA = { obra: "obras", subempreiteiro: "empresas", trabalhador: "colaboradores" } as const;
-const FILTROS: Record<string, string> = { atencao: "Expirados e a expirar", expirado: NOMES_ESTADO_DOC.expirado, a_expirar: NOMES_ESTADO_DOC.a_expirar, em_falta: "Em falta", todos: "Todos" };
+const FILTROS: Record<string, string> = { atencao: "Expirados e a expirar", expirado: NOMES_ESTADO_DOC.expirado, a_expirar: NOMES_ESTADO_DOC.a_expirar, em_falta: "Em falta", todos: "Todos", inativos: "Inativos" };
 
 export default async function DocumentosPage({ searchParams }: PageProps<"/documentos">) {
   const s = await exigir("qas", "ver", "proprio");
@@ -34,9 +34,11 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
   const procura = palavras(q);
   const tem = (...t: (string | null)[]) => { const x = palavras(t.filter(Boolean).join(" ")).join(" "); return procura.every((w) => x.includes(w)); };
   const emFaltaVistos = emFalta.filter((x) => tem(x.entidade_nome, x.empresa_nome, x.tipo));
-  const comEstado = docs.filter((d) => tem(d.entidade_nome, d.empresa_nome, d.tipo, d.descricao)).map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
+  const vistos = docs.filter((d) => tem(d.entidade_nome, d.empresa_nome, d.tipo, d.descricao));
+  // Os inativos (substituídos por um mais recente) só aparecem no seu filtro e não contam para os alertas.
+  const comEstado = vistos.filter((d) => d.ativo).map((d) => ({ ...d, estado: estadoDocumento(d.data_validade, undefined, d.dias_aviso) }));
   const conta = (e: EstadoDoc) => comEstado.filter((d) => d.estado === e).length;
-  const mostrados = comEstado.filter((d) =>
+  const mostrados = filtro === "inativos" ? vistos.filter((d) => !d.ativo) : comEstado.filter((d) =>
     filtro === "todos" ? true : filtro === "atencao" ? d.estado === "expirado" || d.estado === "a_expirar" : d.estado === filtro);
 
   // Por subempreiteiro: onde há documentos expirados ou a expirar (empresa e os seus trabalhadores).
@@ -56,7 +58,7 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
       ]
     : [{ entidade: "trabalhador", id: s.colaborador.id, nome: s.colaborador.nome }];
   const podeJuntar = todos ? podeTodos(s, "qas", "criar") : pode(s, "qas", "criar", s.colaborador.id);
-  const link = (e: string, de = entidade) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const link = (e: string, de: Entidade | null = entidade ?? null) => `/documentos?estado=${e}${de ? `&de=${de}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
   const para = typeof sp.para === "string" && donos.some((d) => `${d.entidade}:${d.id}` === sp.para) ? sp.para : "";
   const nomePara = donos.find((d) => `${d.entidade}:${d.id}` === para)?.nome;
 
@@ -106,9 +108,9 @@ export default async function DocumentosPage({ searchParams }: PageProps<"/docum
         {todos && (
           <>
             <span className="mx-2 text-muted/70">|</span>
-            <Link href={link(filtro, undefined)} className={`rounded-full px-3 py-1 ${!entidade ? "bg-ink text-white" : "bg-surface-200 border border-line-strong"}`}>Todos</Link>
+            <Link href={link(filtro, null)} className={`rounded-full px-3 py-1 ${!entidade ? "bg-ink text-white" : "bg-surface-200 border border-line-strong"}`}>Todos</Link>
             {Object.entries(NOMES_ENTIDADE).map(([k, r]) => (
-              <Link key={k} href={link(filtro, k as typeof entidade)} className={`rounded-full px-3 py-1 ${entidade === k ? "bg-ink text-white" : "bg-surface-200 border border-line-strong"}`}>{r}</Link>
+              <Link key={k} href={link(filtro, k as Entidade)} className={`rounded-full px-3 py-1 ${entidade === k ? "bg-ink text-white" : "bg-surface-200 border border-line-strong"}`}>{r}</Link>
             ))}
           </>
         )}

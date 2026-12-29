@@ -47,7 +47,7 @@ export default async function FolhaObraPage({ searchParams }: PageProps<"/horas/
           <div className="cartao space-y-3">
             <h2 className="font-semibold">{obra?.codigo} · {obra?.nome} · {dataPt(data)}</h2>
             {pessoas.length === 0
-              ? <p className="text-sm text-muted">Ninguém atribuído a esta obra. Atribua os trabalhadores na ficha da obra.</p>
+              ? <p className="text-sm text-muted">Ninguém atribuído a esta obra. Atribua os trabalhadores em QAS, Empresas.</p>
               : <FormFolhaObra key={`${obraId}-${data}`} obraId={obraId!} data={data} pessoas={pessoas} jaLancados={jaLancados} />}
           </div>
         </>
