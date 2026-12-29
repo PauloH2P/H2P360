@@ -33,13 +33,13 @@ export type Documento = {
   id: string; tipo_codigo: string; tipo: string; descricao: string | null; link: string | null; nome_ficheiro: string | null;
   data_emissao: string | null; data_validade: string | null; dias_aviso: number; notas: string | null; criado_em: string;
   entidade: Entidade; entidade_id: string; entidade_nome: string; empresa_id: string | null; empresa_nome: string | null;
-  origem: "documento" | "ficha";
+  origem: "documento" | "ficha"; ativo: boolean;
 };
 
 // empresa_id: a do subempreiteiro, ou a do trabalhador quando não é da empresa própria.
 const SELECT = () => sql`
   select d.id, d.tipo_codigo, td.nome as tipo, d.descricao, d.link, d.nome_ficheiro, d.data_emissao, d.data_validade, td.dias_aviso,
-         d.notas, d.criado_em, d.entidade, d.entidade_id, d.origem,
+         d.notas, d.criado_em, d.entidade, d.entidade_id, d.origem, d.ativo,
          coalesce(o.codigo || ' · ' || o.nome, e.nome, c.nome) as entidade_nome,
          coalesce(e.id, case when not ce.e_propria then ce.id end) as empresa_id,
          coalesce(e.nome, case when not ce.e_propria then ce.nome end) as empresa_nome
@@ -66,7 +66,7 @@ export async function listarDocumentos(f: {
        ${f.soColaborador ? sql`and d.entidade = 'trabalhador' and d.entidade_id = ${f.soColaborador}` : sql``}
        ${f.entidade ? sql`and d.entidade = ${f.entidade}` : sql``}
        ${ESTADO(f.estado)}
-     order by d.data_validade nulls last, entidade_nome`;
+     order by d.ativo desc, d.data_validade nulls last, entidade_nome`;
 }
 
 /** Documentos de uma obra, de um subempreiteiro (inclui os dos seus trabalhadores) ou de um trabalhador. */
@@ -74,18 +74,18 @@ export async function documentosDe(ent: Entidade, id: string) {
   return sql<Documento[]>`
     ${SELECT()}
      where ${ent === "subempreiteiro" ? sql`(e.id = ${id} or c.empresa_id = ${id})` : sql`d.entidade = ${ent} and d.entidade_id = ${id}`}
-     order by d.data_validade nulls last, td.ordem`;
+     order by d.ativo desc, d.data_validade nulls last, td.ordem`;
 }
 
 /** Tipos obrigatórios que faltam (ou cujo último documento expirou) a um subempreiteiro ou trabalhador. */
 export async function obrigatoriosEmFalta(ent: "subempreiteiro" | "trabalhador", id: string) {
   return sql<{ codigo: string; nome: string; expirado: boolean }[]>`
-    select td.codigo, td.nome, exists (select 1 from documentos_todos d where d.tipo_codigo = td.codigo and d.entidade = ${ent} and d.entidade_id = ${id}) as expirado
+    select td.codigo, td.nome, exists (select 1 from documentos_todos d where d.ativo and d.tipo_codigo = td.codigo and d.entidade = ${ent} and d.entidade_id = ${id}) as expirado
       from tipos_documento td
      where td.ativo and td.obrigatorio and td.aplica_a = ${ent}
        -- O cartão de cidadão também se cumpre com título de residência ou passaporte válidos (trabalhadores estrangeiros).
        and not exists (select 1 from documentos_todos d
-                        where (d.tipo_codigo = td.codigo or (td.codigo = 'cartao_cidadao' and d.tipo_codigo in ('titulo_residencia', 'passaporte')))
+                        where d.ativo and (d.tipo_codigo = td.codigo or (td.codigo = 'cartao_cidadao' and d.tipo_codigo in ('titulo_residencia', 'passaporte')))
                           and d.entidade = ${ent} and d.entidade_id = ${id}
                           and (d.data_validade is null or d.data_validade >= current_date))
      order by td.ordem`;
@@ -101,7 +101,7 @@ export const documentosEmFalta = (entidade?: Entidade) => sql<EmFalta[]>`
       union all select 'subempreiteiro', id, nome, null from empresas where e_subempreiteiro and ativa
       union all select 'trabalhador', c.id, c.nome, e.nome from colaboradores c join empresas e on e.id = c.empresa_id where c.ativo and e.ativa
     ) x join tipos_documento td on td.aplica_a = x.entidade and td.ativo and td.obrigatorio
-   where not exists (select 1 from documentos_todos d where d.entidade = x.entidade and d.entidade_id = x.id
+   where not exists (select 1 from documentos_todos d where d.ativo and d.entidade = x.entidade and d.entidade_id = x.id
                        and (d.tipo_codigo = td.codigo or (td.codigo = 'cartao_cidadao' and d.tipo_codigo in ('titulo_residencia', 'passaporte'))))
      ${entidade ? sql`and x.entidade = ${entidade}` : sql``}
    order by x.entidade, x.nome, td.ordem`;
@@ -112,7 +112,7 @@ export async function contarValidades(soColaborador?: string) {
     select count(*) filter (where d.data_validade < current_date)::int as expirados,
            count(*) filter (where d.data_validade between current_date and current_date + td.dias_aviso)::int as a_expirar
       from documentos_todos d join tipos_documento td on td.codigo = d.tipo_codigo
-     ${soColaborador ? sql`where d.entidade = 'trabalhador' and d.entidade_id = ${soColaborador}` : sql``}`;
+     where d.ativo ${soColaborador ? sql`and d.entidade = 'trabalhador' and d.entidade_id = ${soColaborador}` : sql``}`;
   return r;
 }
 
@@ -121,10 +121,24 @@ export type DadosDocumento = {
   nome_ficheiro: string | null; data_emissao: string | null; data_validade: string | null; notas: string | null;
 };
 
-export async function criarDocumento(d: DadosDocumento, por: string) {
+/**
+ * Regista um documento. Com `substituir`, os ativos do mesmo tipo e do mesmo dono passam a inativos, menos os que
+ * tiverem uma validade posterior (o documento que entra é mais antigo). Devolve quantos passaram a inativos.
+ */
+export async function criarDocumento(d: DadosDocumento, por: string, substituir = false): Promise<number> {
   const { entidade, entidade_id, ...resto } = d;
   const t = TABELA[entidade];
-  await sql`insert into ${sql(t.tabela)} ${sql({ ...resto, [t.coluna]: entidade_id, criado_por: por })}`;
+  return sql.begin(async (tx) => {
+    const antigos = substituir ? await tx`
+      update ${tx(t.tabela)} set ativo = false where ${tx(t.coluna)} = ${entidade_id} and tipo_codigo = ${d.tipo_codigo} and ativo
+         and (data_validade is null or ${d.data_validade}::date is null or data_validade <= ${d.data_validade}::date)` : null;
+    await tx`insert into ${tx(t.tabela)} ${tx({ ...resto, [t.coluna]: entidade_id, criado_por: por })}`;
+    return antigos?.count ?? 0;
+  });
+}
+
+export async function mudarAtivoBD(d: { id: string; entidade: Entidade }, ativo: boolean) {
+  await sql`update ${sql(TABELA[d.entidade].tabela)} set ativo = ${ativo} where id = ${d.id}`;
 }
 
 export const obterDocumento = async (id: string) => (await sql<Documento[]>`${SELECT()} where d.id = ${id}`)[0] ?? null;

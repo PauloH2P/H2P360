@@ -103,9 +103,10 @@ export const subempreiteirosDaObra = (obraId: string) => sql<{
     from obra_empresas oe join empresas e on e.id = oe.empresa_id
    where oe.obra_id = ${obraId} order by e.nome`;
 
-export async function juntarSubempreiteiro(obraId: string, empresaId: string, trabalhos: string | null, valor: number | null) {
-  await sql`insert into obra_empresas (obra_id, empresa_id, trabalhos, valor_contratado) values (${obraId}, ${empresaId}, ${trabalhos}, ${valor})
-            on conflict (obra_id, empresa_id) do update set trabalhos = excluded.trabalhos, valor_contratado = excluded.valor_contratado`;
+export async function juntarSubempreiteiro(obraId: string, empresaId: string, trabalhos: string | null, valor?: number | null) {
+  await sql`insert into obra_empresas (obra_id, empresa_id, trabalhos, valor_contratado) values (${obraId}, ${empresaId}, ${trabalhos}, ${valor ?? null})
+            on conflict (obra_id, empresa_id) do update set trabalhos = excluded.trabalhos
+            ${valor === undefined ? sql`` : sql`, valor_contratado = excluded.valor_contratado`}`;
 }
 
 export async function retirarSubempreiteiro(obraId: string, empresaId: string) {
@@ -137,14 +138,24 @@ export const trabalhadoresDaObra = (obraId: string) => sql<{
    where ot.obra_id = ${obraId}
    order by e.e_propria desc, e.nome, c.nome`;
 
-/** Quem pode entrar na obra: trabalhadores ativos da H2P e dos subempreiteiros já atribuídos, que ainda lá não estão. */
-export const trabalhadoresParaObra = (obraId: string) => sql<{ id: string; nome: string; grupo: string }[]>`
-  select c.id, c.nome, case when e.e_propria then 'H2P' else e.nome end as grupo
-    from colaboradores c join empresas e on e.id = c.empresa_id
-   where c.ativo
-     and (e.e_propria or exists (select 1 from obra_empresas oe where oe.obra_id = ${obraId} and oe.empresa_id = e.id))
-     and not exists (select 1 from obra_trabalhadores ot where ot.obra_id = ${obraId} and ot.colaborador_id = c.id)
-   order by e.e_propria desc, e.nome, c.nome`;
+export type ObraAfeta = {
+  id: string; codigo: string; nome: string; estado: string; diretor_obra_id: string | null; encarregado_id: string | null;
+  trabalhos: string | null; valor_contratado: number | null; trabalhadores: { id: string; nome: string; funcao: string | null }[];
+};
+/** Obras em que a empresa está, com os trabalhadores dela em cada uma. A H2P não se atribui à obra: conta quem lá tem trabalhadores. */
+export const obrasAfetas = (empresaId: string) => sql<ObraAfeta[]>`
+  select o.id, o.codigo, o.nome, o.estado, o.diretor_obra_id, o.encarregado_id, oe.trabalhos, oe.valor_contratado, t.lista as trabalhadores
+    from obras o
+    left join obra_empresas oe on oe.obra_id = o.id and oe.empresa_id = ${empresaId}
+    cross join lateral (select coalesce(json_agg(json_build_object('id', c.id, 'nome', c.nome, 'funcao', ot.funcao) order by c.nome), '[]') as lista
+                          from obra_trabalhadores ot join colaboradores c on c.id = ot.colaborador_id
+                         where ot.obra_id = o.id and c.empresa_id = ${empresaId}) t
+   where oe.obra_id is not null or json_array_length(t.lista) > 0
+   order by o.estado in ('concluida', 'fechada'), o.codigo desc`;
+
+/** Obras abertas a que se pode atribuir uma empresa ou um trabalhador. */
+export const obrasParaAfetar = () => sql<{ id: string; codigo: string; nome: string; diretor_obra_id: string | null; encarregado_id: string | null }[]>`
+  select id, codigo, nome, diretor_obra_id, encarregado_id from obras where estado in ('em_preparacao', 'em_curso', 'suspensa') order by codigo desc`;
 
 export async function atribuirTrabalhador(obraId: string, colaboradorId: string, funcao: string | null, por: string) {
   await sql`insert into obra_trabalhadores (obra_id, colaborador_id, funcao, criado_por) values (${obraId}, ${colaboradorId}, ${funcao}, ${por})`;

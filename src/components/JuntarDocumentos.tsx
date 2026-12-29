@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { guardarDocumento } from "@/app/(app)/acoes-obras";
+import type { Resultado } from "@/app/(app)/acoes";
 import type { RespostaLeitura } from "@/app/(app)/documentos/ler/route";
 import { FormDocumento, type Dono } from "@/components/FormsObras";
 import { Pesquisa } from "@/components/NovoDocumento";
-import { EXTENSOES_QAS, MAX_BYTES_QAS, MAX_FICHEIROS_QAS, eLegivel, sugerirPorFicheiro } from "@/lib/qas";
+import { dataPt } from "@/lib/tipos";
+import { CAMPOS_LIDOS, EXTENSOES_QAS, MAX_BYTES_QAS, MAX_FICHEIROS_QAS, eLegivel, eDataLida, sugerirPorFicheiro, type DadoFicha } from "@/lib/qas";
 
 // Juntar documentos de obras, empresas e trabalhadores: largam-se vários ficheiros, a app preenche o que conseguir
 // (pelo nome do ficheiro e, se ligada, pela leitura do Claude) e a pessoa confirma antes de guardar.
@@ -15,7 +17,8 @@ type Tipo = { codigo: string; nome: string; aplica_a: string; tem_validade: bool
 type Linha = {
   k: number; ficheiro: File; dono: string; tipo: string; descricao: string; emissao: string; validade: string;
   leitura: "" | "espera" | "a_ler" | "lido" | "falhou"; nota: string; avisos: string[]; mexido: boolean;
-  estado: "" | "a_guardar" | "guardado"; erro: string;
+  estado: "" | "a_guardar" | "guardado"; erro: string; feito: string;
+  substituir: boolean; ficha: { de: string; campos: (DadoFicha & { usar: boolean })[] } | null;
 };
 
 const chave = (d: { entidade: string; id: string }) => `${d.entidade}:${d.id}`;
@@ -53,6 +56,8 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
   const entrada = useRef<HTMLInputElement>(null);
   const fila = useRef<{ k: number; f: File }[]>([]);
   const ativos = useRef(0);
+  /** Dono e tipo já guardados neste lote: dois ficheiros do mesmo tipo largados juntos não se anulam um ao outro. */
+  const guardados = useRef(new Set<string>());
 
   const mudar = (k: number, x: Partial<Linha> | ((l: Linha) => Partial<Linha>)) =>
     setLinhas((ls) => ls.map((l) => (l.k === k ? { ...l, ...(typeof x === "function" ? x(l) : x) } : l)));
@@ -77,11 +82,12 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
       if (lido && unico && lido !== unico) avisos.unshift(`O documento parece ser de ${r.lido_de}. Confirme de quem é.`);
       else if (!lido && r.lido_de && !unico) avisos.unshift(`Não encontrei "${r.lido_de}" na app. Escolha à mão ou crie a ficha primeiro.`);
       const nota = r.lido_de ? `Lido no documento: ${r.lido_de}` : "Dados lidos do documento";
+      const ficha = lido && r.ficha.length ? { de: lido, campos: r.ficha.map((c) => ({ ...c, usar: c.sugerido })) } : null;
       // O que a pessoa já alterou não é substituído pela leitura.
-      if (l.mexido) return { leitura: "lido", nota, avisos };
+      if (l.mexido) return { leitura: "lido", nota, avisos, ficha };
       const dono = unico || (conhecido ? lido : l.dono);
       const tipo = tiposDe(dono).some((t) => t.codigo === r.tipo_codigo) ? r.tipo_codigo! : tiposDe(dono).some((t) => t.codigo === l.tipo) ? l.tipo : "";
-      return { leitura: "lido", nota, avisos, dono, tipo, descricao: r.descricao ?? "", emissao: r.data_emissao ?? "", validade: r.data_validade ?? "" };
+      return { leitura: "lido", nota, avisos, ficha, dono, tipo, descricao: r.descricao ?? "", emissao: r.data_emissao ?? "", validade: r.data_validade ?? "" };
     });
   }
   function andarFila() {
@@ -106,9 +112,10 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
       const s = sugerirPorFicheiro(f.name, unico ? donos.filter((d) => chave(d) === unico) : donos, tipos);
       const vaiLer = leituraAtiva && ler && eLegivel(f.name);
       novas.push({ k: ++seq, ficheiro: f, dono: unico || (s.dono ? chave(s.dono) : ""), tipo: s.dono || unico ? s.tipo ?? "" : "", descricao: "", emissao: "", validade: "",
-        leitura: vaiLer ? "espera" : "", nota: "", avisos: [], mexido: false, estado: "", erro: "" });
+        leitura: vaiLer ? "espera" : "", nota: "", avisos: [], mexido: false, estado: "", erro: "", feito: "", substituir: true, ficha: null });
     }
     setRecusados(mas);
+    if (!linhas.some((l) => l.estado !== "guardado")) guardados.current.clear();
     setLinhas((ls) => [...ls.filter((l) => l.estado !== "guardado"), ...novas]);
     fila.current.push(...novas.filter((l) => l.leitura === "espera").map((l) => ({ k: l.k, f: l.ficheiro })));
     andarFila();
@@ -124,10 +131,15 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
     const [entidade, id] = l.dono.split(":");
     for (const [k, v] of Object.entries({ entidade, entidade_id: id, tipo_codigo: l.tipo, descricao: l.descricao, data_emissao: l.emissao, data_validade: l.validade, nome_ficheiro: l.ficheiro.name })) fd.set(k, v);
     if (comFicheiro) fd.set("ficheiro", l.ficheiro);
-    const r = await guardarDocumento({}, fd).catch(() => ({ erro: "Sem resposta do servidor. Confirme na lista se o documento ficou registado antes de repetir." }));
-    const erro = "erro" in r ? r.erro : undefined;
-    mudar(l.k, erro ? { estado: "", erro } : { estado: "guardado", erro: "" });
-    return !erro;
+    const par = `${l.dono}|${l.tipo}`;
+    if (l.substituir && !guardados.current.has(par)) fd.set("substituir", "1");
+    const campos = l.ficha?.de === l.dono ? l.ficha.campos.filter((c) => c.usar) : [];
+    if (campos.length) fd.set("ficha", JSON.stringify(Object.fromEntries(campos.map((c) => [c.campo, c.valor]))));
+    const r: Resultado = await guardarDocumento({}, fd).catch(() => ({ erro: "Sem resposta do servidor. Confirme na lista se o documento ficou registado antes de repetir." }));
+    if (r.erro) { mudar(l.k, { estado: "", erro: r.erro }); return false; }
+    guardados.current.add(par);
+    mudar(l.k, { estado: "guardado", erro: "", feito: (r.ok ?? "").replace("Documento registado.", "").trim() });
+    return true;
   }
   async function guardarTodos() {
     setAGuardar(true); setResumo("");
@@ -181,7 +193,7 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
       {linhas.map((l) => {
         const id = `${uid}-${l.k}`;
         const t = tipos.find((x) => x.codigo === l.tipo);
-        if (l.estado === "guardado") return <p key={l.k} className="rounded-md bg-positive-tint px-3 py-2 text-sm text-positive">✓ {l.ficheiro.name} guardado</p>;
+        if (l.estado === "guardado") return <p key={l.k} className="rounded-md bg-positive-tint px-3 py-2 text-sm text-positive">✓ {l.ficheiro.name} guardado{l.feito && `. ${l.feito}`}</p>;
         return (
           <fieldset key={l.k} disabled={aGuardar || l.estado === "a_guardar"} className="space-y-2 rounded-md border border-line p-3" data-ficheiro={l.ficheiro.name}>
             <div className="flex items-start justify-between gap-3">
@@ -220,6 +232,26 @@ export function JuntarDocumentos({ tipos, donos, leituraAtiva, guardaFicheiros, 
                 <input id={`${id}-descricao`} value={l.descricao} maxLength={300} onChange={(e) => editar(l, { descricao: e.target.value })} className="campo" placeholder="Ex.: apólice n.º …" />
               </div>
             </div>
+            {l.ficha && l.ficha.de === l.dono && (
+              <fieldset className="rounded-md bg-surface-100 p-3">
+                <legend className="sr-only">Dados para a ficha do trabalhador</legend>
+                <p className="mb-2 text-sm font-medium">Passar para a ficha do trabalhador</p>
+                <div className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+                  {l.ficha.campos.map((c) => {
+                    const ver = (v: string) => (eDataLida(c.campo) ? dataPt(v) : v);
+                    return (
+                      <label key={c.campo} className="flex items-start gap-2">
+                        <input type="checkbox" className="mt-1" checked={c.usar} onChange={(e) => mudar(l.k, (x) => ({ ficha: x.ficha && { ...x.ficha, campos: x.ficha.campos.map((y) => (y.campo === c.campo ? { ...y, usar: e.target.checked } : y)) } }))} />
+                        <span><span className="text-muted">{CAMPOS_LIDOS[c.campo]}:</span> {ver(c.valor)}{c.atual && <span className="block text-xs text-warning">na ficha está {ver(c.atual)}</span>}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={l.substituir} onChange={(e) => mudar(l.k, { substituir: e.target.checked })} /> Se já houver um deste tipo, o antigo passa a Inativo
+            </label>
             {l.avisos.length > 0 && <ul className="text-xs text-warning">{l.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
             {l.erro && (
               <div className="flex flex-wrap items-center gap-3">

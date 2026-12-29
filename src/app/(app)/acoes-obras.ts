@@ -11,11 +11,12 @@ import { ErroApp, mensagemErro } from "@/lib/dados/erros";
 import { atribuirTrabalhador, atualizarObra, criarObra, juntarSubempreiteiro, obterObra, podeNaObra, retirarSubempreiteiro, retirarTrabalhador } from "@/lib/dados/obras";
 import { apagarTrabalhoMaisBD, guardarTrabalhoMaisBD } from "@/lib/dados/trabalhos-mais";
 import { atualizarEmpresa, criarEmpresa, obterEmpresa, podeNaEmpresa } from "@/lib/dados/empresas";
-import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
+import { apagarDocumento, criarDocumento, eEntidade, guardarTipoBD, mudarAtivoBD, obterDocumento, tiposDocumento, type Entidade } from "@/lib/dados/documentos";
 import { guardarFicheiroDocumento, sharepointConfigurado, type DestinoDocumento } from "@/lib/dados/sharepoint";
-import { obterColaborador } from "@/lib/dados/colaboradores";
+import { obterColaborador, podeAlterarFicha, preencherFichaBD } from "@/lib/dados/colaboradores";
 import { tipoFicheiroQas } from "@/lib/leitura-ficheiro";
-import { MAX_BYTES_QAS } from "@/lib/qas";
+import { CAMPOS_LIDOS, MAX_BYTES_QAS, type CampoLido } from "@/lib/qas";
+import { normalizarLido } from "@/lib/ficha-lida";
 import { apagarRegisto, gravarFolhaObra, gravarRegisto, guardarFatoresBD, type NovoRegisto } from "@/lib/dados/horas";
 import { CAMPOS_HORAS, ESTADOS_OBRA, ESTADOS_TM, TIPOS_REGISTO, camposDoDia, nifValido, totalHoras } from "@/lib/obras";
 import { pastaOpc } from "@/lib/sharepoint";
@@ -91,6 +92,11 @@ export async function guardarObra(_: Resultado, fd: FormData): Promise<Resultado
   redirect(`/obras/${novo}`);
 }
 
+/** A atribuição faz-se em QAS > Empresas e vê-se nas fichas da obra, da empresa e do trabalhador. */
+function revalidarEquipa() {
+  for (const p of ["/obras", "/empresas", "/colaboradores"]) revalidatePath(p, "layout");
+}
+
 const esquemaSub = z.object({ obra_id: uuid, empresa_id: uuid, trabalhos: textoOpc(200), valor_contratado: valorOpc });
 
 export async function juntarSubempreiteiroAcao(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -102,12 +108,13 @@ export async function juntarSubempreiteiroAcao(_: Resultado, fd: FormData): Prom
   const o = await obterObra(v.dados.obra_id);
   if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
   try {
-    await juntarSubempreiteiro(o.id, v.dados.empresa_id, v.dados.trabalhos, v.dados.valor_contratado);
+    // Quem não vê custos não vê nem altera o valor contratado.
+    await juntarSubempreiteiro(o.id, v.dados.empresa_id, v.dados.trabalhos, podeTodos(s, "custos", "ver") ? v.dados.valor_contratado : undefined);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
-  revalidatePath(`/obras/${o.id}`);
-  return { ok: "Subempreiteiro guardado na obra." };
+  revalidarEquipa();
+  return { ok: "Empresa atribuída à obra." };
 }
 
 export async function retirarSubempreiteiroAcao(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -117,7 +124,7 @@ export async function retirarSubempreiteiroAcao(_: Resultado, fd: FormData): Pro
   const o = await obterObra(v.dados.obra_id);
   if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
   await retirarSubempreiteiro(o.id, v.dados.empresa_id);
-  revalidatePath(`/obras/${o.id}`);
+  revalidarEquipa();
   return { ok: "Retirado da obra." };
 }
 
@@ -223,7 +230,7 @@ export async function atribuirTrabalhadorAcao(_: Resultado, fd: FormData): Promi
   } catch (e) {
     return { erro: mensagemErro(e).replace("Já existe um registo com esse valor (duplicado).", "Esse trabalhador já está na obra.") };
   }
-  revalidatePath(`/obras/${o.id}`);
+  revalidarEquipa();
   return { ok: "Trabalhador atribuído à obra." };
 }
 
@@ -234,7 +241,7 @@ export async function retirarTrabalhadorAcao(_: Resultado, fd: FormData): Promis
   const o = await obterObra(v.dados.obra_id);
   if (!o || !podeNaObra(s, o, "editar")) return { erro: "Sem permissão nesta obra." };
   await retirarTrabalhador(o.id, v.dados.colaborador_id);
-  revalidatePath(`/obras/${o.id}`);
+  revalidarEquipa();
   return { ok: "Retirado da obra." };
 }
 
@@ -249,8 +256,14 @@ const esquemaDocumento = z.object({
   nome_ficheiro: textoOpc(255),
   data_emissao: dataOpc,
   data_validade: dataOpc,
+  substituir: caixa,
   notas: textoOpc(2000),
 }).refine((d) => !d.data_emissao || !d.data_validade || d.data_validade >= d.data_emissao, { message: "A validade é anterior à emissão." });
+
+function revalidarDocumentos() {
+  revalidatePath("/documentos");
+  for (const p of ["/obras", "/empresas", "/colaboradores"]) revalidatePath(p, "layout");
+}
 
 /** Quem pode juntar documentos: módulo QAS a "todos"; o próprio trabalhador nos seus; quem edita a obra nos da obra. */
 async function podeDocumento(s: Awaited<ReturnType<typeof exigir>>, ent: Entidade, id: string, acao: "criar" | "editar") {
@@ -277,13 +290,36 @@ async function destinoDe(ent: Entidade, id: string): Promise<DestinoDocumento> {
   return { entidade: ent, nome: c.nome, numero: c.num_mecanografico ?? null, empresa: c.empresa, propria: c.empresa_propria };
 }
 
+/** Dados do documento que a pessoa escolheu passar para a ficha do trabalhador (JSON { campo: valor }). */
+async function preencherFicha(s: Awaited<ReturnType<typeof exigir>>, id: string, json: string): Promise<string> {
+  try {
+    const lido = z.record(z.string(), z.string().max(400)).parse(JSON.parse(json));
+    const c = await obterColaborador(id);
+    const pode = c && podeAlterarFicha(s, c);
+    if (!pode) throw new ErroApp("não tem permissão para alterar esta ficha.");
+    const campos: Partial<Record<CampoLido, string>> = {};
+    for (const k of Object.keys(CAMPOS_LIDOS) as CampoLido[]) {
+      if (lido[k] === undefined || (k === "iban" && pode !== "tudo")) continue;
+      const valor = normalizarLido(k, lido[k]);
+      if (valor) campos[k] = valor;
+    }
+    const n = Object.keys(campos).length;
+    if (n) await preencherFichaBD(id, campos);
+    return n ? ` Ficha atualizada (${n} ${n === 1 ? "campo" : "campos"}).` : "";
+  } catch (e) {
+    return ` A ficha não foi alterada: ${mensagemErro(e, "dados inválidos.").replace("registo com esse valor", "trabalhador com esse NIF nesta empresa")}`;
+  }
+}
+
 export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resultado> {
   const s = await exigir("qas", "criar", "proprio");
   const lim = await limiteEscrita(s.colaborador.id);
   if (lim) return lim;
   const v = lerForm(esquemaDocumento, fd);
   if (!v.ok) return { erro: v.erro };
-  const d = { ...v.dados, entidade: v.dados.entidade as Entidade };
+  const { substituir, ...lido } = v.dados;
+  const d = { ...lido, entidade: lido.entidade as Entidade };
+  let inativos = 0, aviso = "";
   // Com ficheiro, guarda-o primeiro no SharePoint: se falhar, nada fica registado e pode tentar-se outra vez.
   const f = fd.get("ficheiro");
   const ficheiro = f instanceof File && f.size ? f : null;
@@ -301,15 +337,14 @@ export async function guardarDocumento(_: Resultado, fd: FormData): Promise<Resu
       const g = await guardarFicheiroDocumento(await destinoDe(d.entidade, d.entidade_id), { nome: ficheiro.name, mime: t.mime, dados });
       d.link = g.link; d.nome_ficheiro = g.nome.slice(0, 255);
     }
-    await criarDocumento(d, s.colaborador.id);
+    inativos = await criarDocumento(d, s.colaborador.id, substituir);
   } catch (e) {
     return { erro: mensagemErro(e) };
   }
-  revalidatePath("/documentos");
-  revalidatePath("/obras", "layout");
-  revalidatePath("/empresas", "layout");
-  revalidatePath("/colaboradores", "layout");
-  return { ok: "Documento registado." };
+  const ficha = fd.get("ficha");
+  if (d.entidade === "trabalhador" && typeof ficha === "string" && ficha) aviso = await preencherFicha(s, d.entidade_id, ficha);
+  revalidarDocumentos();
+  return { ok: `Documento registado.${inativos ? ` ${inativos === 1 ? "O anterior passou" : `Os ${inativos} anteriores passaram`} a inativo${inativos === 1 ? "" : "s"}.` : ""}${aviso}` };
 }
 
 export async function apagarDocumentoAcao(_: Resultado, fd: FormData): Promise<Resultado> {
@@ -321,11 +356,23 @@ export async function apagarDocumentoAcao(_: Resultado, fd: FormData): Promise<R
   if (d.origem === "ficha") return { erro: "Este documento vem da ficha do trabalhador: altere-o lá." };
   if (!(await podeDocumento(s, d.entidade, d.entidade_id, "editar"))) return { erro: "Sem permissão para apagar este documento." };
   await apagarDocumento(d);
-  revalidatePath("/documentos");
-  revalidatePath("/obras", "layout");
-  revalidatePath("/empresas", "layout");
-  revalidatePath("/colaboradores", "layout");
+  revalidarDocumentos();
   return { ok: "Documento apagado." };
+}
+
+/** Caixa "Ativo" de cada registo: os inativos ficam no histórico, sem alertas. */
+export async function mudarDocumentoAtivo(id: string, ativo: boolean): Promise<Resultado> {
+  const s = await exigir("qas", "editar", "proprio");
+  const lim = await limiteEscrita(s.colaborador.id);
+  if (lim) return lim;
+  const v = z.object({ id: uuid, ativo: z.boolean() }).safeParse({ id, ativo });
+  if (!v.success) return { erro: "Pedido inválido." };
+  const d = await obterDocumento(v.data.id);
+  if (!d || d.origem === "ficha") return { erro: "Documento não encontrado." };
+  if (!(await podeDocumento(s, d.entidade, d.entidade_id, "editar"))) return { erro: "Sem permissão para alterar este documento." };
+  await mudarAtivoBD(d, v.data.ativo);
+  revalidarDocumentos();
+  return { ok: v.data.ativo ? "Ativo." : "Inativo." };
 }
 
 // ---------- Tipos de documento (BACKOFFICE) ----------

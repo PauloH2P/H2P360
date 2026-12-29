@@ -23,6 +23,7 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
 
   return (
     <div className="space-y-4">
+      {podeTodos(s, "empresas", "ver") && <Link href="/empresas" className="text-sm text-brand-ink hover:underline">← Empresas</Link>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Trabalhadores</h1>
         {gerir && <a href="#novo" className="btn">Novo trabalhador</a>}
@@ -57,7 +58,7 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
                 <div className="flex items-start gap-2">
                   {gerir && <input type="checkbox" name="ids" value={c.id} form="mudar-empresa" aria-label={`Marcar ${c.nome}`} className="mt-1" />}
                   <div className="min-w-0 flex-1">
-                    <Link href={`/colaboradores/${c.id}`} className="font-semibold text-brand-ink hover:underline">{c.nome}</Link>
+                    <Link href={`/colaboradores/${c.id}?de=lista`} className="font-semibold text-brand-ink hover:underline">{c.nome}</Link>
                     {!c.ativo && <span className="ml-1 text-xs">(inativo)</span>}
                     <div className="text-xs text-muted">{c.empresa_propria ? "H2P" : c.empresa} · {c.categoria ?? "sem categoria"}</div>
                   </div>
@@ -70,8 +71,8 @@ export default async function TrabalhadoresPage({ searchParams }: PageProps<"/co
                   <dd className={COR[est]}>{ident ? `${ident[1]}${ident[2] ? ` · ${dataPt(ident[2] as string)}` : ""}` : "—"}</dd>
                 </dl>
                 <div className="mt-auto flex gap-2 text-sm">
-                  <Link href={`/colaboradores/${c.id}#obras`} className="btn-sec">Obras ({c.n_obras})</Link>
-                  <Link href={`/colaboradores/${c.id}#documentos`} className="btn-sec">Documentos</Link>
+                  <Link href={`/colaboradores/${c.id}?de=lista#obras`} className="btn-sec">Obras ({c.n_obras})</Link>
+                  <Link href={`/colaboradores/${c.id}?de=lista#documentos`} className="btn-sec">Documentos</Link>
                 </div>
               </li>
             );

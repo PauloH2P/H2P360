@@ -87,3 +87,15 @@ export const nomeSeguro = (t: string, max = 120) => {
   const ext = limpo.match(/\.[a-z0-9]{1,5}$/i)?.[0] ?? "";
   return (limpo.slice(0, limpo.length - ext.length).slice(0, max - ext.length) + ext).replace(/^[. ~]+|[. ]+$/g, "") || "sem nome";
 };
+
+// ---------- Dados do documento que preenchem a ficha do trabalhador ----------
+
+export const CAMPOS_LIDOS = {
+  nif: "NIF", niss: "N.º Segurança Social", num_utente: "N.º utente", data_nascimento: "Data de nascimento", nacionalidade: "Nacionalidade",
+  cc_numero: "Cartão de cidadão", cc_validade: "Cartão de cidadão expira a", passaporte_numero: "Passaporte", passaporte_validade: "Passaporte expira a",
+  tr_numero: "Título de residência", tr_validade: "Título de residência expira a", morada: "Morada", codigo_postal: "Código postal", localidade: "Localidade",
+  telefone: "Telemóvel", email_pessoal: "Email pessoal", categoria: "Categoria profissional", data_admissao: "Data de admissão", iban: "IBAN",
+} as const;
+export type CampoLido = keyof typeof CAMPOS_LIDOS;
+export type DadoFicha = { campo: CampoLido; valor: string; atual: string | null; sugerido: boolean };
+export const eDataLida = (c: string) => c.startsWith("data_") || c.endsWith("_validade");

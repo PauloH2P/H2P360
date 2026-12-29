@@ -126,9 +126,53 @@ await teste("Arrastar e largar, atalhos das empresas, pesquisa e telemóvel", as
   const dt = await prod.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(["%PDF-1.4\nx"], "largado.pdf", { type: "application/pdf" })); return d; });
   await prod.dispatchEvent("div.border-dashed", "drop", { dataTransfer: dt }); await linha(prod, "largado.pdf").waitFor();
   await prod.goto(`${BASE}/documentos?estado=todos&q=metzner`);
-  const nomes = await prod.locator("table tbody td:first-child").allTextContents(); assert(nomes.length >= 3 && nomes.every((x) => x.includes("Metzner")), JSON.stringify(nomes));
+  const nomes = await prod.locator("table tbody td:first-child").allTextContents(); assert(nomes.length >= 2 && nomes.every((x) => x.includes("Metzner")), JSON.stringify(nomes));
   await prod.setViewportSize({ width: 390, height: 844 }); await prod.goto(`${BASE}/documentos`); await largar(prod, [pdf("EPI_Lucas_Metzner.pdf")]); await lidos(prod); await foto(prod, "telemovel");
   const larg = await prod.evaluate(() => document.documentElement.scrollWidth); assert(larg <= 390, `transborda: ${larg}`);
+});
+
+await teste("Documento do trabalhador preenche a ficha; o que já lá está só muda se for escolhido", async () => {
+  await db`update colaboradores set morada = 'Rua Antiga 1' where id = ${lucas.id}`;
+  await prod.setViewportSize({ width: 1280, height: 900 }); await prod.goto(`${BASE}/colaboradores/${lucas.id}`);
+  const cc = (validade) => ({ de_quem: "trabalhador", tipo_codigo: "cartao_cidadao", trabalhador_nome: "Lucas Metzner", trabalhador_nif: "123456789", data_validade: validade });
+  await largar(prod, [pdf("cc.pdf", { ...cc("2030-05-01"), ficha: [{ campo: "niss", valor: "123 4567 8901" }, { campo: "cc_numero", valor: "12345678 9 ZZ0" }, { campo: "cc_validade", valor: "2030-05-01" },
+    { campo: "data_nascimento", valor: "1990-02-03" }, { campo: "morada", valor: "Rua Nova 2" }, { campo: "nif", valor: "123456789" }, { campo: "codigo_postal", valor: "errado" }, { campo: "iban", valor: "PT50000201231234567890154" }] })]);
+  await lidos(prod); await ok(prod, "Passar para a ficha do trabalhador"); await ok(prod, "na ficha está Rua Antiga 1"); await foto(prod, "ficha");
+  assert(await prod.locator("fieldset fieldset input[type=checkbox]").count() === 5, "campos a mais ou a menos");
+  await prod.click("button:text-is('Guardar 1 documento')"); await ok(prod, "Ficha atualizada (4 campos).");
+  const [c] = await db`select niss, cc_numero, to_char(data_nascimento, 'YYYY-MM-DD') n, morada, iban from colaboradores where id = ${lucas.id}`;
+  assert(c.niss === "12345678901" && c.cc_numero === "12345678 9 ZZ0" && c.n === "1990-02-03" && c.morada === "Rua Antiga 1" && c.iban === null, JSON.stringify(c));
+  await prod.waitForFunction(() => document.querySelector("#fc-niss")?.value === "12345678901" && document.querySelector("#fc-data_nascimento")?.value === "1990-02-03");
+  // A identificação da ficha não se repete quando já há o documento.
+  const a = await db`select origem, ativo from documentos_todos where entidade_id = ${lucas.id} and tipo_codigo = 'cartao_cidadao' order by origem`;
+  assert(a.length === 2 && a[0].ativo && !a[1].ativo, JSON.stringify(a));
+});
+
+await teste("Documento novo do mesmo tipo: o antigo passa a Inativo, dois do mesmo lote ficam, e a caixa muda à mão", async () => {
+  await prod.goto(`${BASE}/colaboradores/${lucas.id}`);
+  const lista = () => db`select id, nome_ficheiro n, ativo from documentos_trabalhador where colaborador_id = ${lucas.id} and tipo_codigo = 'ficha_aptidao' order by criado_em`;
+  await db`delete from documentos_trabalhador where colaborador_id = ${lucas.id} and tipo_codigo = 'ficha_aptidao'`;
+  const fam = (n, v) => pdf(n, { tipo_codigo: "ficha_aptidao", data_validade: v });
+  await largar(prod, [fam("f1.pdf", "2026-01-31"), fam("f2.pdf", "2026-01-31")]); await lidos(prod); await prod.click("button:text-is('Guardar 2 documentos')"); await ok(prod, "2 documentos guardados.");
+  assert((await lista()).every((x) => x.ativo), "os dois do mesmo lote anularam-se");
+  await largar(prod, [fam("f3.pdf", "2028-01-31")]); await lidos(prod); await prod.click("button:text-is('Guardar 1 documento')"); await ok(prod, "Os 2 anteriores passaram a inativos.");
+  assert(JSON.stringify((await lista()).map((x) => x.ativo)) === "[false,false,true]", JSON.stringify(await lista()));
+  // Um mais antigo não anula o atual, e com a caixa desligada nada muda.
+  await largar(prod, [fam("f0.pdf", "2025-01-31")]); await lidos(prod); await prod.click("button:text-is('Guardar 1 documento')"); await ok(prod, "f0.pdf guardado");
+  assert((await lista())[2].ativo, "o mais antigo anulou o atual");
+  await largar(prod, [fam("f4.pdf", "2029-01-31")]); await lidos(prod); await prod.uncheck("text=o antigo passa a Inativo >> nth=0"); await prod.click("button:text-is('Guardar 1 documento')"); await ok(prod, "f4.pdf guardado");
+  assert((await lista())[2].ativo, "mudou com a caixa desligada");
+  await prod.goto(`${BASE}/documentos?estado=inativos&q=metzner`); await foto(prod, "inativos");
+  const l = prod.locator("tr:has-text('f1.pdf')"); await l.locator("text=Inativo").waitFor(); await l.locator("input[type=checkbox]").click(); await l.waitFor({ state: "detached" });
+  assert((await lista())[0].ativo, "a caixa não gravou");
+  await prod.goto(`${BASE}/documentos?estado=expirado&q=metzner`); const t = await prod.locator("table").textContent(); assert(t.includes("f1.pdf") && !t.includes("f2.pdf"), "inativo nos alertas");
+});
+
+await teste("Depois de escolher Obra ou Trabalhador, volta-se a Todos", async () => {
+  await prod.goto(`${BASE}/documentos?estado=todos`);
+  const tr = () => prod.locator("table tbody tr").count(); const n = await tr();
+  await prod.click("a:text-is('Obra')"); await prod.waitForURL(/de=obra/); await prod.waitForFunction((x) => document.querySelectorAll("table tbody tr").length < x, n);
+  await prod.locator("a:text-is('Todos')").last().click(); await prod.waitForURL((u) => !u.search.includes("de=")); await prod.waitForFunction((x) => document.querySelectorAll("table tbody tr").length === x, n);
 });
 
 await teste("Colaborador só junta os seus documentos e não recebe pistas de outros", async () => {
