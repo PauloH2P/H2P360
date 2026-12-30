@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import type { Quem } from "@/lib/permissoes";
 import { seriePara } from "@/lib/documentos";
 import type { LinhaMapaXls, TipoMapa } from "@/lib/fluxo";
+import type { TipoFornecedor } from "@/lib/compras";
 import { ErroApp } from "./erros";
 import { eUuid } from "./colaboradores";
 import { criarDocBD, listarSeries } from "./docs";
@@ -55,10 +56,10 @@ export const propostasMapa = (id: string) => sql<PropostaMapa[]>`
     from propostas_fornecedor p join fornecedores f on f.id = p.fornecedor_id join propostas_totais t on t.proposta_id = p.id
    where p.mapa_id = ${id} order by p.criado_em`;
 
-export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: string; nome: string; email: string | null; da_familia: boolean }[]>`
-  select f.id, f.nome, f.email, exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = f.id and ff.familia_codigo = ${familia}) as da_familia
+export const fornecedoresParaMapa = (id: string, familia: string) => sql<{ id: string; nome: string; email: string | null; tipos: TipoFornecedor[]; da_familia: boolean }[]>`
+  select f.id, f.nome, f.email, f.tipos, exists (select 1 from fornecedor_familias ff where ff.fornecedor_id = f.id and ff.familia_codigo = ${familia}) as da_familia
     from fornecedores f where f.ativo and not exists (select 1 from propostas_fornecedor p where p.mapa_id = ${id} and p.fornecedor_id = f.id)
-   order by 4 desc, f.nome`;
+   order by 5 desc, f.nome`;
 
 /** Um mapa por família, com as linhas do orçamento. Devolve os ids dos mapas criados. Não mexe nos mapas que já existem na obra. */
 export async function criarMapasBD(obraId: string, tipo: TipoMapa, objetivo: number, linhas: LinhaMapaXls[], por: string) {

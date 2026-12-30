@@ -88,6 +88,10 @@ await teste("Tipos de fornecedor: vários na ficha, filtro e alteração de vár
   await prod.goto(`${BASE}/fornecedores`); await prod.check("input[aria-label='Marcar Sem Email Lda']");
   await prod.check("#marcar-tipos input[value=material]"); await prod.click("button:has-text('Retirar')"); await ok(prod, "1 fornecedor atualizado.");
   assert(await tipos(g.id) === "" && await tipos(f.id) === "fse,material,mao_obra", "retirar em lote falhou");
+  await prod.goto(`${BASE}/fornecedores/${g.id}`); await prod.fill("#email", "g@g.pt"); await prod.check("input[name=tipos][value=equipamentos]");
+  await prod.click("button:has-text('Guardar')"); await ok(prod, "Fornecedor atualizado.");
+  assert(await tipos(g.id) === "equipamentos", "equipamentos não gravou");
+  await prod.goto(`${BASE}/fornecedores?tipo=equipamentos`); assert(await prod.locator("tbody tr").count() === 1, "filtro equipamentos na lista");
   await db`delete from fornecedores where id = ${g.id}`;
 });
 
